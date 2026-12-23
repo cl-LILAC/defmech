@@ -22,5 +22,8 @@ snapshot generix "$generix_revision"
 snapshot cl-side2 "$side2_revision"
 make -s -C "build/deps/glisp-$glisp_revision" -j1 egl
 mkdir -p "build/deps/generix-$generix_revision/build"
-cp "$sources"/generix/build/lib{hal_wlroots,generix_font}.so "build/deps/generix-$generix_revision/build/"
+# Generix looks beside its sources and in the working directory.
+for place in build "build/deps/generix-$generix_revision/build"; do
+    cp "$sources"/generix/build/lib{hal_wlroots,generix_font}.so "$place/"
+done
 echo "Ready. Run ./defmech"

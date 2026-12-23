@@ -28,7 +28,9 @@
           (assert (and (zerop grown) (= frames (wm:engine-frame-count engine))))))
       ;; Jump from a moment to its cause, change it, fight on.
       (go-to v 600) (key #\e) (assert (typing-p v)) (shot "cause")
-      (press "Words") (shot "words") (press "Words")
+      (press "Words") (shot "words")
+      (assert (<= (* +line+ (length *guide*)) (- 460 38 28 64 12 32 -38)) () "The word list does not fit.")
+      (press "Words")
       (b:edit b "(fire" 0) (assert (typing-p v)) (key #xff0d 4) (assert (b:bench-problem b)) (shot "problem")
       (key #\z 4) (assert (null (b:bench-problem b)))
       ;; Change left to right by typing, as a player would.
@@ -40,6 +42,8 @@
       (loop until (b:bench-beaten b) repeat 10 do (press "New start"))
       (assert (b:bench-beaten b)) (key #\Space) (key #xff57) (shot "won")
       (let ((c (make-rgba-canvas (ui-w v) (ui-h v))) (start (stamp)))
+        (paint v c 0 0 860 520)          ; the smallest size
+        (setf start (stamp))
         (dotimes (i 100) (paint v c 0 0 (ui-w v) (ui-h v)))
         (format t "Painting takes ~,2f ms in software~%" (/ (- (stamp) start) internal-time-units-per-second 1/10 1.0))
         (destroy-rgba-canvas c))

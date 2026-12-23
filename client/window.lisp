@@ -20,7 +20,7 @@
    (starter :initarg :starter :reader starter)
    (typing :initform nil :accessor typing-p)    ; does the keyboard go to the program?
    (playing :initform t :accessor playing-p)
-   (speed :initform 1 :accessor speed)
+   (pace :initform 1 :accessor pace)
    (since :initform 0 :accessor since) (from :initform 0 :accessor from) ; when and where playback began
    (scroll :initform 0 :accessor scroll)
    (drag :initform nil :accessor drag)
@@ -44,7 +44,7 @@
 (defun advance-clock (v)
   (when (playing-p v)
     (let* ((b (bench v)) (end (s:fight-end (b:bench-fight b)))
-           (tick (+ (from v) (floor (* (speed v) s:+rate+ (- (stamp) (since v))) internal-time-units-per-second))))
+           (tick (+ (from v) (floor (* (pace v) s:+rate+ (- (stamp) (since v))) internal-time-units-per-second))))
       (when (/= tick (b:bench-tick b))
         (b:seek b tick)
         (when (>= tick end) (setf (playing-p v) nil))
@@ -345,9 +345,9 @@
       (setf bx (button v c bx by (if (playing-p v) "Pause" "Play") (lambda () (toggle-play v))))
       (setf bx (button v c bx by "< Hit" (lambda () (jump v -1))))
       (setf bx (button v c bx by "Hit >" (lambda () (jump v 1))))
-      (setf bx (button v c bx by (format nil "~dx" (speed v)) (lambda () (change-speed v))))
+      (setf bx (button v c bx by (format nil "~dx" (pace v)) (lambda () (change-speed v))))
       (button v c bx by "Edit cause" (lambda () (edit-cause v))))
-    (let* ((lower 330) (code-h (max 120 (- h 38 lower))) (bad (b:bench-problem b)) (off (and bad t)) (by (+ y 38 code-h 28)))
+    (let* ((lower (if (guide-p v) (min 460 (- h 180)) 330)) (code-h (max 120 (- h 38 lower))) (bad (b:bench-problem b)) (off (and bad t)) (by (+ y 38 code-h 28)))
       (put v c right (+ y 11) +ours+ "YOUR PROGRAM")
       (when (b:stale-p b) (put v c (+ right 116) (+ y 11) +gold+ "changed since this fight"))
       (draw-program v c right (+ y 38) pane code-h)
@@ -368,7 +368,7 @@
       (draw-rival v c right (+ by 64) pane (- (+ y h) (+ by 64) gap)))))
 
 (defun jump (v direction) (when (b:next-hit (bench v) direction) (set-playing v nil)))
-(defun change-speed (v) (setf (speed v) (case (speed v) (1 2) (2 4) (t 1))) (start-clock v) (ui-invalidate v))
+(defun change-speed (v) (setf (pace v) (case (pace v) (1 2) (2 4) (t 1))) (start-clock v) (ui-invalidate v))
 
 (defmethod ui-render ((v bench-view) c theme root)
   (declare (ignore theme))

@@ -4,4 +4,4 @@ set -eu
 cd "$(dirname "$(realpath "$0")")"
 mkdir -p build
 sbcl --noinform --no-userinit --no-sysinit --script tests/rules.lisp
-if [ "${1:-}" = "--desktop" ]; then ./defmech --smoke; fi
+if [ "${1:-}" = "--desktop" ]; then ./defmech --smoke; ./defmech --nested; fi
