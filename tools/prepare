@@ -1,0 +1,26 @@
+#!/bin/bash
+# Copy pinned dependencies into build/. The source repositories are only read.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+sources=${DEFMECH_SOURCES:-$HOME/Repos/cl-lilac}
+. tools/revisions
+mkdir -p build/deps
+snapshot() {
+    local name=$1 commit=$2 path="build/deps/$1-$2" draft
+    if [[ -f $path/.revision && $(cat "$path/.revision") == "$commit" ]]; then return; fi
+    if [[ -e $path ]]; then echo "$PWD/$path is incomplete. Move it aside and try again." >&2; exit 1; fi
+    if ! git -C "$sources/$name" cat-file -e "$commit^{commit}" 2>/dev/null; then
+        echo "Missing $name $commit under $sources. Fetch it or set DEFMECH_SOURCES." >&2; exit 1
+    fi
+    draft=$(mktemp -d "$PWD/build/deps/$name.XXXXXX")
+    git -C "$sources/$name" archive "$commit" | tar -xf - -C "$draft"
+    printf '%s\n' "$commit" >"$draft/.revision"
+    mv -T "$draft" "$path"
+}
+snapshot glisp "$glisp_revision"
+snapshot generix "$generix_revision"
+snapshot cl-side2 "$side2_revision"
+make -s -C "build/deps/glisp-$glisp_revision" -j1 egl
+mkdir -p "build/deps/generix-$generix_revision/build"
+cp "$sources"/generix/build/lib{hal_wlroots,generix_font}.so "build/deps/generix-$generix_revision/build/"
+echo "Ready. Run ./defmech"

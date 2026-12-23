@@ -1,6 +1,80 @@
 # DEFMECH
 
-A 3D mech combat game for the [LILAC](https://github.com/cl-LILAC) desktop. You
-write the program. The mech does the fighting.
+Program a mech in Lisp, then watch it fight. Part of
+[LILAC](https://github.com/cl-LILAC).
 
-Early development. The first milestone is a single duel.
+You never touch the controls. You write a small program that runs 30 times a
+second. When it loses, you scrub back to the moment it went wrong, see which
+form was in charge, change it and fight on from there.
+
+```lisp
+(cond
+  ((> distance 12) (advance))
+  (else            (circle left)))
+
+(fire)
+```
+
+That is your first program. It loses. A small change is enough to win, and
+there is more than one that works.
+
+## Play
+
+```sh
+./defmech
+```
+
+The first run copies pinned versions of Generix, GLisp and cl-side2 from
+`~/Repos/cl-lilac` into `build/`, then compiles them. It needs SBCL, a C
+compiler, Mesa EGL and a Wayland desktop, and a Generix checkout with its
+native libraries built. Your program is saved in `~/.local/share/defmech/`.
+
+| Watching | |
+|---|---|
+| Space | Play or pause |
+| Left, Right | Step one tick. Add Shift for a second |
+| `[` `]` | Previous or next time you were hurt |
+| E | Edit the form behind the current move |
+| Enter | Fight. Add Shift to fight on from here |
+
+| Editing | |
+|---|---|
+| Ctrl+Enter | Fight. Add Shift to fight on from here |
+| Alt+Up, Alt+Down | Change the number under the caret |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Escape | Back to the replay |
+
+## The language
+
+**Readings:** `distance` `off-aim` `heat` `armor` `missile` `rival-heat`
+
+**Orders:** `(advance)` `(retreat)` `(circle left)` `(dodge right)` `(jump)`
+`(fire)` `(launch)`
+
+**Choices:** `if` `when` `unless` `cond` `do` `and` `or` `not` `<` `>` `<=`
+`>=` `=` `+` `-` `*`
+
+- Moving, bursts (`dodge` and `jump`), the cannon and the missile rack are
+  separate. A later order replaces an earlier one of the same sort.
+- A program gets 64 evaluation steps a tick. After that it stops thinking, and
+  keeps the orders it has already given.
+- `missile` is nil when nothing is coming. Comparing nil is always false.
+- Turning to face the rival is automatic, but not instant. The cannon swings
+  30 degrees either side of the nose.
+- Firing, launching and bursts make heat. At 100 the mech shuts down for two
+  and a half seconds.
+- Hits from behind do double damage.
+
+## Inside
+
+| System | |
+|---|---|
+| `defmech/core` | Language and simulation. No dependencies, integers only |
+| `defmech/session` | Editing, replays and saves |
+| `defmech/generix` | The window |
+
+The simulation is already three dimensional. The top-down view is a stand-in
+until the low-poly renderer arrives.
+
+`./check` tests the rules. `./check --desktop` also drives the window in a
+headless compositor.

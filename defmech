@@ -1,0 +1,42 @@
+#!/bin/sh
+# Run the game in its own Lisp process and its own window.
+set -eu
+cd "$(dirname "$(realpath "$0")")"
+. tools/revisions
+case "${1:-}" in
+  "") ;;
+  --smoke) export DEFMECH_SMOKE=yes;;
+  *) echo "usage: ./defmech [--smoke]" >&2; exit 2;;
+esac
+export GLISP_DIR="$PWD/build/deps/glisp-$glisp_revision"
+export GENERIX_DIR="$PWD/build/deps/generix-$generix_revision"
+export CL_SIDE2_DIR="$PWD/build/deps/cl-side2-$side2_revision"
+export GLISP_EGL_LIB="$GLISP_DIR/build/libglisp_egl.so"
+for file in "$GLISP_EGL_LIB" "$GENERIX_DIR/build/libhal_wlroots.so" "$CL_SIDE2_DIR/cl-side2.asd"; do
+  [ -r "$file" ] || tools/prepare
+done
+runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ "${DEFMECH_SMOKE:-}" = yes ]; then
+  unset DISPLAY WAYLAND_DISPLAY
+  export DEFMECH_DATA="$PWD/build/smoke-save/"
+  rm -rf "$DEFMECH_DATA"
+else
+  case ${WAYLAND_DISPLAY:-wayland-0} in
+    /*) export WAYLAND_DISPLAY;;
+    *) export WAYLAND_DISPLAY="$runtime/${WAYLAND_DISPLAY:-wayland-0}";;
+  esac
+  if [ ! -S "$WAYLAND_DISPLAY" ]; then
+    echo "DEFMECH cannot find a Wayland desktop at $WAYLAND_DISPLAY. Start it from a desktop terminal." >&2
+    exit 1
+  fi
+  export DEFMECH_DATA="${DEFMECH_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/defmech/}"
+fi
+# Keep the player's desktop settings and Lisp caches out of this process.
+export PIPEWIRE_RUNTIME_DIR="${PIPEWIRE_RUNTIME_DIR:-$runtime}"
+export HOME="$PWD/build/home"
+export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$PWD/build/cache"
+export XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME"
+export XDG_RUNTIME_DIR="$(mktemp -d "$PWD/build/wl.XXXXXX")" WLR_RENDERER=pixman GENERIX_NO_XWAYLAND=1
+trap 'rmdir "$XDG_RUNTIME_DIR" 2>/dev/null || true' EXIT
+sbcl --noinform --dynamic-space-size 1536 --no-sysinit --no-userinit --script client/launch.lisp
