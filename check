@@ -1,0 +1,7 @@
+#!/bin/sh
+# Rules only. Add --desktop to drive the real window in a headless compositor.
+set -eu
+cd "$(dirname "$(realpath "$0")")"
+mkdir -p build
+sbcl --noinform --no-userinit --no-sysinit --script tests/rules.lisp
+if [ "${1:-}" = "--desktop" ]; then ./defmech --smoke; ./defmech --nested; fi

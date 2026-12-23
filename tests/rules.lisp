@@ -1,0 +1,115 @@
+(load "tests/load.lisp")
+(defpackage :defmech.tests (:use :cl)
+  (:local-nicknames (:l :defmech.lang) (:s :defmech.sim) (:x :defmech.text) (:b :defmech.session)))
+(in-package :defmech.tests)
+(defvar *checks* 0)
+(defmacro check (form) `(progn (incf *checks*) (assert ,form)))
+(defun orders (text &rest senses)
+  (l:run (l:parse text) (coerce (or senses '(40 0 0 100 nil 0)) 'simple-vector)))
+(defun op (n) (and n (l:node-op n)))
+(defun problem (text) (handler-case (progn (l:parse text) nil) (l:pilot-error (e) (l:pilot-error-start e))))
+(defun file (name) (b:read-text (format nil "programs/~a.lisp" name)))
+
+;;; Language
+(check (eq :advance (op (l:orders-move (orders "(advance)")))))
+(check (eq :retreat (op (l:orders-move (orders "(advance) (retreat)")))))
+(check (eq :circle (op (l:orders-move (orders "(cond ((< distance 10) (advance)) (else (circle right)))")))))
+(check (null (l:orders-fire (orders "(if (and (> heat 5) (fire)) (launch))"))))
+(check (null (l:orders-fire (orders "(when (< missile 20) (fire))"))))      ; no missile
+(check (l:orders-fire (orders "(when (< missile 20) (fire))" 40 0 0 100 12 0)))
+(check (l:orders-fire (orders "(when (= (- (* 3 distance) 100 -5) 25) (fire))")))
+(check (l:orders-fire (orders "(unless (or nil (not t)) (FIRE))")))
+(check (null (l:orders-fire (orders "(when (< (+ 1 missile) 5) (fire))"))))
+(let ((o (orders (format nil "(fire) ~{~a ~}(launch)" (loop repeat 80 collect "(+ 1 1)")))))
+  (check (and (l:orders-fire o) (null (l:orders-launch o)) (l:orders-stalled o) (= 64 (l:orders-steps o)))))
+(check (l:orders-fire (orders (format nil "(when (> (* ~{~a~^ ~}) 5) (fire))" (loop repeat 40 collect 1000000)))))
+(loop for (text at) in '(("" 0) ("(fire" 0) ("(fire))" 6) ("(advance) (shoot)" 11) ("(if t)" 0) ("fire" 0)
+                         ("(circle up)" 8) ("(fire 3)" 0) ("(cond (else))" 6) ("()" 0) ("((fire))" 0) ("(distance)" 0)
+                         ("(> heat 99999999999)" 8) ("#.(quit)" 0) ("(when t (cl:quit))" 9) ("\"x\"" 0))
+      do (check (eql at (problem text))))
+(check (problem (make-string 5000 :initial-element #\()))
+(check (null (find-symbol "ZORKMID" :keyword)))
+(check (problem "(zorkmid)")) (check (null (find-symbol "ZORKMID" :keyword)))  ; never interns
+(let* ((p (l:parse "(cond ((> heat 80) (retreat)) (else (fire)))")) (o (l:run p #(40 0 90 100 nil 0))))
+  (check (equal '("(retreat)" "(> heat 80)") (multiple-value-list (b:explain (l:orders-move o)))))
+  (check (l:node-of-p (l:orders-move o) p))
+  (check (not (l:node-of-p (l:orders-move o) (l:parse (l:program-source p))))))
+(check (equal '("(fire)" "not (> heat 80)")
+              (multiple-value-list (b:explain (l:orders-fire (orders "(if (> heat 80) (retreat) (fire))"))))))
+
+;;; Geometry
+(dotimes (a 4096)
+  (check (<= (abs (s:turn-between a (s:angle-to (* 20 (s:cosine a)) (* 20 (s:sine a))))) 2)))
+(check (= -2048 (s:turn-between 0 2048)))
+
+;;; Fights
+(defun state-hash (fight)
+  (let ((h 14695981039346656037))
+    (flet ((mix (v) (setf h (ldb (byte 64 0) (* 1099511628211 (logxor h (ldb (byte 64 0) v)))))))
+      (loop for f across (s:fight-frames fight) do
+        (loop for m across (s:frame-mechs f) do
+          (mapc #'mix (list (s:mech-x m) (s:mech-y m) (s:mech-z m) (s:mech-heading m) (s:mech-armor m) (s:mech-heat m))))
+        (dolist (x (s:frame-shots f)) (mix (s:shot-x x)) (mix (s:shot-z x))))
+      h)))
+(let* ((orbit (l:parse (file "orbit"))) (ours (l:parse (file "first-steps")))
+       (busy (l:parse "(cond ((> off-aim 40) (dodge)) ((< missile 15) (jump)) (else (circle right))) (launch) (fire)"))
+       (fight (s:play ours orbit 0)) (hash (state-hash (s:play busy orbit 7))))
+  (check (= (state-hash fight) (state-hash (s:play (l:parse (file "first-steps")) orbit 0))))
+  ;; A changed value here means saved replays no longer match. Change it on purpose.
+  (format t "~&Reference fight ~16,'0x~%" hash)
+  (check (= hash (with-open-file (in "tests/reference.sexp") (read in))))
+  ;; Resuming with the same program changes nothing.
+  (dolist (tick '(0 1 200 900 99999))
+    (check (= (state-hash fight) (state-hash (s:resume fight tick ours)))))
+  (let* ((before (state-hash fight)) (changed (s:resume fight 300 busy)))
+    (check (= before (state-hash fight)))
+    (check (eq (s:frame-at fight 300) (s:frame-at changed 300)))
+    (check (/= before (state-hash changed))))
+  (loop for f across (s:fight-frames (s:play busy busy 3)) do
+    (loop for m across (s:frame-mechs f) do
+      (check (and (<= 0 (s:mech-armor m) 100) (<= 0 (s:mech-heat m) 1000) (>= (s:mech-z m) 0)
+                  (< (isqrt (+ (expt (s:mech-x m) 2) (expt (s:mech-y m) 2))) 63000)))))
+  ;; Every hit leads back to the form that fired it.
+  (loop for f across (s:fight-frames fight) do
+    (dolist (e (s:frame-events f))
+      (when (member (s:event-kind e) '(:hit :blast))
+        (check (member (op (s:event-node e)) '(:fire :launch))))))
+  ;; Swapping corners must not help either side.
+  (multiple-value-bind (w l) (s:series orbit orbit 400) (format t "Mirror match ~d-~d~%" w l) (check (< (abs (- w l)) 70)))
+  ;; The lesson: the first program loses, and small edits win.
+  (flet ((wins (text) (values (s:series (l:parse text) orbit 100 :from 1000)))
+         (swap (old new) (let* ((s (file "first-steps")) (p (search old s)))
+                           (assert p) (concatenate 'string (subseq s 0 p) new (subseq s (+ p (length old)))))))
+    (let ((starter (wins (file "first-steps"))) (turn (wins (swap "left" "right")))
+          (missiles (wins (swap "(fire)" "(when (and (< off-aim 25) (< heat 60)) (fire) (launch))")))
+          (dodge (wins (swap "(fire)" "(when (> off-aim 40) (dodge right)) (when (and (< off-aim 25) (< heat 70)) (fire))"))))
+      (format t "Wins in 100: starter ~d, other way ~d, missiles ~d, dodge ~d~%" starter turn missiles dodge)
+      (check (<= starter 5)) (check (>= turn 65)) (check (>= missiles 90)) (check (>= dodge 90)))))
+
+;;; Text
+(check (equal '("a5b" 1) (multiple-value-list (x:nudge "a4b" 1 1))))
+(check (equal '("(> heat 100)" 10) (multiple-value-list (x:nudge "(> heat 99)" 10 1))))
+(check (string= "0" (x:nudge "3" 1 -5)))
+(check (string= (format nil "(when t~%  )") (x:newline "(when t)" 7)))
+(check (equal '(0 4) (multiple-value-list (x:partner "(a b); )" 5))))
+(check (= 6 (x:move-line (format nil "abcd~%x~%y") 3 1)))
+(check (equal '((0 . 1) (2 . 2)) (x:lines (format nil "a~%"))))
+
+;;; Bench
+(let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))))
+  (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore)
+  (let ((b (b:open-bench :starter (file "first-steps") :rival (file "orbit") :directory dir)))
+    (check (eql 1 (s:fight-winner (b:bench-fight b)))) (check (not (b:bench-beaten b)))
+    (check (= 3 (length (b:report (b:bench-fight b)))))
+    (check (b:next-hit b 1)) (check (plusp (b:bench-tick b)))
+    (b:edit b "(oops" 5) (check (b:bench-problem b)) (check (null (b:fight b))) (check (b:stale-p b))
+    (b:undo b) (check (null (b:bench-problem b))) (b:redo b) (check (b:bench-problem b)) (b:undo b)
+    (b:edit b "(cond ((< distance 25) (retreat)) (else (circle left))) (when (< heat 70) (fire))" 0)
+    (b:seek b 100) (b:fight-on b) (check (eql 100 (b:bench-joined b)))
+    (check (not (b:bench-beaten b)))
+    (b:fight b) (check (eql 0 (s:fight-winner (b:bench-fight b)))) (check (b:bench-beaten b))
+    (check (= 100 (reduce #'+ (b:try-many b))))
+    (let ((again (b:open-bench :starter "(fire)" :rival (file "orbit") :directory dir)))
+      (check (string= (string-right-trim '(#\Newline) (b:bench-text again)) (b:bench-text b)))
+      (check (b:bench-beaten again)))))
+(format t "~:d checks passed.~%" *checks*)

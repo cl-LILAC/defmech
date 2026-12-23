@@ -1,0 +1,19 @@
+(asdf:defsystem "defmech"
+  :description "Program a mech in Lisp, then watch it fight"
+  :depends-on ("defmech/session"))
+
+(asdf:defsystem "defmech/core"
+  :description "The pilot language and the deterministic simulation"
+  :serial t
+  :components ((:file "src/lang") (:file "src/sim")))
+
+(asdf:defsystem "defmech/session"
+  :description "Matches, replays, editing and saves"
+  :depends-on ("defmech/core")
+  :serial t
+  :components ((:file "src/text") (:file "src/session")))
+
+(asdf:defsystem "defmech/generix"
+  :description "The desktop client"
+  :depends-on ("defmech/session" "generix/base")
+  :components ((:file "client/window")))
