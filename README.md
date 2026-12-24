@@ -117,7 +117,7 @@ that moment. It opens by itself while you edit.
 
 The picture is drawn in software at about 340 by 160 and enlarged. Corners snap
 to whole pixels, textures warp and colour is dithered to 15 bits, as on a
-PlayStation. `sbcl --script tools/shots.lisp side` saves stills of a fight.
+PlayStation. `tools/bench` saves stills and measures programs against each other.
 
 `./check` tests the rules. `./check --desktop` also drives the window in a
 headless compositor. `./check --live` rehearses `./play-live` on a throwaway

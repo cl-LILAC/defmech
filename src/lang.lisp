@@ -6,7 +6,7 @@
   (:use :cl :defmech.space)
   (:export :parse :pilot-error :pilot-error-text :pilot-error-start
            :program :program-source :program-nodes
-           :node :node-kind :node-op :node-start :node-end :node-parent :node-id :node-args
+           :node :node-kind :node-op :prim-op :node-start :node-end :node-parent :node-id :node-args
            :run :value :orders :orders-move :orders-turn :orders-boost :orders-cannon :orders-rack
            :orders-list :orders-steps :orders-stalled :orders-puzzle
            :order :order-op :order-node :order-chain :order-toward

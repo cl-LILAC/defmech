@@ -7,6 +7,7 @@ script=client/launch.lisp
 case "${1:-}" in
   "") ;;
   --smoke) export DEFMECH_SMOKE=yes;;
+  --drive) export DEFMECH_SMOKE=yes; [ -n "${DEFMECH_DRIVE:-}" ] || { echo "Use tools/drive." >&2; exit 2; };;
   --nested) export DEFMECH_SMOKE=yes; script=tests/nested.lisp;;
   *) echo "usage: ./defmech [--smoke|--nested]" >&2; exit 2;;
 esac
@@ -20,8 +21,12 @@ done
 runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 if [ "${DEFMECH_SMOKE:-}" = yes ]; then
   unset DISPLAY WAYLAND_DISPLAY
-  export DEFMECH_DATA="$PWD/build/smoke-save/"
-  rm -rf "$DEFMECH_DATA"
+  if [ -n "${DEFMECH_DRIVE:-}" ]; then
+    export DEFMECH_DATA="${DEFMECH_DRIVE}save/"
+  else
+    export DEFMECH_DATA="$PWD/build/smoke-save/"
+    rm -rf "$DEFMECH_DATA"
+  fi
 else
   case ${WAYLAND_DISPLAY:-wayland-0} in
     /*) export WAYLAND_DISPLAY;;

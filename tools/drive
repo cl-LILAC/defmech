@@ -1,0 +1,36 @@
+#!/bin/sh
+# Play the real window without a screen, one step at a time.
+#   tools/drive start            open the game (its save goes in build/drive/save)
+#   tools/drive "press Fight" "wait 2" "shot fight"
+#   tools/drive stop
+# Run "tools/drive help" while it is open to see every step.
+# DRIVE names the place, so several games can be open at once.
+set -eu
+cd "$(dirname "$(realpath "$0")")/.."
+export DEFMECH_DRIVE="$PWD/build/drive${DRIVE:+-$DRIVE}/"
+d=$DEFMECH_DRIVE
+running() { [ -f "$d/pid" ] && kill -0 -- "-$(cat "$d/pid")" 2>/dev/null; } # the whole group: sh and the game
+case "${1:-}" in
+  start)
+    running && { echo "Already open."; exit 0; }
+    mkdir -p "$d"; rm -f "$d"/step* "$d"/reply* "$d"/ready
+    setsid ./defmech --drive >"$d/log" 2>&1 </dev/null &
+    echo $! >"$d/pid"
+    n=0; while [ ! -f "$d/ready" ]; do
+      running && [ $n -lt 600 ] || { echo "It did not open. The end of the log:"; grep -v "^[0-9]*: " "$d/log" | tail -8; exit 1; }
+      sleep 0.5; n=$((n + 1))
+    done
+    echo "Open. Steps: tools/drive help";;
+  "") sed -n '2,8p' "$0"; exit 2;;
+  *)
+    running || { echo "The game is not open. Run tools/drive start."; exit 1; }
+    [ "$1" = stop ] && set -- quit
+    rm -f "$d/reply.txt"
+    printf '%s\0' "$@" >"$d/step.new"; mv "$d/step.new" "$d/step"
+    n=0; while [ ! -f "$d/reply.txt" ]; do
+      running || { [ "$1" = quit ] && { echo "Closed."; exit 0; }; echo "The game stopped. The end of the log:"; grep -v "^[0-9]*: " "$d/log" | tail -8; exit 1; }
+      [ $n -lt 1900 ] || { echo "No answer after a minute and a half."; exit 1; }
+      sleep 0.05; n=$((n + 1))
+    done
+    cat "$d/reply.txt";;
+esac
