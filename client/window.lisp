@@ -2,6 +2,7 @@
 (defpackage :defmech.generix
   (:use :cl :generix.protocol :generix.ui :generix.theme :generix.canvas)
   (:local-nicknames (:l :defmech.lang) (:s :defmech.sim) (:x :defmech.text) (:b :defmech.session)
+                    (:r :defmech.raster) (:k :defmech.look) (:m :defmech.manual)
                     (:win :generix.windows) (:session :generix.session) (:wm :generix.tier1))
   (:export :open-defmech :moving-p))
 (in-package :defmech.generix)
@@ -24,13 +25,39 @@
    (since :initform 0 :accessor since) (from :initform 0 :accessor from) ; when and where playback began
    (scroll :initform 0 :accessor scroll)
    (drag :initform nil :accessor drag)
-   (guide :initform nil :accessor guide-p)
+   (guide :initform :auto :accessor guide)      ; :AUTO shows the manual while typing
+   (word :initform "distance" :accessor word)   ; the manual's open page
+   (camera :initform :side :accessor camera) (turn :initform 0f0 :accessor turn)
+   (film :initform nil :accessor film)
+   (picture :initform nil :accessor picture) (stage :initform nil :accessor stage) ; Lisp pixels and their canvas
+   (shown :initform nil :accessor shown)        ; what PICTURE holds
    (cell :initform 8 :accessor cell)
    (summary :initform nil :accessor summary) (summary-of :initform nil :accessor summary-of)
    (hot :initform nil :accessor hot)
    (hits :initform '() :accessor hits))         ; (x y w h action) from the last paint
   (:default-initargs :weight 1 :min-w 860 :min-h 520 :focusable-p t :id :bench))
 (defclass bench-app (ui-window-app) ((view :initarg :view :reader view)) (:default-initargs :title "DEFMECH"))
+
+;;; Manual
+(defun guide-p (v) (if (eq (guide v) :auto) (typing-p v) (guide v)))
+(defun toggle-guide (v) (setf (guide v) (not (guide-p v))) (ui-invalidate v))
+(defun open-page (v word) (setf (word v) word) (ui-invalidate v))
+(defun follow-caret (v)
+  "Turn the manual to the word being edited."
+  (let* ((text (b:bench-text (bench v))) (caret (b:bench-caret (bench v))) (word (m:word-at text caret))
+         (known (if (and word (m:lookup word)) word (first (m:completions text caret)))))
+    (when known (setf (word v) (string-downcase known)))))
+(defun finish-word (v)
+  "Complete the word before the caret. Return false if there is nothing to complete."
+  (let ((b (bench v)))
+    (multiple-value-bind (words from) (m:completions (b:bench-text b) (b:bench-caret b))
+      (when words
+        (change v #'x:insert (subseq (first words) (- (b:bench-caret b) from)))
+        t))))
+(defun use-example (v)
+  (let ((b (bench v)) (entry (m:lookup (word v))))
+    (unless (typing-p v) (start-typing v (length (b:bench-text b))))
+    (change v #'x:insert (m:entry-example entry))))
 
 ;;; Playback
 (defun stamp () (get-internal-real-time))
@@ -52,7 +79,7 @@
 
 (defun run-fight (v &optional (how #'b:fight))
   (if (funcall how (bench v))
-      (progn (setf (typing-p v) nil) (set-playing v t))
+      (progn (setf (typing-p v) nil) (when (eq (guide v) t) (setf (guide v) :auto)) (set-playing v t))
       ;; Show the problem where it is.
       (setf (typing-p v) t (b:bench-caret (bench v)) (b:bench-problem-at (bench v))))
   (ui-invalidate v))
@@ -61,10 +88,12 @@
   (let ((b (bench v)))
     (multiple-value-bind (text caret) (apply fn (b:bench-text b) (b:bench-caret b) args)
       (b:edit b text caret))
+    (follow-caret v)
     (ui-invalidate v)))
 (defun start-typing (v &optional caret)
-  (setf (typing-p v) t (playing-p v) nil (guide-p v) nil)
+  (setf (typing-p v) t (playing-p v) nil)
   (when caret (setf (b:bench-caret (bench v)) caret))
+  (follow-caret v)
   (ui-invalidate v))
 (defun current-orders (b who) (aref (s:frame-orders (b:now b)) who))
 (defun main-order (orders)
@@ -108,7 +137,7 @@
     (triangle c ax ay bx by cx cy rgba) (triangle c ax ay cx cy dx dy rgba)))
 
 ;;; Arena
-(defun camera (b)
+(defun map-view (b)
   "Centre and visible width, eased over the last second of the replay."
   (let ((mx 0) (my 0) (span 0) (n 0))
     (loop for tick from (b:bench-tick b) downto (max 0 (- (b:bench-tick b) 30)) by 3
@@ -138,9 +167,9 @@
         (slab 500 1100 -500 500 (+ lift 5) +well+)        ; visor
         (slab -1500 -1100 -900 900 (+ lift 3) +bad+))))) ; thin back plate
 
-(defun draw-arena (v c x y w h)
+(defun draw-map (v c x y w h)
   (let* ((b (bench v)) (frame (b:now b)) (fight (b:bench-fight b)) (tick (b:bench-tick b)))
-    (multiple-value-bind (mx my span) (camera b)
+    (multiple-value-bind (mx my span) (map-view b)
       (let* ((scale (floor (* 1000000 (min w h)) span)) (cx (+ x (floor w 2))) (cy (+ y (floor h 2))))
         (flet ((sx (ax) (+ cx (round (* scale (- ax mx)) 1000000)))
                (sy (ay) (+ cy (round (* scale (- ay my)) 1000000))))
@@ -181,6 +210,79 @@
               (let ((m (aref (s:frame-mechs frame) who)))
                 (when (plusp (s:mech-down m))
                   (put v c (- (sx (s:mech-x m)) (* 5 (cell v))) (+ 20 (sy (s:mech-y m))) +gold+ "OVERHEATED"))))))))))
+
+;;; The stage. The picture is small and is enlarged with hard edges.
+(defun release-stage (v)
+  (when (stage v) (destroy-rgba-canvas (stage v)))
+  (setf (stage v) nil (picture v) nil (shown v) nil))
+(defun develop (v w h)
+  "Bring PICTURE and STAGE up to date. Typing and hovering do not redraw them."
+  (let* ((b (bench v)) (fight (b:bench-fight b)) (tick (b:bench-tick b)) (p (picture v)))
+    (unless (and p (= w (r:surface-w p)) (= h (r:surface-h p)))
+      (release-stage v)
+      (setf p (setf (picture v) (r:make-surface* w h)) (stage v) (make-rgba-canvas w h)))
+    (unless (and (film v) (eq fight (k:film-fight (film v)))) (setf (film v) (k:make-film* fight) (shown v) nil))
+    (let ((now (shown v)))
+      (unless (and now (eql tick (first now)) (eq (camera v) (second now)) (eql (turn v) (third now)))
+        (k:draw p (film v) tick :view (camera v) :turn (turn v))
+        (let ((pixels (r:surface-pixels p)) (sap (canvas-sap (stage v))))
+          (declare (type (simple-array (unsigned-byte 32) (*)) pixels) (type sb-sys:system-area-pointer sap))
+          (dotimes (i (* w h)) (setf (sb-sys:sap-ref-32 sap (* 4 i)) (aref pixels i))))
+        (setf (shown v) (list tick (camera v) (turn v)))))))
+;; The Generix that ./defmech is pinned to has no canvas blit. Its canvas is plain memory.
+(defun enlarge (v c x y w h zoom)
+  (let ((blit (find-symbol "CANVAS-BLIT-BGRA-CANVAS" :generix.canvas)) (p (picture v)))
+    (if (and blit (fboundp blit))
+        (funcall blit c (stage v) x y (* zoom (r:surface-w p)) (* zoom (r:surface-h p)))
+        (let* ((pixels (r:surface-pixels p)) (pw (r:surface-w p)) (sap (canvas-sap c)) (cw (canvas-pixel-width c))
+              (ch (canvas-pixel-height c)) (k (max 1 (round (canvas-scale-fp c) 65536)))
+              (x (* k x)) (y (* k y)) (w (* k w)) (h (* k h)) (zoom (* k zoom)))
+          (declare (type (simple-array (unsigned-byte 32) (*)) pixels) (type (integer 1 16384) pw cw ch zoom)
+                   (type (integer 0 16384) x y w h) (type sb-sys:system-area-pointer sap) (optimize speed))
+          (loop for row of-type (integer 0 16384) from 0 below (min h (- ch y)) do
+            (loop for col of-type (integer 0 16384) from 0 below (min w (- cw x)) do
+              (setf (sb-sys:sap-ref-32 sap (* 4 (+ x col (* cw (+ y row)))))
+                    (aref pixels (+ (floor col zoom) (* pw (floor row zoom)))))))))))
+(defun draw-stage (v c x y w h)
+  (let* ((zoom (max 2 (ceiling h 240))) (pw (ceiling w zoom)) (ph (ceiling h zoom))
+         (b (bench v)) (frame (b:now b)) (mechs (s:frame-mechs frame)) (fight (b:bench-fight b)) (tick (b:bench-tick b)))
+    (develop v pw ph)
+    (with-widget-clip (c x y w h)
+      (enlarge v c x y w h zoom)
+      (labels ((spot (who up)
+                 (multiple-value-bind (sx sy) (k:spot (picture v) (aref mechs who) up)
+                   (and sx (values (+ x (* zoom (round sx))) (+ y (* zoom (round sy)))))))
+               (label (who up text rgba)
+                 (multiple-value-bind (sx sy) (spot who up)
+                   (when sx
+                     (let* ((wide (* (cell v) (length text))) (tx (max (+ x 4) (min (- (+ x w) wide 4) (- sx (floor wide 2)))))
+                            (ty (max (+ y 4) (min (- (+ y h) 20) (- sy 18)))))
+                       (canvas-fill-rect c (- tx 4) (1- ty) (+ wide 8) 18 #x100e15c0)
+                       (put v c tx ty rgba text))))))
+        ;; The open page of the manual is also shown in the arena.
+        (let ((sense (and (guide-p v) (m:sense-index (word v)))))
+          (when sense
+            (let ((value (aref (s:senses frame 0) sense)) (own (member (word v) '("heat" "armor") :test #'string=)))
+              (when (string= (word v) "distance")
+                (multiple-value-bind (ax ay) (spot 0 1800)
+                  (multiple-value-bind (bx by) (spot 1 1800)
+                    (when (and ax bx) (canvas-draw-line c ax ay bx by +mint+ :thickness 2)))))
+              (label (if own 0 1) 4600 (format nil "~a ~(~a~)" (word v) value) +mint+))))
+        (dotimes (who 2)
+          (cond ((plusp (s:mech-down (aref mechs who))) (label who 5400 "OVERHEATED" +gold+))
+                ((loop for past from (max 0 (- tick 14)) to tick
+                         thereis (some (lambda (e) (and (eql who (s:event-who e)) (s:event-rear e))) (s:frame-events (s:frame-at fight past))))
+                 (label who 5400 "HIT FROM BEHIND" +theirs+))))))))
+(defun next-camera (v)
+  (setf (camera v) (ecase (camera v) (:side :chase) (:chase :map) (:map :side)) (turn v) 0f0)
+  (ui-invalidate v))
+(defun draw-arena (v c x y w h)
+  (if (eq (camera v) :map)
+      (draw-map v c x y w h)
+      (progn (draw-stage v c x y w h)
+             ;; Drag to swing the camera.
+             (hit v x y w h (list :drag (lambda (px) (let ((from px) (start (turn v)))
+                                                       (lambda (px) (setf (turn v) (+ start (* 0.008f0 (- px from)))) (ui-invalidate v)))))))))
 
 (defun draw-gauge (v c x y w label value rgba)
   (put v c x y +dim+ label)
@@ -301,25 +403,46 @@
                      (let ((span (nth (max 0 (min (1- (length lines)) (+ (scroll v) (floor (- py top) +line+)))) lines)))
                        (start-typing v (min (cdr span) (+ (car span) (max 0 (round (- px left) (cell v)))))))))))
 
-(defparameter *guide*
-  '("READINGS" "  distance     metres to the rival" "  off-aim      degrees from your nose to it"
-    "  heat armor   yours, 0 to 100" "  rival-heat   shuts down at 100" "  missile      metres to an incoming one, or nil"
-    "ORDERS" "  (advance) (retreat) (circle left)" "  (dodge right)  a fast sidestep"
-    "  (jump) (fire) (launch)"
-    "CHOICES" "  (when test ...)  (if test this that)" "  (cond (test ...) (else ...))"
-    "  and or not < > <= >= = + - *"
-    "The cannon only swings 30 degrees." "Hits from behind do double damage."))
+(defun wrap (text columns)
+  (let ((lines '()) (line ""))
+    (dolist (word (uiop:split-string text) (nreverse (cons line lines)))
+      (let ((longer (if (string= line "") word (concatenate 'string line " " word))))
+        (if (> (length longer) columns) (setf lines (cons line lines) line word) (setf line longer))))))
+(defun draw-manual (v c x y w h)
+  "Every word on the left, one of them explained on the right."
+  (box c x y w h +panel+)
+  (let* ((cell (cell v)) (entry (m:lookup (word v))) (row (+ y 8)) (left (+ x 10)) (split (+ left (* 47 cell))) (columns (floor (- (+ x w) split 8) cell)))
+    (loop for (part . words) in m:+shelves+ do
+      (put v c left row +faint+ (string-upcase part))
+      (let ((at (+ left (* 10 cell))))
+        (dolist (word words)
+          (let ((wide (* cell (length word))) (word word) (open (member word (m:entry-words entry) :test #'string=)))
+            (when open (canvas-fill-rect c (- at 3) (1- row) (+ wide 6) +line+ +live+))
+            (put v c at row (cond ((m:sense-index word) +ours+) ((find word l:+commands+ :test #'string-equal) +mint+) (t +ink+)) word)
+            (hit v (- at 3) (1- row) (+ wide 6) +line+ (cons word (lambda () (open-page v word))))
+            (incf at (+ wide cell)))))
+      (incf row +line+))
+    (canvas-fill-rect c (- split 12) (+ y 8) 1 (- h 16) +edge+)
+    (setf row (+ y 8))
+    (flet ((say (text rgba) (dolist (line (wrap text columns)) (put v c split row rgba line) (incf row +line+))))
+      (say (m:entry-usage entry) +gold+)
+      (let ((sense (m:sense-index (word v))))
+        (when sense (say (format nil "now ~(~a~)" (aref (s:senses (b:now (bench v)) 0) sense)) +mint+)))
+      (say (m:entry-text entry) +ink+)
+      (say (m:entry-example entry) +dim+))
+    (button v c split (- (+ y h) 32) "Use this example" (lambda () (use-example v)))))
+
 (defun draw-rival (v c x y w h)
-  "The guide, the rival's source, or what we know so far."
+  "The rival's source, or what we know so far."
   (let* ((b (bench v)) (text (b:bench-rival-text b)) (rows (floor (- h 32) +line+)))
     (box c x y w h +panel+)
-    (put v c (+ x 10) (+ y 7) +theirs+ (cond ((guide-p v) "WORDS YOUR MECH KNOWS") ((b:bench-beaten b) "ORBIT'S PROGRAM") (t "THIS FIGHT")))
-    (if (and (b:bench-beaten b) (not (guide-p v)))
+    (put v c (+ x 10) (+ y 7) +theirs+ (if (b:bench-beaten b) "ORBIT'S PROGRAM" "THIS FIGHT"))
+    (if (b:bench-beaten b)
         (loop for (start . end) in (x:lines text) for row from 0 below rows
               do (draw-line-of-code v c (+ x 10) (+ y 28 (* row +line+)) text start end (- w 16)))
-        (loop for line in (if (guide-p v) *guide* (append (summary v) '("Win a full fight to read ORBIT's program.")))
+        (loop for line in (append (summary v) '("Win a full fight to read ORBIT's program."))
               for row from 0 below rows
-              do (put v c (+ x 10) (+ y 28 (* row +line+)) (if (guide-p v) +dim+ +ink+) (fit v line (- w 16)))))))
+              do (put v c (+ x 10) (+ y 28 (* row +line+)) +ink+ (fit v line (- w 16)))))))
 
 (defun outcome (b)
   (case (s:fight-winner (b:bench-fight b)) (0 "YOU WIN") (1 "ORBIT WINS") (t "DRAW")))
@@ -338,24 +461,29 @@
                  (b:bench-joined b) (floor (or (b:bench-joined b) 0) s:+rate+)))
     (draw-arena v c lx (+ y 38) side arena-h)
     (canvas-stroke-rect c lx (+ y 38) side arena-h 1 +edge+)
-    (draw-status v c lx (+ y 48 arena-h) side 0)
-    (draw-status v c lx (+ y 148 arena-h) side 1)
+    (if (guide-p v)
+        (draw-manual v c lx (+ y 44 arena-h) side (- status 4))
+        (progn (draw-status v c lx (+ y 48 arena-h) side 0) (draw-status v c lx (+ y 148 arena-h) side 1)))
     (draw-timeline v c lx line-y side 52)
     (let ((bx lx) (by (+ line-y 62)))
       (setf bx (button v c bx by (if (playing-p v) "Pause" "Play") (lambda () (toggle-play v))))
       (setf bx (button v c bx by "< Hit" (lambda () (jump v -1))))
       (setf bx (button v c bx by "Hit >" (lambda () (jump v 1))))
       (setf bx (button v c bx by (format nil "~dx" (pace v)) (lambda () (change-speed v))))
-      (button v c bx by "Edit cause" (lambda () (edit-cause v))))
-    (let* ((lower (if (guide-p v) (min 460 (- h 180)) 330)) (code-h (max 120 (- h 38 lower))) (bad (b:bench-problem b)) (off (and bad t)) (by (+ y 38 code-h 28)))
+      (setf bx (button v c bx by "Edit cause" (lambda () (edit-cause v))))
+      (setf bx (button v c bx by "Camera" (lambda () (next-camera v))))
+      (button v c bx by "Manual" (lambda () (toggle-guide v)) :on (guide-p v)))
+    (let* ((lower 330) (code-h (max 120 (- h 38 lower))) (bad (b:bench-problem b)) (off (and bad t))
+           (words (and (typing-p v) (m:completions (b:bench-text b) (b:bench-caret b)))) (by (+ y 38 code-h 28)))
       (put v c right (+ y 11) +ours+ "YOUR PROGRAM")
       (when (b:stale-p b) (put v c (+ right 116) (+ y 11) +gold+ "changed since this fight"))
       (draw-program v c right (+ y 38) pane code-h)
-      (put v c right (+ y 44 code-h) (if bad +theirs+ +dim+)
-           (fit v (cond (bad) (t (destructuring-bind (&optional wins losses draws) (b:bench-score b)
+      (put v c right (+ y 44 code-h) (cond (words +mint+) (bad +theirs+) (t +dim+))
+           (fit v (cond (words (format nil "Tab: ~{~a~^  ~}" words))
+                        (bad) (t (destructuring-bind (&optional wins losses draws) (b:bench-score b)
                                    (cond (wins (format nil "100 other starts: ~d won, ~d lost, ~d drawn." wins losses draws))
-                                         ((typing-p v) "Ctrl+Enter fights. Alt+Up and Alt+Down change a number.")
-                                         (t "Space plays. Left and Right step. Click the program to edit.")))))
+                                         ((typing-p v) "Ctrl+Enter fights. Alt+Up, Alt+Down change a number.")
+                                         (t "Click the program to edit. F1 opens the manual.")))))
                 pane))
       (let ((bx right))
         (setf bx (button v c bx by "Fight" (lambda () (run-fight v)) :off off))
@@ -363,8 +491,7 @@
         (button v c bx by "Try 100 starts" (lambda () (b:try-many b) (ui-invalidate v)) :off off)
         (setf bx right)
         (setf bx (button v c bx (+ by 30) "New start" (lambda () (run-fight v #'b:new-start)) :off off))
-        (setf bx (button v c bx (+ by 30) "First program" (lambda () (b:start-over b (starter v)) (start-typing v))))
-        (button v c bx (+ by 30) "Words" (lambda () (setf (guide-p v) (not (guide-p v))) (ui-invalidate v)) :on (guide-p v)))
+        (button v c bx (+ by 30) "First program" (lambda () (b:start-over b (starter v)) (start-typing v))))
       (draw-rival v c right (+ by 64) pane (- (+ y h) (+ by 64) gap)))))
 
 (defun jump (v direction) (when (b:next-hit (bench v) direction) (set-playing v nil)))
@@ -393,11 +520,12 @@
       (:motion
        (if (drag v)
            (funcall (drag v) (+ lx (car origin)))
-           (let ((hot (and (consp action) (car action))))
+           (let ((hot (and (consp action) (stringp (car action)) (car action))))
              (unless (equal hot (hot v)) (setf (hot v) hot) (ui-invalidate v)))))
       (:press
        (when (= button +left-button+)
-         (cond ((consp action) (funcall (cdr action)))
+         (cond ((and (consp action) (eq :drag (car action))) (setf (drag v) (funcall (second action) (+ lx (car origin)))))
+               ((consp action) (funcall (cdr action)))
                ((null action) (when (typing-p v) (setf (typing-p v) nil) (ui-invalidate v)))
                ((< (fourth h) 60) (setf (drag v) action) (funcall action (+ lx (car origin))))
                (t (funcall action (+ lx (car origin)) (+ ly (cdr origin)))))))
@@ -413,8 +541,9 @@
   (let* ((b (bench v)) (text (b:bench-text b)) (caret (b:bench-caret b))
          (ctrl (logtest #x04 mods)) (alt (logtest #x08 mods))
          (letter (and (<= 32 ks 126) (char-downcase (code-char ks)))))
-    (flet ((to (place) (setf (b:bench-caret b) (max 0 (min place (length text)))) (ui-invalidate v) t))
+    (flet ((to (place) (setf (b:bench-caret b) (max 0 (min place (length text)))) (follow-caret v) (ui-invalidate v) t))
       (cond
+        ((= ks #xffbe) (toggle-guide v) t)
         ((= ks #xff1b) (setf (typing-p v) nil) (ui-invalidate v) t)
         ((member ks '(#xff0d #xff8d)) (if ctrl (run-fight v (if (logtest 1 mods) #'b:fight-on #'b:fight)) (change v #'x:newline)) t)
         ((and alt (= ks #xff52)) (change v #'x:nudge 1) t)
@@ -426,7 +555,7 @@
         ((= ks #xff52) (to (x:move-line text caret -1))) ((= ks #xff54) (to (x:move-line text caret 1)))
         ((= ks #xff50) (to (x:line-start text caret))) ((= ks #xff57) (to (x:line-end text caret)))
         ((= ks #xff08) (change v #'x:backspace) t) ((= ks #xffff) (change v #'x:delete-next) t)
-        ((= ks #xff09) (change v #'x:insert "  ") t)
+        ((= ks #xff09) (or (finish-word v) (change v #'x:insert "  ")) t)
         ((<= 32 ks 126) (when (< (length text) 4000) (change v #'x:insert (string (code-char ks)))) t)))))
 (defun watch-key (v ks mods)
   (let ((tick (b:bench-tick (bench v))) (step (if (logtest 1 mods) 30 1)))
@@ -436,7 +565,9 @@
           ((= ks #xff51) (go-to v (- tick step)) t) ((= ks #xff53) (go-to v (+ tick step)) t)
           ((= ks #xff50) (go-to v 0) t) ((= ks #xff57) (go-to v most-positive-fixnum) t)
           ((= ks (char-code #\[)) (jump v -1) t) ((= ks (char-code #\])) (jump v 1) t)
-          ((= ks (char-code #\e)) (edit-cause v) t))))
+          ((= ks (char-code #\e)) (edit-cause v) t)
+          ((= ks (char-code #\c)) (next-camera v) t)
+          ((or (= ks #xffbe) (= ks (char-code #\m)) (= ks (char-code #\?))) (toggle-guide v) t))))
 (defmethod win:app-handle-key ((app bench-app) window engine kc ks mods state)
   (declare (ignorable window engine kc))
   (let ((v (view app)))
@@ -464,7 +595,8 @@
     app))
 (defmethod win:app-window-closing :before ((app bench-app) w)
   (declare (ignore w))
-  (b:save (bench (view app))))
+  (b:save (bench (view app)))
+  (release-stage (view app)))
 (defun bench-window (session)
   "The open bench, however it was launched."
   (dolist (w (session:session-native-windows session))

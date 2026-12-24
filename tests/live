@@ -68,12 +68,19 @@ try:
     before = int(lisp(TICK)); time.sleep(.5)
     assert int(lisp(TICK)) > before + 8, "The replay is not moving."
     call("sys_screenshot", mode="screen", path=str(work / "open.png"), include_image=False)
+    lisp(f"(let ((v {VIEW})) (defmech.generix::toggle-guide v) (defmech.generix::go-to v 330))")
+    call("sys_screenshot", mode="screen", path=str(work / "manual.png"), include_image=False)
+    lisp(f"(let ((v {VIEW})) (defmech.generix::toggle-guide v))")
     box = next(w for w in call("sys_list_windows")["windows"] if w["app"] == "defmech")
     area = lisp("""(let ((e (session-engine *active-session*))) (multiple-value-bind (x y w h)
         (generix.tier1::output-work-area e (generix.tier1:engine-find-output e (generix.tier1:engine-output-id e)))
         (declare (ignore x w)) (list y h)))""")
     top, height = map(int, re.findall(r"\d+", area))
     assert box["y"] >= top and box["y"] + box["height"] <= top + height, (box, area)
+    # The picture shares the desktop's thread, so it has to be quick.
+    cost = float(lisp(f"(let* ((v {VIEW}) (p (defmech.generix::picture v)) (from (get-internal-real-time))) (dotimes (i 200) (defmech.look:draw p (defmech.generix::film v) (* 3 i))) (/ (- (get-internal-real-time) from) 200000.0))"))
+    print(f"One picture takes {cost:.1f} ms.")
+    assert cost < 8, cost
     # Asking again shows the same window.
     play(); assert windows() == first
     # New code replaces the window and keeps the player's program.

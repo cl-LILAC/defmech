@@ -28,9 +28,22 @@
           (assert (and (zerop grown) (= frames (wm:engine-frame-count engine))))))
       ;; Jump from a moment to its cause, change it, fight on.
       (go-to v 600) (key #\e) (assert (typing-p v)) (shot "cause")
-      (press "Words") (shot "words")
-      (assert (<= (* +line+ (length *guide*)) (- 460 38 28 64 12 32 -38)) () "The word list does not fit.")
-      (press "Words")
+      ;; Editing opens the manual at the word under the caret.
+      (assert (guide-p v)) (press "missile") (assert (string= "missile" (word v))) (shot "manual")
+      (press "distance") (shot "manual-distance")
+      (let ((text (b:bench-text b)))
+        (press "Use this example") (assert (null (b:bench-problem b))) (assert (string/= text (b:bench-text b))) (key #\z 4)
+        (setf (b:bench-caret b) (length text)) (map nil #'key "(ret") (shot "complete") (key #xff09) (key #\))
+        (assert (search "(retreat)" (b:bench-text b))) (assert (string= "retreat" (word v)))
+        (loop until (string= text (b:bench-text b)) do (key #\z 4)))
+      (press "Manual") (assert (not (guide-p v))) (press "Manual") (assert (guide-p v))
+      (dolist (e m:+entries+)           ; at the narrowest, every page clears the button
+        (assert (<= (+ 1 (loop for text in (list (m:entry-usage e) (m:entry-text e) (m:entry-example e)) sum (length (wrap text 35)))) 8)
+                () "The page for ~a is too long." (m:entry-words e)))
+      ;; Cameras, and swinging one by hand.
+      (dolist (view '("chase" "map" "side")) (press "Camera") (shot (format nil "camera-~a" view)) (assert (string-equal view (camera v))))
+      (ui-handle-pointer v :press 200 150 272 0) (ui-handle-pointer v :motion 300 150 0 0) (ui-handle-pointer v :release 300 150 272 0)
+      (assert (plusp (turn v))) (setf (turn v) 0f0)
       (b:edit b "(fire" 0) (assert (typing-p v)) (key #xff0d 4) (assert (b:bench-problem b)) (shot "problem")
       (key #\z 4) (assert (null (b:bench-problem b)))
       ;; Change left to right by typing, as a player would.
@@ -44,7 +57,7 @@
       (let ((c (make-rgba-canvas (ui-w v) (ui-h v))) (start (stamp)))
         (paint v c 0 0 860 520)          ; the smallest size
         (setf start (stamp))
-        (dotimes (i 100) (paint v c 0 0 (ui-w v) (ui-h v)))
+        (dotimes (i 100) (b:seek b i) (paint v c 0 0 (ui-w v) (ui-h v)))
         (format t "Painting takes ~,2f ms in software~%" (/ (- (stamp) start) internal-time-units-per-second 1/10 1.0))
         (destroy-rgba-canvas c))
       (format t "Window checks passed.~%"))))

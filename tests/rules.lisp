@@ -1,6 +1,7 @@
 (load "tests/load.lisp")
 (defpackage :defmech.tests (:use :cl)
-  (:local-nicknames (:l :defmech.lang) (:s :defmech.sim) (:x :defmech.text) (:b :defmech.session)))
+  (:local-nicknames (:l :defmech.lang) (:s :defmech.sim) (:x :defmech.text) (:b :defmech.session)
+                    (:m :defmech.manual) (:r :defmech.raster) (:k :defmech.look)))
 (in-package :defmech.tests)
 (defvar *checks* 0)
 (defmacro check (form) `(progn (incf *checks*) (assert ,form)))
@@ -94,6 +95,38 @@
 (check (equal '(0 4) (multiple-value-list (x:partner "(a b); )" 5))))
 (check (= 6 (x:move-line (format nil "abcd~%x~%y") 3 1)))
 (check (equal '((0 . 1) (2 . 2)) (x:lines (format nil "a~%"))))
+
+;;; Manual: every word is explained, laid out and shown in an example that works.
+(let ((words (append (map 'list #'string-downcase l:+senses+) (mapcar #'string-downcase l:+commands+)
+                     (mapcar (lambda (f) (string-downcase (first f))) l::+forms+) '("else" "t" "nil" "left" "right")))
+      (shelved (loop for (nil . words) in m:+shelves+ append words)))
+  (dolist (w words) (check (m:lookup w)) (check (= 1 (count w shelved :test #'string=))))
+  (check (= (length words) (length shelved)))
+  (dolist (e m:+entries+)
+    (check (l:parse (m:entry-example e)))
+    (check (some (lambda (w) (search w (m:entry-example e))) (m:entry-words e)))))
+(check (equal "off-aim" (m:word-at "(> off-aim 3)" 5)))
+(check (null (m:word-at "; heat" 4)))
+(check (equal '(("distance") 1) (multiple-value-list (m:completions "(dis" 4))))
+(check (null (m:completions "(distance" 9)))
+
+;;; The picture: a pure function of the replay, and nothing it draws lands outside.
+(let* ((fight (s:play (l:parse "(jump) (dodge left) (fire) (launch) (advance)") (l:parse (file "orbit")) 3))
+       (film (k:make-film* fight)) (a (r:make-surface* 338 160)) (b (r:make-surface* 338 160)))
+  (dolist (view '(:side :chase))
+    (loop for tick from 0 to (s:fight-end fight) by 23 do (k:draw a film tick :view view :turn (/ tick 90)))
+    (k:draw a film (s:fight-end fight) :view view) (k:draw a film 60 :view view) (k:draw b film 60 :view view)
+    (check (equalp (r:surface-pixels a) (r:surface-pixels b))))
+  ;; Wild corners must stay inside the picture: the inner loop has no bounds checks.
+  (let ((*random-state* (sb-ext:seed-random-state 7)) (tiny (r:make-surface* 31 17)))
+    (flet ((wild (n) (- (random (* 2 n)) n)))
+      (r:set-fog tiny 0 0 0 30000 150000)
+      (r:look tiny 0f0 0f0 1000f0 1f0 0f0 1000f0)
+      (dotimes (i 4000)
+        (r:with-corners (tiny)
+          (dotimes (k 4) (r:corner tiny (wild 1f5) (wild 1f5) (wild 1f5) (wild 900f0) (wild 900f0) (wild 900f0) (wild 900f0) (wild 900f0))))
+        (r:polygon tiny k::*plain* :mode (elt '(:solid :mix :add) (mod i 3)) :alpha (random 257)))
+      (check (every (lambda (p) (= 255 (ash p -24))) (remove 0 (r:surface-pixels tiny)))))))
 
 ;;; Bench
 (let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))))
