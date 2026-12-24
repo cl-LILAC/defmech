@@ -447,8 +447,10 @@
                                      (and (= ks 32) (typing-p v)))))
 
 ;;; Window
-(defvar *window* nil)
-(defun data-directory () (let ((d (uiop:getenv "DEFMECH_DATA"))) (and d (uiop:ensure-directory-pathname d))))
+;; Only the ./defmech launcher sets DEFMECH_DATA. A running desktop does not.
+(defun data-directory ()
+  (let ((d (uiop:getenv "DEFMECH_DATA")))
+    (if d (uiop:ensure-directory-pathname d) (uiop:xdg-data-home "defmech/"))))
 (define-application defmech (:title "DEFMECH" :default-activity :dev)
   "Write a program and watch your mech fight with it."
   (let* ((starter (b:read-text (asdf:system-relative-pathname "defmech" "programs/first-steps.lisp")))
@@ -461,11 +463,15 @@
     (start-clock v)
     app))
 (defmethod win:app-window-closing :before ((app bench-app) w)
-  (b:save (bench (view app)))
-  (when (eq w *window*) (setf *window* nil)))
+  (declare (ignore w))
+  (b:save (bench (view app))))
+(defun bench-window (session)
+  "The open bench, however it was launched."
+  (dolist (w (session:session-native-windows session))
+    (when (and (win:native-window-live-p w) (typep (win:native-window-app w) 'bench-app)) (return w))))
 (defun live-view (session)
-  (let ((w *window*) (engine (session:session-engine session)))
-    (when (and w (win:native-window-live-p w) (wm:surface-entry-active-p (win:window-entry w))
+  (let ((w (bench-window session)) (engine (session:session-engine session)))
+    (when (and w (wm:surface-entry-active-p (win:window-entry w))
                (eq (wm:surface-entry-activity (win:window-entry w)) (wm:engine-active-activity engine)))
       (view (win:native-window-app w)))))
 (defun moving-p (session) (let ((v (live-view session))) (and v (playing-p v))))
@@ -474,11 +480,15 @@
   "Open the DEFMECH bench."
   (declare (ignore object))
   (let* ((session session:*active-session*) (engine (session:session-engine session))
-         (w (session:open-session-tool 'defmech :existing *window*)))
-    (when (and w (not (eq w *window*)))
-      (wm:engine-set-floating engine (wm:surface-entry-id (win:window-entry w)) t :y 26
-                              :width (min 1240 (- (wm:engine-output-width engine) 20))
-                              :height (min 760 (- (wm:engine-output-height engine) 70))))
-    (setf *window* w)))
+         (old (bench-window session)) (w (session:open-session-tool 'defmech :existing old)))
+    (when (and w (not (eq w old)))
+      ;; Fit between the desktop's own bars, or the buttons end up behind them.
+      (let ((entry (win:window-entry w)))
+        (multiple-value-bind (x y width height)
+            (wm::output-work-area engine (wm:engine-find-output engine (wm:surface-entry-output-id entry)))
+          (let ((ww (min 1240 (- width 20))) (wh (min 760 height)))
+            (wm:engine-set-floating engine (wm:surface-entry-id entry) t :width ww :height wh
+                                    :x (+ x (floor (- width ww) 2)) :y (+ y (floor (- height wh) 2)))))))
+    w))
 (session:register-session-poller :defmech 'poll)
 (session:register-session-high-rate-hook :defmech 'moving-p)

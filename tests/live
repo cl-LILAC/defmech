@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Rehearse ./play-live on a throwaway headless desktop made from the installed Generix."""
+import json, os, pathlib, re, shutil, socket, subprocess, sys, time
+
+root = pathlib.Path(__file__).resolve().parent.parent
+os.chdir(root)
+program = os.environ.get("GENERIX_DESKTOP") or next(
+    (os.readlink(p) for p in pathlib.Path("/proc").glob("[0-9]*/exe")
+     if os.access(p, os.R_OK) and os.readlink(p).endswith("/generix-desktop")), None)
+if not program:
+    sys.exit("Set GENERIX_DESKTOP to a generix-desktop program.")
+work = root / "build/live-test"
+shutil.rmtree(work, ignore_errors=True)
+(work / "home").mkdir(parents=True)
+# Play from a copy, so the test can change the code.
+game = work / "game"
+game.mkdir()
+for name in ("defmech.asd", "play-live"): shutil.copy2(name, game)
+for name in ("src", "client", "programs"): shutil.copytree(name, game / name)
+runtime = pathlib.Path(f"/tmp/defmech-live-{os.getpid()}")     # socket paths must be short
+runtime.mkdir(mode=0o700)
+sock = runtime / "mcp.sock"
+env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "WAYLAND", "DBUS", "DEFMECH"))} | {
+    "HOME": str(work / "home"), "XDG_RUNTIME_DIR": str(runtime), "GENERIX_MCP_SOCKET": str(sock),
+    "WLR_RENDERER": "pixman", "GENERIX_NO_XWAYLAND": "1",
+    "LD_LIBRARY_PATH": f"{pathlib.Path(program).parent}/lib:/usr/local/lib:/usr/lib"}
+env.pop("DISPLAY", None)
+form = f'''(let ((s (generix.session:make-workspace-session :width 1280 :height 800 :headless-p t :nested-p nil
+                      :launch-listener-p nil :launch-inspector-p nil)))
+  (generix.agent-bus::start-agent-bus-server :socket-path "{sock}")
+  (loop until (probe-file "{work}/stop") do (generix.session:session-step s :timeout-ms 8))
+  (generix.session:destroy-desktop-session s) :bye)'''
+frame = '(:EVAL 1 "%s" "CL-USER" NIL)' % form.replace("\\", "\\\\").replace('"', '\\"')
+log = open(work / "desktop.log", "w")
+desktop = subprocess.Popen([program, "--worker"], env=env, stdin=subprocess.PIPE, stdout=log, stderr=log, text=True)
+desktop.stdin.write("%06X%s" % (len(frame), frame)); desktop.stdin.close()
+
+def call(tool, **arguments):
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(60); s.connect(str(sock))
+        s.sendall(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                              "params": {"name": tool, "arguments": arguments}}).encode() + b"\n")
+        reply = json.loads(s.makefile().readline())
+    assert "error" not in reply and not reply["result"].get("isError"), reply
+    return json.loads(next(c["text"] for c in reply["result"]["content"] if c["type"] == "text"))
+def lisp(code):
+    reply = call("wb_eval_lisp", target="live", timeout_ms=20000, code=code)
+    assert reply["ok"], reply
+    return reply["value"]
+def run(): return subprocess.run([game / "play-live"], env=env, text=True, capture_output=True)
+def play():
+    began = time.time()
+    done = run()
+    assert done.returncode == 0, done.stdout + done.stderr
+    print(f"{time.time() - began:.1f} s: {' '.join(done.stdout.split())}", flush=True)
+def windows():
+    return [w["id"] for w in call("sys_list_windows")["windows"] if w["app"] == "defmech"]
+VIEW = "(defmech.generix::live-view generix.session::*active-session*)"
+TICK = f"(defmech.session:bench-tick (defmech.generix::bench {VIEW}))"
+
+try:
+    for _ in range(300):
+        if sock.exists(): break
+        assert desktop.poll() is None, (work / "desktop.log").read_text()
+        time.sleep(.1)
+    play()
+    first = windows(); assert len(first) == 1, first
+    before = int(lisp(TICK)); time.sleep(.5)
+    assert int(lisp(TICK)) > before + 8, "The replay is not moving."
+    call("sys_screenshot", mode="screen", path=str(work / "open.png"), include_image=False)
+    box = next(w for w in call("sys_list_windows")["windows"] if w["app"] == "defmech")
+    area = lisp("""(let ((e (session-engine *active-session*))) (multiple-value-bind (x y w h)
+        (generix.tier1::output-work-area e (generix.tier1:engine-find-output e (generix.tier1:engine-output-id e)))
+        (declare (ignore x w)) (list y h)))""")
+    top, height = map(int, re.findall(r"\d+", area))
+    assert box["y"] >= top and box["y"] + box["height"] <= top + height, (box, area)
+    # Asking again shows the same window.
+    play(); assert windows() == first
+    # New code replaces the window and keeps the player's program.
+    lisp(f'(let ((b (defmech.generix::bench {VIEW}))) (defmech.session:edit b "(fire) ; kept" 0))')
+    source = game / "src/session.lisp"; code = source.read_text()
+    def change(text):
+        source.write_text(text); os.utime(source, (time.time() + change.n, time.time() + change.n)); change.n += 5
+    change.n = 5
+    change(code.replace("(defstruct bench", "(defstruct (bench"))
+    broken = run()
+    assert broken.returncode == 1 and "did not compile" in broken.stderr, broken.stderr
+    assert windows() == first, "Broken code disturbed the open game."
+    change(code.replace("(defstruct bench\n", "(defstruct bench\n  (extra 7)\n"))
+    play()
+    assert lisp(f"(defmech.session::bench-extra (defmech.generix::bench {VIEW}))") == "7"
+    second = windows(); assert len(second) == 1 and second != first, second
+    assert "; kept" in lisp(f"(defmech.session:bench-text (defmech.generix::bench {VIEW}))")
+    assert (work / "home/.local/share/defmech/program.lisp").exists()
+    # The desktop's own launcher works too.
+    lisp(f"(generix.session::close-window-without-parking (generix.windows:window-entry (defmech.generix::bench-window generix.session::*active-session*)))")
+    assert not windows()
+    call("sys_launch_app", name="defmech"); assert len(windows()) == 1
+    before = int(lisp(TICK)); time.sleep(.5)
+    assert int(lisp(TICK)) > before + 8, "Not moving when opened from the desktop's launcher."
+    print("Opened, reused, updated and relaunched on a running desktop.")
+finally:
+    (work / "stop").touch()
+    try: desktop.wait(10)
+    except subprocess.TimeoutExpired: desktop.kill()
+    shutil.rmtree(runtime, ignore_errors=True)

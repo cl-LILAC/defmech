@@ -6,5 +6,8 @@
 - Player programs are parsed by our own reader. Never pass them to `read`,
   `eval` or `compile`.
 - Every order, shot and hit keeps the source form that caused it.
-- The game runs in its own SBCL process, outside the Generix desktop image.
-- Run `./check` before merging.
+- `./defmech` runs the game in its own SBCL process. `./play-live` loads it into
+  the running desktop, where it shares the main thread and heap. Never load it
+  there with ASDF: the desktop would rebuild itself.
+- Run `./check` before merging. Run `./check --live` after touching `play-live`
+  or how the window opens.

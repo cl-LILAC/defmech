@@ -29,6 +29,14 @@ The first run copies pinned versions of Generix, GLisp and cl-side2 from
 compiler, Mesa EGL and a Wayland desktop, and a Generix checkout with its
 native libraries built. Your program is saved in `~/.local/share/defmech/`.
 
+```sh
+./play-live
+```
+
+This opens the game inside the Generix desktop you are already using, with no
+nested desktop. Run it again after changing the code and the window reopens
+with the new version. Your program is kept.
+
 | Watching | |
 |---|---|
 | Space | Play or pause |
@@ -77,4 +85,5 @@ The simulation is already three dimensional. The top-down view is a stand-in
 until the low-poly renderer arrives.
 
 `./check` tests the rules. `./check --desktop` also drives the window in a
-headless compositor.
+headless compositor. `./check --live` rehearses `./play-live` on a throwaway
+headless copy of the installed desktop.
