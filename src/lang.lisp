@@ -1,16 +1,16 @@
 ;;;; The pilot language: a small Lisp with one namespace, lexical scope and
-;;;; functions as values. A program runs from the top on every tick and keeps
-;;;; nothing between ticks. Every evaluation costs a step, so it always ends.
+;;;; functions as values. A program runs from the top on every tick. Only what it
+;;;; names with STATE is kept until the next one. Every evaluation costs a step, so it always ends.
 ;;;; An order remembers the calls that led to it, so it can be traced to its text.
 (defpackage :defmech.lang
   (:use :cl :defmech.space)
   (:export :parse :pilot-error :pilot-error-text :pilot-error-start
            :program :program-source :program-nodes
            :node :node-kind :node-op :prim-op :node-start :node-end :node-parent :node-id :node-args
-           :run :value :orders :orders-move :orders-turn :orders-boost :orders-cannon :orders-rack
+           :run :value :orders :orders-move :orders-turn :orders-boost :orders-cannon :orders-rack :orders-vent
            :orders-list :orders-steps :orders-stalled :orders-puzzle
            :order :order-op :order-node :order-chain :order-toward
-           :+budget+ :+vocabulary+ :+things+ :word-kind :word-part :definition
+           :+budget+ :+vocabulary+ :+things+ :word-kind :word-part :definition :needs :program-names :program-states
            :node-text :node-of-p :trace-of :shown-node :reasons :show))
 (in-package :defmech.lang)
 
@@ -19,15 +19,18 @@
 (defconstant +deepest+ 32)
 
 (defparameter +things+
-  #("me" "rival" "missile" "missiles" "wall" "pillar" "pillars" "cannon" "rack" "boosters")
+  #("me" "rival" "missile" "missiles" "wall" "pillar" "pillars" "cannon" "rack" "boosters"
+    "mine" "mines" "cooler")
   "Readings in the order RUN expects them.")
 ;; Word, kind, the part that provides it, least and most arguments. NIL means any number.
 (defparameter +vocabulary+
   '(("me" :thing "radar") ("rival" :thing "radar") ("missile" :thing "radar") ("missiles" :thing "radar")
     ("wall" :thing "radar") ("pillar" :thing "radar") ("pillars" :thing "radar")
+    ("mine" :thing "radar") ("mines" :thing "radar")
     ("distance" :measure "radar" 1 2) ("bearing" :measure "radar" 1 2) ("height" :measure "radar" 0 1)
     ("speed" :measure "radar" 0 1) ("course" :measure "radar" 0 1) ("clear?" :measure "radar" 1 2)
     ("heat" :measure "core" 0 1) ("armor" :measure "core" 0 1) ("ready?" :measure "core" 1 1)
+    ("vent" :order "cooler" 0 0) ("cooler" :thing "cooler")
     ("move" :order "legs" 1 1) ("turn" :order "legs" 1 1)
     ("ahead" :side "legs") ("left" :side "legs") ("right" :side "legs") ("back" :side "legs")
     ("boost" :order "boosters" 1 1) ("up" :side "boosters") ("boosters" :thing "boosters")
@@ -38,6 +41,8 @@
     ("t" :form "computer") ("nil" :form "computer")
     ("define" :form "computer" 2 nil) ("lambda" :form "computer" 2 nil)
     ("let" :form "computer" 2 nil) ("let*" :form "computer" 2 nil)
+    ("state" :form "computer" 2 2) ("set" :form "computer" 2 2) ("macro" :form "computer" 2 2)
+    ("clock" :measure "computer" 0 0) ("roll" :measure "computer" 1 1)
     ("<" :sum "computer" 2 nil) (">" :sum "computer" 2 nil) ("<=" :sum "computer" 2 nil) (">=" :sum "computer" 2 nil)
     ("=" :sum "computer" 2 2)
     ("+" :sum "computer" 1 nil) ("-" :sum "computer" 1 nil) ("*" :sum "computer" 1 nil) ("/" :sum "computer" 2 2)
@@ -60,6 +65,7 @@
 
 (defstruct node
   ;; :CONSTANT :THING :LOCAL :GLOBAL :FORM :CLAUSE :BINDING :PRIM (a built-in called by name) :CALL
+  ;; :DEFINE :STATE :SET :LAMBDA :EXPANSION (what a macro turned into)
   (kind :form :type symbol)
   op
   (args #() :type simple-vector)
@@ -69,10 +75,12 @@
 (defmethod print-object ((n node) stream)
   (print-unreadable-object (n stream) (format stream "NODE ~s" (node-kind n))))
 (defstruct program (source "" :type string) (nodes #() :type simple-vector) (body #() :type simple-vector)
-  (names '()) (size 0 :type fixnum))    ; top-level names, and how many of them hold plain values
+  (names '()) (size 0 :type fixnum)     ; top-level names, and how many of them hold plain values
+  (states '()))                         ; places of the values kept between ticks
 
 ;;; Functions as values
 (defstruct fn (name nil) (count 0 :type fixnum) (body #() :type simple-vector) env node)
+(defstruct macro names form)             ; FORM is raw text, filled in where the macro is used
 (defstruct prim word op (least 0) most)
 (defmethod print-object ((f fn) stream) (print-unreadable-object (f stream) (format stream "FN ~a" (fn-name f))))
 (defparameter *prims*
@@ -123,14 +131,19 @@
 
 (defvar *library* nil "The program that defines the library, once it has been parsed.")
 
-(defun parse (text)
-  "Turn TEXT into a PROGRAM or signal PILOT-ERROR."
+(defconstant +most-nodes+ 4000 "Enough for any program a person writes. Macros could otherwise grow for ever.")
+(defvar *needs* (make-hash-table :test #'equal) "The built-in words each library word is made of.")
+(defun needs (word) "The built-in words WORD depends on, itself included." (or (gethash (string-downcase word) *needs*) (list word)))
+(defun parse (text &optional (missing (constantly nil)))
+  "Turn TEXT into a PROGRAM or signal PILOT-ERROR. MISSING takes a word and returns why
+this mech cannot use it, or NIL."
   (let ((nodes (make-array 64 :adjustable t :fill-pointer 0)) (text (coerce text 'simple-string))
-        (names '()) (size 0))
+        (names '()) (size 0) (states '()) (inside 0)) ; INSIDE counts macros within macros
     ;; A scope is a list of frames, innermost first. A frame is a list of names.
     (labels
         ((new (kind op raw parent)
            (multiple-value-bind (start end) (if (raw-list-p raw) (values (third raw) (fourth raw)) (values (second raw) (third raw)))
+             (when (>= (length nodes) +most-nodes+) (fail start "The program grows too large here."))
              (let ((n (make-node :kind kind :op op :start start :end end :parent parent :id (length nodes) :source text)))
                (vector-push-extend n nodes) n)))
          (children (n raws scope)
@@ -157,10 +170,21 @@
            "What WORD means when the player has not named it."
            (or (and *library* (cdr (assoc word (program-names *library*) :test #'string-equal)))
                (cdr (assoc word *prims* :test #'string-equal))))
+         (allow (word start)
+           "Refuse WORD if no part of the mech provides it."
+           (dolist (w (needs word))
+             (let ((why (funcall missing w)))
+               (when why (fail start "~:[~a uses ~a, and ~;~2*~]~a" (string-equal w word) (string-downcase word) w why)))))
+         (put-in (template from to)
+           "TEMPLATE with each word in FROM replaced by its partner in TO."
+           (cond ((raw-list-p template) (list :list (mapcar (lambda (r) (put-in r from to)) (second template)) (third template) (fourth template)))
+                 (t (let ((at (position (first template) from :test #'string-equal))) (if at (nth at to) template)))))
          (atom* (raw parent scope)
            (let* ((s (first raw)) (start (second raw)) (own (or (local s scope) (global s))))
+             (unless own (allow s start))
              (flet ((new (kind op) (new kind op raw parent)))
-               (cond ((integer-text-p s)
+               (cond ((macro-p own) (fail start "~a needs parentheses, like (~:*~a ...)." (string-downcase s)))
+                     ((integer-text-p s)
                       (let ((v (parse-integer s)))
                         (when (> (abs v) +largest+) (fail start "~a is too large." s))
                         (new :constant v)))
@@ -194,7 +218,13 @@
              (case (node-op n) (:do (check-orders args scope)) ((:when :unless) (check-orders (rest args) scope)))
              (case (node-op n)
                (:cond (setf (node-args n) (map 'simple-vector (lambda (r) (clause r n scope)) args)) n)
-               (:define (fail (raw-start raw) "define belongs at the top of the program. Use let in here."))
+               ((:define :state :macro) (fail (raw-start raw) "~a belongs at the top of the program.~:[~; Use let in here.~]" word (eq :define (node-op n))))
+               (:set
+                (let* ((name (raw-word (first args))) (at (and name (not (local name scope)) (global name))))
+                  (unless (and (integerp at) (member at states))
+                    (fail (raw-start (first args)) "set changes a name made with state, like (state side left)."))
+                  (setf (node-kind n) :set (node-op n) at)
+                  (children n (rest args) scope)))
                (:lambda
                 (unless (raw-list-p (first args))
                   (fail (raw-start (first args)) "lambda lists its inputs in parentheses, like (lambda (x) (+ x 1))."))
@@ -230,7 +260,13 @@
                           (fail start "A form starts with a word. Use do to give several orders."))
                         (children (new :call :call raw parent) items scope))
                       (let* ((known (entry word)) (own (or (local word scope) (global word))) (value (or own (outside word))))
+                        (unless own (allow word start))
                         (cond
+                          ((macro-p own)
+                           (check-count start (string-downcase word) count (length (macro-names own)) (length (macro-names own)))
+                           (when (> (incf inside) +deepest+) (fail start "This macro never stops unfolding. Does it use itself?"))
+                           (prog1 (children (new :expansion nil raw parent) (list (put-in (macro-form own) (macro-names own) args)) scope)
+                             (decf inside)))
                           ((and known (eq :form (second known)))
                            (unless (fourth known) (fail start "~a stands alone, without parentheses." (string-downcase word)))
                            (check-count start (string-downcase word) count (fourth known) (fifth known))
@@ -256,6 +292,22 @@
         (unless raws (fail 0 "The program is empty, so the mech will stand still."))
         ;; Name every definition first, so functions can call each other in any order.
         (dolist (raw raws)
+          (let* ((word (head-word raw)) (args (and word (rest (second raw)))))
+            (cond ((equalp "macro" word)
+                   (allow "macro" (raw-start raw))
+                   (check-count (raw-start raw) "macro" (length args) 2 2)
+                   (let ((to (first args)))
+                     (unless (and (raw-list-p to) (second to)) (fail (raw-start to) "macro names its inputs like (macro (cool order) (when (< (heat) 70) order))."))
+                     (let ((name (new-name (first (second to)))))
+                       (when (global name) (fail (raw-start to) "~a is defined twice." name))
+                       (push (cons name (make-macro :names (new-names (rest (second to))) :form (second args))) names))))
+                  ((equalp "state" word)
+                   (allow "state" (raw-start raw))
+                   (check-count (raw-start raw) "state" (length args) 2 2)
+                   (let ((name (new-name (first args))))
+                     (when (global name) (fail (raw-start (first args)) "~a is defined twice." name))
+                     (push (cons name size) names) (push size states) (incf size))))))
+        (dolist (raw raws)
           (when (equalp "define" (head-word raw))
             (let* ((args (rest (second raw))) (to (first args)))
               (check-count (raw-start raw) "define" (length args) 2 nil)
@@ -271,38 +323,56 @@
         (check-orders raws '())
         (let ((body (map 'simple-vector
                          (lambda (raw)
-                           (let* ((word (cdr (assoc raw defined))) (args (and word (rest (second raw)))))
-                             (if (null word)
-                                 (expr raw nil '())
+                           (let* ((word (cdr (assoc raw defined))) (args (and word (rest (second raw)))) (head (head-word raw)))
+                             (cond
+                               ((equalp "macro" head) nil)
+                               ((equalp "state" head)
+                                (children (new :state (global (raw-word (second (second raw)))) raw nil) (list (third (second raw))) '()))
+                               ((null word) (expr raw nil '()))
+                               (t
                                  (let ((value (global word)) (n (new :define nil raw nil)))
                                    (cond ((fn-p value)
                                           (setf (fn-node value) n)
                                           (fill-function value (rest args) n '() (new-names (rest (second (first args)))))
                                           (setf (node-args n) (fn-body value)))
                                          (t (setf (node-op n) value) (children n (rest args) '())))
-                                   n))))
+                                   n)))))
                          raws)))
-          (make-program :source text :nodes (coerce nodes 'simple-vector) :names names :size size
+          (make-program :source text :nodes (coerce nodes 'simple-vector) :names names :size size :states (reverse states)
                         ;; A function costs nothing until it is called.
-                        :body (remove-if (lambda (n) (and (eq :define (node-kind n)) (null (node-op n)))) body)))))))
+                        :body (remove-if (lambda (n) (or (null n) (and (eq :define (node-kind n)) (null (node-op n))))) body)))))))
 
 (setf *library* (parse defmech.library:+library+))
+(defun used-words (fn seen)
+  "Built-in words FN is made of, following the library functions it calls."
+  (let ((node (fn-node fn)))
+    (loop for n across (program-nodes *library*)
+          when (loop for p = n then (node-parent p) while p thereis (eq p node))
+            append (let ((op (node-op n)))
+                     (case (node-kind n)
+                       (:thing (list (aref +things+ op))) (:prim (list (prim-word op)))
+                       (:constant (typecase op (prim (list (prim-word op))) (fn (unless (member op seen) (used-words op (cons op seen))))))
+                       (:call (let ((f (and (plusp (length (node-args n))) (node-op (svref (node-args n) 0))))) (when (and (fn-p f) (not (member f seen))) (used-words f (cons f seen))))))))))
+(loop for (name . fn) in (program-names *library*)
+      do (setf (gethash name *needs*) (remove-duplicates (used-words fn (list fn)) :test #'string=)))
 (defun definition (word)
   "The text that defines the library word WORD, or NIL."
   (let ((fn (cdr (assoc word (program-names *library*) :test #'string-equal)))) (and fn (node-text (fn-node fn)))))
 
 ;;; Orders. Each part takes one a tick. A later order replaces an earlier one.
 (defstruct order (op :move :type symbol) node chain toward) ; TOWARD is degrees from the nose, a thing or :UP
-(defstruct orders move turn boost cannon rack (steps 0 :type fixnum) stalled puzzle)
+(defstruct orders move turn boost cannon rack vent (steps 0 :type fixnum) stalled puzzle)
 (defun orders-list (o)
-  (remove nil (list (orders-move o) (orders-turn o) (orders-boost o) (orders-cannon o) (orders-rack o))))
+  (remove nil (list (orders-move o) (orders-turn o) (orders-boost o) (orders-cannon o) (orders-rack o) (orders-vent o))))
 
-(defun run (program things &optional (budget +budget+))
+(defun run (program things &key (budget +budget+) memory (clock 0) (luck 0))
   "Evaluate PROGRAM. THINGS holds a value for each of +THINGS+. Running out of steps
-keeps the orders given so far. The second value is what the last form returned."
+keeps the orders given so far. The second value is what the last form returned. The
+third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number."
   (let ((out (make-orders)) (steps 0) (chain '()) (result nil) (me (svref things 0))
         (globals (make-array (program-size program) :initial-element nil)))
     (declare (type fixnum steps budget) (type simple-vector things globals))
+    (when memory (loop for at in (program-states program) for v across memory do (setf (svref globals at) v)))
     (block thinking
       (labels
           ((clip (n) (max (- +largest+) (min +largest+ n)))
@@ -365,7 +435,7 @@ keeps the orders given so far. The second value is what the last form returned."
                       (ecase op
                         (:distance (floor (len (- (thing-x b) (thing-x a)) (- (thing-y b) (thing-y a))) 1000))
                         (:bearing (degrees-of (bearing-units a b)))
-                        (:clear? (not (blocked-p (thing-x a) (thing-y a) (thing-x b) (thing-y b) a b)))))))
+                        (:clear? (not (blocked-p (svref things 6) (thing-x a) (thing-y a) (thing-x b) (thing-y b) a b)))))))
                  ((:height :speed :course :heat :armor)
                   (let ((a (if values (place a node) me)))
                     (when a
@@ -382,6 +452,11 @@ keeps the orders given so far. The second value is what the last form returned."
                       (let ((angle (+ (thing-heading from) (units b))) (reach (* 1000 (clamp (third values) 1000))))
                         (make-thing :x (+ (thing-x from) (floor (* reach (cosine angle)) +unit+))
                                     :y (+ (thing-y from) (floor (* reach (sine angle)) +unit+)))))))
+                 (:clock clock)
+                 (:roll (when (numbers values node)
+                          (if (< a 1) (puzzled node "needs a number above 0")
+                              (progn (setf luck (logand #xffffffff (+ 12345 (* 1103515245 luck)))) (1+ (mod (ash luck -12) a))))))
+                 (:vent (setf (orders-vent out) (make-order :op op :node node :chain chain :toward 0)) t)
                  (:count (length (many a node)))
                  (:least (best a (many b node) node #'<))
                  (:most (best a (many b node) node #'>))
@@ -416,6 +491,9 @@ keeps the orders given so far. The second value is what the last form returned."
                  (:lambda (let ((f (copy-fn (node-op n)))) (setf (fn-env f) env) f))
                  (:define (setf (svref globals (node-op n)) (ev (svref args 0) env)))
                  (:binding (ev (svref args 0) env))
+                 (:state (if memory (svref globals (node-op n)) (setf (svref globals (node-op n)) (ev (svref args 0) env))))
+                 (:set (setf (svref globals (node-op n)) (ev (svref args 0) env)))
+                 (:expansion (let ((before chain)) (setf chain (cons n chain)) (prog1 (ev (svref args 0) env) (setf chain before))))
                  (:form
                   (ecase (node-op n)
                     (:do (body args 0 env))
@@ -435,7 +513,7 @@ keeps the orders given so far. The second value is what the last form returned."
                        (body args names new)))))))))
         (setf result (body (program-body program) 0 nil))))
     (setf (orders-steps out) steps)
-    (values out result)))
+    (values out result (and (program-states program) (map 'simple-vector (lambda (at) (svref globals at)) (program-states program))))))
 
 (defun show (value)
   "VALUE as a player would like to read it."

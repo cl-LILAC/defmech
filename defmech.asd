@@ -5,7 +5,7 @@
 (asdf:defsystem "defmech/core"
   :description "The pilot language and the deterministic simulation"
   :serial t
-  :components ((:file "src/space") (:file "src/library") (:file "src/lang") (:file "src/sim")))
+  :components ((:file "src/space") (:file "src/parts") (:file "src/library") (:file "src/lang") (:file "src/sim") (:file "src/ladder")))
 
 (asdf:defsystem "defmech/look"
   :description "The 3D picture of a fight, in plain Lisp"

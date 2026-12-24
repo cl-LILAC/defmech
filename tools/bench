@@ -3,4 +3,4 @@
 set -eu
 cd "$(dirname "$(realpath "$0")")/.."
 mkdir -p build/bench
-exec sbcl --noinform --dynamic-space-size 2500 --no-userinit --no-sysinit --script tools/bench.lisp "$@"
+exec sbcl --noinform --dynamic-space-size 1800 --no-userinit --no-sysinit --script tools/bench.lisp "$@"

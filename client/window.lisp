@@ -193,7 +193,7 @@
                   for reach = (isqrt (- (expt 62000 2) (* g g)))
                   do (canvas-draw-line c (sx g) (sy (- reach)) (sx g) (sy reach) +ring+)
                      (canvas-draw-line c (sx (- reach)) (sy g) (sx reach) (sy g) +ring+))
-            (dolist (p sp:+pillars+)
+            (dolist (p (s:frame-pillars frame))
               (canvas-fill-disc c (sx (sp:thing-x p)) (sy (sp:thing-y p)) (max 2 (round (* scale sp:+pillar-radius+) 1000000)) +dim+))
             (dotimes (who 2)
               (loop for back from (max 0 (- tick 75)) below tick by 5

@@ -25,6 +25,12 @@
      (("missiles") "missiles"
       "Every missile chasing you, nearest first."
       "(when (> (count missiles) 1) (jump))" "(count missiles)" "missile")
+     (("mine") "mine"
+      "Your rival's nearest mine, or nil. Mines arm after a moment and go off under a mech on the ground. Shoot them, jump them or stay away."
+      "(when (< (distance mine) 6) (move (+ (bearing mine) back)))" "(distance mine)" "mine")
+     (("mines") "mines"
+      "Every mine your rival has laid, nearest first."
+      "(when (> (count mines) 2) (fire cannon mine))" "(count mines)" "mine")
      (("wall") "wall"
       "The nearest point of the arena wall."
       "(when (< (distance wall) 6) (move (spot wall (bearing wall me) 20)))" "(distance wall)" "wall")
@@ -32,7 +38,7 @@
       "The nearest pillar. Pillars stop shells and missiles, so they are cover."
       "(move (beyond pillar rival 4))" "(distance pillar)" "pillar")
      (("pillars") "pillars"
-      "All four pillars, nearest first."
+      "Every pillar in this arena, nearest first."
       "(move (least (lambda (p) (distance p rival)) pillars))" "(count pillars)" "pillar")
      (("distance") "(distance thing)  (distance a b)"
       "Metres from you to a thing, or between two things. nil if there is nothing there."
@@ -53,25 +59,25 @@
       "True if no pillar stands between you and a thing, or between two things."
       "(when (clear? rival) (fire))" "(clear? rival)" "rival")
      (("heat") "(heat)  (heat rival)"
-      "From 0 to 100. At 100 a mech shuts down for 2.5 seconds and cannot turn. It cools by 15 a second."
+      "From 0 to 100. At 100 a mech shuts down for 2.5 seconds and cannot turn. A fan cools it by 15 a second."
       "(when (< (heat) 70) (fire))" "(heat)" "me")
      (("armor") "(armor)  (armor rival)"
-      "From 100 down to 0. A shell takes 3 and a missile 12. Hits from behind take double."
+      "What is left. A steel plate starts at 100, and nothing is left at 0. Hits from behind take double."
       "(when (< (armor) (armor rival)) (retreat))" "(armor)" "me")
      (("ready?") "(ready? part)"
-      "True if the cannon, rack or boosters can be used now."
+      "True if the cannon, rack, boosters or cooler can be used now."
       "(when (ready? boosters) (boost right))" "(ready? boosters)" "me")
      (("move") "(move direction)"
       "Walk towards a thing, or at an angle from your nose. Sideways is fastest and backwards slowest."
       "(move (+ (bearing rival) 60))")
      (("turn") "(turn direction)"
-      "Turn the body, about 47 degrees a second. With no turn order you turn to your rival."
+      "Turn the body, about 47 degrees a second on plain legs. With no turn order you turn to your rival."
       "(when missile (turn missile))")
      (("ahead" "left" "right" "back") "ahead  left  right  back"
       "Names for the angles 0, -90, 90 and 180, measured from your nose. Add them to a bearing."
       "(move (+ (bearing rival) left))")
      (("boost") "(boost direction)  (boost up)"
-      "A burst at three times running speed, or a jump. Costs 9 heat. The boosters need 1.5 seconds between bursts."
+      "A burst at three times running speed, or a jump. Plain boosters take 9 heat and need 1.5 seconds between bursts."
       "(when (< (distance missile) 12) (boost up))")
      (("up") "(boost up)"
       "The one direction that is not an angle. Only boosters understand it."
@@ -83,11 +89,17 @@
       "Shoot. With no weapon it is the cannon, and with no direction it is your rival. Weapons reach 30 degrees either side of your nose."
       "(when (< (off-aim) 25) (fire cannon))")
      (("cannon") "(fire cannon)"
-      "Three shells a second at 7.5 heat each, so firing nonstop will overheat you."
+      "The gun on your right arm. An autocannon fires three shells a second at 7.5 heat each, so firing nonstop overheats you."
       "(when (< (heat) 70) (fire cannon))" "(ready? cannon)" "me")
      (("rack") "(fire rack)"
-      "One missile every 4 seconds, 18 heat. It homes only on a rival it was aimed at. Aimed elsewhere, it flies straight."
+      "What is on your shoulder. Missiles follow a rival they were aimed at, and otherwise fly straight. Mines drop where you stand."
       "(when (clear? rival) (fire rack))" "(ready? rack)" "me")
+     (("vent") "(vent)"
+      "Throw off 40 heat at once. A flush cooler can do it every 10 seconds."
+      "(when (> (heat) 85) (vent))")
+     (("cooler") "cooler"
+      "The part behind vent. Ask whether it is ready."
+      "(when (and (> (heat) 60) (ready? cooler)) (vent))" "(ready? cooler)" "me")
      (("advance") "(advance)" "Walk at your rival." "(when (> (distance rival) 20) (advance))")
      (("retreat") "(retreat)" "Back away from your rival." "(when (< (distance rival) 10) (retreat))")
      (("circle") "(circle left)  (circle right)"
@@ -119,6 +131,21 @@
      (("lambda") "(lambda (inputs) ...)"
       "A function without a name, to hand to least, most, find or keep, or to your own functions."
       "(move (least (lambda (p) (distance p rival)) pillars))")
+     (("state") "(state name value)"
+      "A value kept from tick to tick. It starts as given and changes only with set. Everything else is forgotten 30 times a second."
+      "(state side left) (circle side)")
+     (("set") "(set name value)"
+      "Change something made with state. You can keep numbers, things, even functions. A kept thing stays where it was."
+      "(state seen nil) (when (clear? rival) (set seen rival))")
+     (("clock") "(clock)"
+      "Ticks since the fight began, 30 to a second."
+      "(circle (if (< (clock) 300) left right))" "(clock)" "me")
+     (("roll") "(roll sides)"
+      "A die: a whole number from 1 up to sides, new every time. Nobody can predict you if you cannot."
+      "(when (= (roll 40) 1) (dodge (if (= (roll 2) 1) left right)))")
+     (("macro") "(macro (name inputs) form)"
+      "A form of your own. The inputs are put into it as they are written, not worked out first, so they can be orders."
+      "(macro (safely order) (when (< (heat) 70) order)) (safely (fire))")
      (("when" "unless") "(when test order ...)"
       "Give the orders only if the test is true. unless gives them only if it is false."
       "(when (< (heat) 70) (fire))")
@@ -147,8 +174,9 @@
       "True and nothing. nil counts as false, and so does asking about something that is not there."
       "(if missile (jump) nil)"))))
 (defparameter +shelves+
-  '(("things" "me" "rival" "missile" "missiles" "wall" "pillar" "pillars")
-    ("radar" "distance" "bearing" "height" "speed" "course" "clear?") ("core" "heat" "armor" "ready?")
+  '(("things" "me" "rival" "wall" "pillar" "pillars")
+    ("" "missile" "missiles" "mine" "mines")
+    ("radar" "distance" "bearing" "height" "speed" "course" "clear?") ("core" "heat" "armor" "ready?" "vent" "cooler")
     ("legs" "move" "turn" "ahead" "left" "right" "back") ("boosters" "boost" "up" "boosters")
     ("weapons" "fire" "cannon" "rack")
     ("library" "advance" "retreat" "circle" "dodge" "jump")
@@ -156,7 +184,7 @@
     ("computer" "define" "let" "let*" "lambda" "if" "when" "unless")
     ("" "cond" "else" "do" "and" "or" "not" "t" "nil" "spot")
     ("" "least" "most" "find" "keep" "count" "abs" "min" "max")
-    ("" "<" ">" "<=" ">=" "=" "+" "-" "*" "/"))
+    ("" "state" "set" "clock" "roll" "macro" "<" ">" "<=" ">=" "=" "+" "-" "*" "/"))
   "How the words are laid out: a part and what it gives you.")
 
 (defun lookup (word) (find-if (lambda (e) (member word (entry-words e) :test #'string-equal)) +entries+))
@@ -175,12 +203,12 @@
         while found
         do (setf at (+ found 8))
         when (let ((start (position-if #'plain-p text :start at))) (and start (word-at text start))) collect it))
-(defun completions (text caret)
-  "Words that could finish the one being typed, and where it starts."
+(defun completions (text caret &optional (missing (constantly nil)))
+  "Words that could finish the one being typed, and where it starts. Leaves out what the mech is MISSING."
   (multiple-value-bind (word from) (word-at text caret)
     (when (and word (= caret (+ from (length word))))
       (let ((found (remove-duplicates
                     (remove-if-not (lambda (w) (and (> (length w) (length word)) (string-equal word (subseq w 0 (length word)))))
-                                   (append (own-names text) (loop for (nil . words) in +shelves+ append words)))
+                                   (append (own-names text) (remove-if (lambda (w) (some missing (l:needs w))) (loop for (nil . words) in +shelves+ append words))))
                     :test #'string-equal :from-end t)))
         (and found (values found from))))))
