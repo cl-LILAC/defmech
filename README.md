@@ -43,16 +43,22 @@ with the new version. Your program is kept.
 | Left, Right | Step one tick. Add Shift for a second |
 | `[` `]` | Previous or next time you were hurt |
 | E | Edit the form behind the current move |
+| C | Change camera: side, chase, map. Drag the arena to swing round |
+| F1 or M | Open the manual |
 | Enter | Fight. Add Shift to fight on from here |
 
 | Editing | |
 |---|---|
 | Ctrl+Enter | Fight. Add Shift to fight on from here |
+| Tab | Finish the word you are typing |
 | Alt+Up, Alt+Down | Change the number under the caret |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Escape | Back to the replay |
 
 ## The language
+
+The manual in the game explains every word, shows its value at this moment of the
+replay and offers an example to use. It opens by itself while you edit.
 
 **Readings:** `distance` `off-aim` `heat` `armor` `missile` `rival-heat`
 
@@ -78,11 +84,13 @@ with the new version. Your program is kept.
 | System | |
 |---|---|
 | `defmech/core` | Language and simulation. No dependencies, integers only |
-| `defmech/session` | Editing, replays and saves |
+| `defmech/look` | The 3D picture. Plain Lisp, no GPU and no dependencies |
+| `defmech/session` | Editing, replays, the manual and saves |
 | `defmech/generix` | The window |
 
-The simulation is already three dimensional. The top-down view is a stand-in
-until the low-poly renderer arrives.
+The picture is drawn in software at about 340 by 160 and enlarged. Corners snap
+to whole pixels, textures warp and colour is dithered to 15 bits, as on a
+PlayStation. `sbcl --script tools/shots.lisp side` saves stills of a fight.
 
 `./check` tests the rules. `./check --desktop` also drives the window in a
 headless compositor. `./check --live` rehearses `./play-live` on a throwaway

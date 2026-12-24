@@ -2,8 +2,8 @@
 ;;;; 4096. Everything is an integer, so a replay agrees on every machine.
 (defpackage :defmech.sim
   (:use :cl) (:local-nicknames (:l :defmech.lang))
-  (:export :mech :mech-x :mech-y :mech-z :mech-heading :mech-armor :mech-heat :mech-down :mech-dash
-           :shot :shot-x :shot-y :shot-z :shot-dx :shot-dy :shot-kind :shot-owner :shot-node
+  (:export :mech :mech-x :mech-y :mech-z :mech-vx :mech-vy :mech-vz :mech-heading :mech-armor :mech-heat :mech-down :mech-dash
+           :shot :shot-x :shot-y :shot-z :shot-dx :shot-dy :shot-dz :shot-life :shot-kind :shot-owner :shot-node
            :frame :frame-tick :frame-mechs :frame-shots :frame-orders :frame-events
            :event :event-kind :event-who :event-amount :event-node :event-rear
            :fight :fight-p :fight-frames :fight-programs :fight-seed :fight-winner :fight-end

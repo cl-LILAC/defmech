@@ -7,13 +7,19 @@
   :serial t
   :components ((:file "src/lang") (:file "src/sim")))
 
+(asdf:defsystem "defmech/look"
+  :description "The 3D picture of a fight, in plain Lisp"
+  :depends-on ("defmech/core")
+  :serial t
+  :components ((:file "src/raster") (:file "src/look")))
+
 (asdf:defsystem "defmech/session"
   :description "Matches, replays, editing and saves"
   :depends-on ("defmech/core")
   :serial t
-  :components ((:file "src/text") (:file "src/session")))
+  :components ((:file "src/text") (:file "src/manual") (:file "src/session")))
 
 (asdf:defsystem "defmech/generix"
   :description "The desktop client"
-  :depends-on ("defmech/session" "generix/base")
+  :depends-on ("defmech/session" "defmech/look" "generix/base")
   :components ((:file "client/window")))
