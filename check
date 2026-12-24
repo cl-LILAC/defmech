@@ -1,7 +1,9 @@
 #!/bin/sh
-# Rules only. Add --desktop to drive the real window in a headless compositor.
+# Rules only. Add --desktop to drive the real window in a headless compositor,
+# or --live to rehearse ./play-live on a throwaway copy of the installed desktop.
 set -eu
 cd "$(dirname "$(realpath "$0")")"
 mkdir -p build
 sbcl --noinform --no-userinit --no-sysinit --script tests/rules.lisp
 if [ "${1:-}" = "--desktop" ]; then ./defmech --smoke; ./defmech --nested; fi
+if [ "${1:-}" = "--live" ]; then tests/live; fi
