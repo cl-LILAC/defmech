@@ -2,7 +2,7 @@
 ; Turning to face the rival is automatic.
 
 (cond
-  ((> distance 12) (advance))
-  (else            (circle left)))
+  ((> (distance rival) 12) (advance))
+  (else                    (circle left)))
 
 (fire)

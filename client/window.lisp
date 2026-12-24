@@ -1,7 +1,7 @@
 ;;;; The bench: arena and replay on the left, the program on the right.
 (defpackage :defmech.generix
   (:use :cl :generix.protocol :generix.ui :generix.theme :generix.canvas)
-  (:local-nicknames (:l :defmech.lang) (:s :defmech.sim) (:x :defmech.text) (:b :defmech.session)
+  (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:x :defmech.text) (:b :defmech.session)
                     (:r :defmech.raster) (:k :defmech.look) (:m :defmech.manual)
                     (:win :generix.windows) (:session :generix.session) (:wm :generix.tier1))
   (:export :open-defmech :moving-p))
@@ -58,6 +58,14 @@
   (let ((b (bench v)) (entry (m:lookup (word v))))
     (unless (typing-p v) (start-typing v (length (b:bench-text b))))
     (change v #'x:insert (m:entry-example entry))))
+(defun copy-definition (v)
+  "Put the library's definition of the open word at the top of the program, to be changed."
+  (start-typing v 0)
+  (change v #'x:insert (format nil "~a~%~%" (l:definition (word v)))))
+(defvar *asked* (make-hash-table :test #'equal) "Parsed questions from the manual.")
+(defun ask (v text)
+  "The value of TEXT for the player's mech at the moment on screen."
+  (s:consult (b:now (bench v)) 0 (or (gethash text *asked*) (setf (gethash text *asked*) (l:parse text)))))
 
 ;;; Playback
 (defun stamp () (get-internal-real-time))
@@ -97,10 +105,10 @@
   (ui-invalidate v))
 (defun current-orders (b who) (aref (s:frame-orders (b:now b)) who))
 (defun main-order (orders)
-  (and orders (or (l:orders-move orders) (l:orders-burst orders) (l:orders-launch orders) (l:orders-fire orders))))
+  (and orders (or (l:orders-move orders) (l:orders-boost orders) (l:orders-rack orders) (first (l:orders-list orders)))))
 (defun edit-cause (v)
   "Put the caret on the order the mech is following now."
-  (let* ((b (bench v)) (node (main-order (current-orders b 0))))
+  (let* ((b (bench v)) (order (main-order (current-orders b 0))) (node (and order (l:shown-node order))))
     (start-typing v (when (and node (b:bench-program b) (not (b:stale-p b))) (l:node-start node)))))
 
 ;;; Drawing helpers
@@ -182,6 +190,8 @@
                   for reach = (isqrt (- (expt 62000 2) (* g g)))
                   do (canvas-draw-line c (sx g) (sy (- reach)) (sx g) (sy reach) +ring+)
                      (canvas-draw-line c (sx (- reach)) (sy g) (sx reach) (sy g) +ring+))
+            (dolist (p sp:+pillars+)
+              (canvas-fill-disc c (sx (sp:thing-x p)) (sy (sp:thing-y p)) (max 2 (round (* scale sp:+pillar-radius+) 1000000)) +dim+))
             (dotimes (who 2)
               (loop for back from (max 0 (- tick 75)) below tick by 5
                     for m = (aref (s:frame-mechs (s:frame-at fight back)) who)
@@ -250,24 +260,28 @@
     (with-widget-clip (c x y w h)
       (enlarge v c x y w h zoom)
       (labels ((spot (who up)
-                 (multiple-value-bind (sx sy) (k:spot (picture v) (aref mechs who) up)
+                 (let ((m (aref mechs who))) (place (s:mech-x m) (s:mech-y m) (+ up (s:mech-z m)))))
+               (place (ax ay az)
+                 (multiple-value-bind (sx sy) (k:spot (picture v) ax ay az)
                    (and sx (values (+ x (* zoom (round sx))) (+ y (* zoom (round sy)))))))
-               (label (who up text rgba)
-                 (multiple-value-bind (sx sy) (spot who up)
+               (label (who up text rgba) (multiple-value-call #'tag text rgba (spot who up)))
+               (tag (text rgba &optional sx sy)
+                 (progn
                    (when sx
                      (let* ((wide (* (cell v) (length text))) (tx (max (+ x 4) (min (- (+ x w) wide 4) (- sx (floor wide 2)))))
                             (ty (max (+ y 4) (min (- (+ y h) 20) (- sy 18)))))
                        (canvas-fill-rect c (- tx 4) (1- ty) (+ wide 8) 18 #x100e15c0)
                        (put v c tx ty rgba text))))))
         ;; The open page of the manual is also shown in the arena.
-        (let ((sense (and (guide-p v) (m:sense-index (word v)))))
-          (when sense
-            (let ((value (aref (s:senses frame 0) sense)) (own (member (word v) '("heat" "armor") :test #'string=)))
-              (when (string= (word v) "distance")
-                (multiple-value-bind (ax ay) (spot 0 1800)
-                  (multiple-value-bind (bx by) (spot 1 1800)
-                    (when (and ax bx) (canvas-draw-line c ax ay bx by +mint+ :thickness 2)))))
-              (label (if own 0 1) 4600 (format nil "~a ~(~a~)" (word v) value) +mint+))))
+        (let* ((entry (and (guide-p v) (m:lookup (word v)))) (about (and entry (m:entry-about entry) (ask v (m:entry-about entry)))))
+          (when about
+            (let* ((ax (sp:thing-x about)) (ay (sp:thing-y about)) (az (sp:thing-z about)) (probe (m:entry-probe entry))
+                   (text (if probe (format nil "~a ~a" probe (l:show (ask v probe))) (word v))))
+              (unless (eq :me (sp:thing-name about))
+                (multiple-value-bind (px py) (spot 0 1800)
+                  (multiple-value-bind (qx qy) (place ax ay (+ az (sp:thing-middle about)))
+                    (when (and px qx) (canvas-draw-line c px py qx qy +mint+ :thickness 2)))))
+              (multiple-value-call #'tag text +mint+ (place ax ay (+ az (if (sp:thing-armor about) 4600 2600)))))))
         (dotimes (who 2)
           (cond ((plusp (s:mech-down (aref mechs who))) (label who 5400 "OVERHEATED" +gold+))
                 ((loop for past from (max 0 (- tick 14)) to tick
@@ -300,10 +314,10 @@
       (draw-gauge v c (+ x 60 half) y (- half 10) "heat" (floor (s:mech-heat m) 10)
                   (if (> (s:mech-heat m) 800) +theirs+ +gold+)))
     (setf row (+ y 21))
-    (flet ((show (node)
-             (when node
-               (multiple-value-bind (text why) (b:explain node)
-                 (put v c x row +ink+ (fit v (flat text) 150))
+    (flet ((show (order)
+             (progn
+               (multiple-value-bind (text why) (b:explain order)
+                 (put v c x row +ink+ (fit v (flat text) 142))
                  (put v c (+ x 150) row +dim+
                       (fit v (cond ((not known) "beat ORBIT to see why")
                                    (why (format nil "because ~a" (flat why)))
@@ -311,8 +325,7 @@
                            (- w 150)))
                  (incf row +line+)))))
       (cond ((plusp (s:mech-down m)) (put v c x row +gold+ "Restarting. The program is not running."))
-            (orders (show (l:orders-move orders)) (show (l:orders-burst orders))
-                    (show (l:orders-fire orders)) (show (l:orders-launch orders)))))))
+            (orders (loop for order in (l:orders-list orders) repeat 4 do (show order)))))))
 
 ;;; Timeline
 (defun draw-timeline (v c x y w h)
@@ -347,6 +360,10 @@
                (when (< left width)
                  (canvas-fill-rect c (+ x left) (+ y (* row +line+)) (min (- width left) (* (cell v) (- to from))) +line+ rgba)))))
 
+(defun word-colour (word)
+  (case (l:word-kind word)
+    (:order +mint+) ((:measure :thing) +ours+) (:side +gold+)
+    (t (if (l:definition word) +mint+ +ink+))))
 (defun draw-line-of-code (v c x y text start end width)
   "Colour one line by a simple scan."
   (let* ((limit (min end (+ start (floor width (cell v))))) (pos start))
@@ -362,9 +379,7 @@
               (t (let* ((stop (or (position-if (lambda (c) (find c " ();")) text :start pos :end end) end))
                         (word (subseq text pos stop)))
                    (run-to stop (cond ((digit-char-p ch) +gold+)
-                                      ((find word l:+commands+ :test #'string-equal) +mint+)
-                                      ((find word l:+senses+ :test #'string-equal) +ours+)
-                                      (t +ink+))))))))))
+                                      (t (word-colour word)))))))))))
 
 (defun draw-program (v c x y w h)
   (let* ((b (bench v)) (text (b:bench-text b)) (lines (x:lines text)) (rows (floor (- h 12) +line+))
@@ -378,11 +393,11 @@
       (let ((orders (current-orders b 0)) (program (b:bench-program b)))
         (when (and orders program (not (typing-p v)) (not (b:stale-p b)))
           ;; A resumed fight holds orders from two programs. Only mark the ones in this text.
-          (let ((nodes (remove-if-not (lambda (n) (and n (l:node-of-p n (aref (s:fight-programs (b:bench-fight b)) 0))))
-                                      (list (l:orders-move orders) (l:orders-burst orders)
-                                            (l:orders-fire orders) (l:orders-launch orders)))))
-            (dolist (n nodes) (let ((why (l:reason n))) (when why (highlight v c left top width why +why+ lines))))
-            (dolist (n nodes) (highlight v c left top width n +live+ lines)))))
+          ;; An order lights up with every call it came through and every test that let it.
+          (let ((given (remove-if-not (lambda (o) (l:node-of-p (l:shown-node o) (aref (s:fight-programs (b:bench-fight b)) 0)))
+                                      (l:orders-list orders))))
+            (dolist (o given) (loop for (why) in (l:reasons o) do (highlight v c left top width why +why+ lines)))
+            (dolist (o given) (dolist (n (l:trace-of o)) (highlight v c left top width n +live+ lines))))))
       (when (b:bench-problem b)
         (let* ((at (min (b:bench-problem-at b) (length text))) (row (- (x:line-of text at) (scroll v))))
           (when (>= row 0)
@@ -411,14 +426,15 @@
 (defun draw-manual (v c x y w h)
   "Every word on the left, one of them explained on the right."
   (box c x y w h +panel+)
-  (let* ((cell (cell v)) (entry (m:lookup (word v))) (row (+ y 8)) (left (+ x 10)) (split (+ left (* 47 cell))) (columns (floor (- (+ x w) split 8) cell)))
+  (with-widget-clip (c x y w h)
+   (let* ((cell (cell v)) (entry (m:lookup (word v))) (row (+ y 8)) (left (+ x 10)) (split (+ left (* 57 cell))) (columns (floor (- (+ x w) split 8) cell)))
     (loop for (part . words) in m:+shelves+ do
       (put v c left row +faint+ (string-upcase part))
       (let ((at (+ left (* 10 cell))))
         (dolist (word words)
           (let ((wide (* cell (length word))) (word word) (open (member word (m:entry-words entry) :test #'string=)))
             (when open (canvas-fill-rect c (- at 3) (1- row) (+ wide 6) +line+ +live+))
-            (put v c at row (cond ((m:sense-index word) +ours+) ((find word l:+commands+ :test #'string-equal) +mint+) (t +ink+)) word)
+            (put v c at row (word-colour word) word)
             (hit v (- at 3) (1- row) (+ wide 6) +line+ (cons word (lambda () (open-page v word))))
             (incf at (+ wide cell)))))
       (incf row +line+))
@@ -426,11 +442,13 @@
     (setf row (+ y 8))
     (flet ((say (text rgba) (dolist (line (wrap text columns)) (put v c split row rgba line) (incf row +line+))))
       (say (m:entry-usage entry) +gold+)
-      (let ((sense (m:sense-index (word v))))
-        (when sense (say (format nil "now ~(~a~)" (aref (s:senses (b:now (bench v)) 0) sense)) +mint+)))
+      (let ((probe (m:entry-probe entry)))
+        (when probe (say (format nil "~a is ~a now" probe (l:show (ask v probe))) +mint+)))
       (say (m:entry-text entry) +ink+)
-      (say (m:entry-example entry) +dim+))
-    (button v c split (- (+ y h) 32) "Use this example" (lambda () (use-example v)))))
+      (say (m:entry-example entry) +dim+)
+      (let ((source (l:definition (word v)))) (when source (say (flat source) +ours+))))
+    (let ((bx (button v c split (- (+ y h) 32) "Use this example" (lambda () (use-example v)))))
+      (when (l:definition (word v)) (button v c bx (- (+ y h) 32) "Copy definition" (lambda () (copy-definition v))))))))
 
 (defun draw-rival (v c x y w h)
   "The rival's source, or what we know so far."
@@ -450,7 +468,7 @@
 (defun paint (v c x y w h)
   (let* ((b (bench v)) (fight (b:bench-fight b)) (tick (b:bench-tick b)) (end (s:fight-end fight))
          (pane (max 400 (floor (* w 42) 100))) (gap 12) (side (- w pane (* 3 gap))) (right (+ x side (* 2 gap)))
-         (lx (+ x gap)) (status 200) (line-y (+ y h -98)) (arena-h (- h 38 status 104)))
+         (lx (+ x gap)) (status (if (guide-p v) 250 200)) (line-y (+ y h -98)) (arena-h (- h 38 status 104)))
     (setf (hits v) '())
     (unless (eq fight (summary-of v)) (setf (summary-of v) fight (summary v) (b:report fight)))
     (canvas-fill-rect c x y w h +ground+)

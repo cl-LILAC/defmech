@@ -6,7 +6,7 @@
 (require :asdf)
 
 (defvar *root* (directory-namestring (truename *load-truename*)))
-(defvar *files* '("src/lang" "src/sim" "src/raster" "src/look" "src/text" "src/manual" "src/session" "client/window"))
+(defvar *files* '("src/space" "src/library" "src/lang" "src/sim" "src/raster" "src/look" "src/text" "src/manual" "src/session" "client/window"))
 (defun fail (control &rest args)
   (format *error-output* "~&~?~%" control args)
   (sb-ext:exit :code 1 :abort t))
@@ -105,7 +105,7 @@
         ;; Take the old version out completely. Redefining its structures in place would break them.
         (funcall (find-symbol "UNREGISTER-SESSION-POLLER" "GENERIX.SESSION") :defmech)
         (funcall (find-symbol "UNREGISTER-SESSION-HIGH-RATE-HOOK" "GENERIX.SESSION") :defmech)
-        (dolist (name '("DEFMECH.GENERIX" "DEFMECH.SESSION" "DEFMECH.MANUAL" "DEFMECH.TEXT" "DEFMECH.LOOK" "DEFMECH.RASTER" "DEFMECH.SIM" "DEFMECH.LANG"))
+        (dolist (name '("DEFMECH.GENERIX" "DEFMECH.SESSION" "DEFMECH.MANUAL" "DEFMECH.TEXT" "DEFMECH.LOOK" "DEFMECH.RASTER" "DEFMECH.SIM" "DEFMECH.LANG" "DEFMECH.LIBRARY" "DEFMECH.SPACE"))
           (let ((package (find-package name)))
             (when package
               (dolist (table '("*COMMANDS*" "*APPLICATIONS*"))

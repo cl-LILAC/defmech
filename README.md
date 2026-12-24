@@ -9,8 +9,8 @@ form was in charge, change it and fight on from there.
 
 ```lisp
 (cond
-  ((> distance 12) (advance))
-  (else            (circle left)))
+  ((> (distance rival) 12) (advance))
+  (else                    (circle left)))
 
 (fire)
 ```
@@ -27,7 +27,8 @@ there is more than one that works.
 The first run copies pinned versions of Generix, GLisp and cl-side2 from
 `~/Repos/cl-lilac` into `build/`, then compiles them. It needs SBCL, a C
 compiler, Mesa EGL and a Wayland desktop, and a Generix checkout with its
-native libraries built. Your program is saved in `~/.local/share/defmech/`.
+native libraries built. Your program is saved in
+`~/.local/share/defmech/pilot.lisp`.
 
 ```sh
 ./play-live
@@ -57,27 +58,53 @@ with the new version. Your program is kept.
 
 ## The language
 
-The manual in the game explains every word, shows its value at this moment of the
-replay and offers an example to use. It opens by itself while you edit.
+A small Lisp with one namespace, lexical scope and functions as values. It has
+few words on purpose. Tactics come from combining them.
 
-**Readings:** `distance` `off-aim` `heat` `armor` `missile` `rival-heat`
+| | |
+|---|---|
+| **Things** | `me` `rival` `missile` `missiles` `wall` `pillar` `pillars` |
+| **Questions about any thing** | `distance` `bearing` `height` `speed` `course` `clear?` `heat` `armor` |
+| **Orders, given a direction** | `move` `turn` `boost` `fire` |
+| **Making words** | `define` `let` `let*` `lambda` |
 
-**Orders:** `(advance)` `(retreat)` `(circle left)` `(dodge right)` `(jump)`
-`(fire)` `(launch)`
+A direction is a thing, or degrees from your nose. `spot` makes a new thing out
+of a place, so you can walk to it, aim at it or measure to it.
 
-**Choices:** `if` `when` `unless` `cond` `do` `and` `or` `not` `<` `>` `<=`
-`>=` `=` `+` `-` `*`
+`advance`, `circle`, `dodge` and the like are not built in. They are a library
+written in the same language, and the manual shows the source:
 
-- Moving, bursts (`dodge` and `jump`), the cannon and the missile rack are
-  separate. A later order replaces an earlier one of the same sort.
-- A program gets 64 evaluation steps a tick. After that it stops thinking, and
-  keeps the orders it has already given.
-- `missile` is nil when nothing is coming. Comparing nil is always false.
-- Turning to face the rival is automatic, but not instant. The cannon swings
-  30 degrees either side of the nose.
-- Firing, launching and bursts make heat. At 100 the mech shuts down for two
-  and a half seconds.
-- Hits from behind do double damage.
+```lisp
+(define (circle side) (move (+ (bearing rival) side)))
+```
+
+Your own `define` replaces the library's. Some things that need no word of
+their own:
+
+```lisp
+(when missile (fire cannon missile))            ; shoot missiles down
+(move (beyond pillar rival 4))                  ; hide from the rival
+(move (spot rival back 8))                      ; get behind it
+(fire cannon (spot rival (course rival) 3))     ; aim where it is going
+(move (least (lambda (p) (distance p rival))    ; cover nearest to it
+             pillars))
+```
+
+- Each part takes one order a tick: legs, turning, boosters, cannon and rack. A
+  later order replaces an earlier one for the same part.
+- A program gets 256 evaluation steps a tick. After that it stops thinking and
+  keeps the orders it has given. Defining a function is free, calling it is not.
+- Nothing is remembered from one tick to the next.
+- Asking about something that is not there gives nil, and comparing nil is false.
+- With no `turn` order the mech turns to its rival, but not instantly. Weapons
+  reach 30 degrees either side of the nose.
+- Pillars stop shells and missiles. A shell aimed at a missile bursts beside it.
+- Shooting and boosting make heat. At 100 the mech shuts down for two and a half
+  seconds. Hits from behind do double damage.
+
+The replay marks the order being followed, every call it came through and every
+test that let it. The manual in the game explains each word and shows its value at
+that moment. It opens by itself while you edit.
 
 ## Inside
 

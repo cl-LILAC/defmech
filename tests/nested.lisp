@@ -23,7 +23,7 @@
          (assert closed () "The game window never appeared.")
          (assert (not (sb-ext:process-alive-p proc)) () "The game kept running after its window closed.")
          (assert (zerop (sb-ext:process-exit-code proc)))
-         (assert (probe-file "build/nested-save/program.lisp"))
+         (assert (probe-file "build/nested-save/pilot.lisp"))
          (format t "~&Opened on a desktop, saved and closed.~%"))
     (when (and proc (sb-ext:process-alive-p proc)) (sb-ext:process-kill proc 15))
     (destroy-desktop-session s)))

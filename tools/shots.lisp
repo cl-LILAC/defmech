@@ -1,6 +1,6 @@
 ;;;; Save pictures of a fight without a window:
 ;;;;   sbcl --script tools/shots.lisp VIEW [TICK...]
-;;;; VIEW is chase or side. PROGRAM can hold the text of your mech's program.
+;;;; VIEW is chase or side. PROGRAM and RIVAL can hold the text of the two programs.
 (require :asdf)
 (asdf:load-asd (truename "defmech.asd"))
 (asdf:load-system "defmech/look")
@@ -14,11 +14,11 @@
           (write-byte (ldb (byte 8 16) p) o) (write-byte (ldb (byte 8 8) p) o) (write-byte (ldb (byte 8 0) p) o)))))))
 (destructuring-bind (view &rest ticks) (rest sb-ext:*posix-argv*)
   (let* ((fight (defmech.sim:play (defmech.lang:parse (or (uiop:getenv "PROGRAM") (text "first-steps")))
-                                  (defmech.lang:parse (text "orbit")) 1))
+                                  (defmech.lang:parse (or (uiop:getenv "RIVAL") (text "orbit"))) 1))
          (film (defmech.look:make-film* fight)) (s (defmech.raster:make-surface* 338 160)) (view (intern (string-upcase view) :keyword)))
     ;; With no ticks, picture the first of each kind of moment.
     (unless ticks
-      (loop for kind in '(:dodge :jump :launch :blast :hit :overheat)
+      (loop for kind in '(:dodge :jump :launch :blast :hit :overheat :cover :intercept)
             for at = (loop for f across (defmech.sim:fight-frames fight)
                            when (find kind (defmech.sim:frame-events f) :key #'defmech.sim:event-kind) return (defmech.sim:frame-tick f))
             when at do (push (princ-to-string (+ at (case kind (:jump 12) (:overheat 30) (:launch 9) (t 3)))) ticks)))

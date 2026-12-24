@@ -98,7 +98,7 @@ try:
     assert lisp(f"(defmech.session::bench-extra (defmech.generix::bench {VIEW}))") == "7"
     second = windows(); assert len(second) == 1 and second != first, second
     assert "; kept" in lisp(f"(defmech.session:bench-text (defmech.generix::bench {VIEW}))")
-    assert (work / "home/.local/share/defmech/program.lisp").exists()
+    assert (work / "home/.local/share/defmech/pilot.lisp").exists()
     # The desktop's own launcher works too.
     lisp(f"(generix.session::close-window-without-parking (generix.windows:window-entry (defmech.generix::bench-window generix.session::*active-session*)))")
     assert not windows()
