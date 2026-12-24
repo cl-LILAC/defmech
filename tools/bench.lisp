@@ -1,0 +1,175 @@
+;;;; Measure and look at fights without a window.
+(load "tests/load.lisp")
+(load "tools/png.lisp")
+(defpackage :defmech.bench (:use :cl)
+  (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:b :defmech.session) (:r :defmech.raster) (:k :defmech.look)))
+(in-package :defmech.bench)
+
+(defparameter *help* "tools/bench COMMAND ...
+A program is a name from programs/, a path, or the text itself in quotes.
+
+  fight A B [COUNT]              how A does against B over many starts, and why
+  table COUNT A B C ...          everyone against everyone, wins in 100
+  story A B START                what happened, in words, second by second
+  sheet A B START VIEW [TICK..]  pictures on one page (VIEW: side or chase).
+                                 With no ticks, the first of each kind of moment
+  strip A B START VIEW FROM STEP [COUNT]   the same, at regular steps
+  golden save                    remember a standard set of pictures
+  golden check                   compare them with the present look
+Pictures go to build/bench/.
+")
+(defun program-text (name)
+  (cond ((find #\( name) name)
+        ((probe-file (format nil "programs/~a.lisp" name)) (b:read-text (format nil "programs/~a.lisp" name)))
+        ((probe-file name) (b:read-text name))
+        (t (format *error-output* "No program called ~a.~%" name) (sb-ext:exit :code 2 :abort t))))
+(defun program (name)
+  (handler-case (l:parse (program-text name))
+    (l:pilot-error (e) (format *error-output* "~a does not run: ~a (at character ~d)~%" name (l:pilot-error-text e) (l:pilot-error-start e))
+      (sb-ext:exit :code 2 :abort t))))
+
+(defconstant +workers+ 8)
+(defun spread (count fn)
+  "Call FN on 0 to COUNT - 1 in several threads and return a vector of results."
+  (let ((out (make-array count)) (next 0) (lock (sb-thread:make-mutex)))
+    (mapc #'sb-thread:join-thread
+          (loop repeat (min count +workers+)
+                collect (sb-thread:make-thread
+                         (lambda () (loop for i = (sb-thread:with-mutex (lock) (prog1 next (incf next)))
+                                          while (< i count) do (setf (aref out i) (funcall fn i)))))))
+    out))
+
+;;; Numbers
+(defun tally (fight)
+  "What one fight says about its first mech, as a plist."
+  (let ((shots 0) (landed 0) (hurt 0) (rear 0) (rear-given 0) (down 0) (boiled 0) (stalled 0) (puzzles 0) (steps 0) (thinks 0) (gap 0) (n 0) (used '()))
+    (loop for f across (s:fight-frames fight) for o = (aref (s:frame-orders f) 0)
+          for a = (aref (s:frame-mechs f) 0) for b = (aref (s:frame-mechs f) 1) do
+      (incf n) (incf gap (floor (sp:len (- (s:mech-x a) (s:mech-x b)) (- (s:mech-y a) (s:mech-y b))) 1000))
+      (when (plusp (s:mech-down a)) (incf down))
+      (when o
+        (incf thinks) (setf steps (max steps (l:orders-steps o)))
+        (when (l:orders-stalled o) (incf stalled)) (when (l:orders-puzzle o) (incf puzzles))
+        (dolist (x (l:orders-list o)) (incf (getf used (l:node-id (l:shown-node x)) 0))))
+      (dolist (e (s:frame-events f))
+        (let ((mine (eql 0 (s:event-who e))))
+          (case (s:event-kind e)
+            ((:fire :launch) (when mine (incf shots)))
+            ((:hit :blast) (cond (mine (incf hurt) (when (s:event-rear e) (incf rear))) (t (incf landed) (when (s:event-rear e) (incf rear-given)))))
+            (:overheat (when mine (incf boiled)))))))
+    (list :winner (s:fight-winner fight) :ticks (s:fight-end fight) :shots shots :landed landed :hurt hurt :rear rear :rear-given rear-given :down down
+          :boiled boiled :stalled stalled :puzzles puzzles :steps steps :thinks thinks :gap (floor gap n) :used used
+          :armor (s:mech-armor (aref (s:frame-mechs (s:frame-at fight (s:fight-end fight))) 0))
+          :theirs (s:mech-armor (aref (s:frame-mechs (s:frame-at fight (s:fight-end fight))) 1)))))
+(defun flat (text) (format nil "~{~a~^ ~}" (remove "" (uiop:split-string text :separator '(#\Space #\Newline #\Tab)) :test #'string=)))
+(defun fight-command (a b &optional (count "200"))
+  (let* ((count (parse-integer count)) (ours (program a)) (theirs (program b))
+         (all (spread count (lambda (i) (tally (s:play ours theirs (+ 1000 i)))))))
+    (labels ((total (key) (reduce #'+ all :key (lambda (p) (getf p key)))) (mean (key) (/ (total key) count 1.0)) (per (key) (round (total key) count))
+             (won (who) (count who all :key (lambda (p) (getf p :winner)))))
+      (format t "~d starts: ~d won, ~d lost, ~d drawn (~d%)~%" count (won 0) (won 1) (won :draw) (round (* 100 (won 0)) count))
+      (format t "Length ~,1f s on average, ~d went to time. Armor left ~d to ~d. Mean distance ~d m.~%"
+              (/ (mean :ticks) 30) (count-if (lambda (p) (>= (getf p :ticks) s:+last-tick+)) all) (per :armor) (per :theirs) (per :gap))
+      (format t "Shots ~d, landed ~d (~d from behind). Taken ~d (~d from behind).~%" (per :shots) (per :landed) (per :rear-given) (per :hurt) (per :rear))
+      (format t "Overheated ~,1f times, ~,1f s shut down. Most steps ~d. Stalled ~d ticks, puzzled ~d.~%"
+              (mean :boiled) (/ (mean :down) 30) (reduce #'max all :key (lambda (p) (getf p :steps))) (per :stalled) (per :puzzles))
+      (let ((used (make-hash-table)) (thinks (total :thinks)))
+        (loop for p across all do (loop for (id n) on (getf p :used) by #'cddr do (incf (gethash id used 0) n)))
+        (format t "Orders given, as a share of ticks:~%")
+        (loop for (id . n) in (sort (loop for id being the hash-keys of used using (hash-value n) collect (cons id n)) #'> :key #'cdr)
+              do (format t "  ~5,1f%  ~a~%" (/ (* 100.0 n) thinks) (flat (l:node-text (aref (l:program-nodes ours) id)))))
+        ;; An order nobody ever reaches is a dead branch.
+        (loop for node across (l:program-nodes ours)
+              when (and (eq :prim (l:node-kind node)) (null (gethash (l:node-id node) used))
+                        (member (l:prim-op (l:node-op node)) '(:move :turn :boost :fire)))
+                do (format t "  never   ~a~%" (flat (l:node-text node))))))))
+(defun table-command (count &rest names)
+  (let* ((count (parse-integer count)) (n (length names)) (all (map 'vector #'program names))
+         (cells (spread (* n n) (lambda (i) (multiple-value-bind (row col) (floor i n)
+                                              (if (= row col) nil (round (* 100 (values (s:series (aref all row) (aref all col) count :from 1000))) count)))))))
+    (format t "~&~20a~{~6@a~}  mean~%" "wins in 100" (mapcar (lambda (s) (subseq s 0 (min 5 (length s)))) names))
+    (loop for name in names for row from 0
+          for line = (coerce (subseq cells (* row n) (* (1+ row) n)) 'list)
+          do (format t "~20a~{~6@a~}~6d~%" (subseq name 0 (min 19 (length name))) (mapcar (lambda (c) (or c "-")) line)
+                     (if (= n 1) 0 (round (reduce #'+ (remove nil line)) (1- n)))))))
+
+;;; Words
+(defun event-words (e a b)
+  (let ((who (if (eql 0 (s:event-who e)) a b)) (foe (if (eql 0 (s:event-who e)) b a)))
+    (case (s:event-kind e)
+      (:hit (format nil "~a takes a shell~:[~; from behind~]" who (s:event-rear e))) (:blast (format nil "~a takes a missile~:[~; from behind~]" who (s:event-rear e)))
+      (:launch (format nil "~a launches a missile" who)) (:overheat (format nil "~a overheats and shuts down" who))
+      (:jump (format nil "~a jumps" who)) (:dodge (format nil "~a bursts sideways" who))
+      (:intercept (format nil "~a shoots down a missile from ~a" who foe)) (:cover nil))))
+(defun story-command (a b start)
+  (let* ((fight (s:play (program a) (program b) (parse-integer start))) (end (s:fight-end fight)) (pending '()))
+    (loop for f across (s:fight-frames fight) for tick from 0 do
+      (dolist (e (reverse (s:frame-events f)))
+        (let ((w (event-words e "A" "B"))) (when w (push w pending))))
+      (when (or (zerop (mod tick 30)) (= tick end))
+        (let* ((m (s:frame-mechs f)) (x (aref m 0)) (y (aref m 1)) (things (s:things f 0)) (o (aref (s:frame-orders f) 0)))
+          (format t "~5,1f s  A ~3d armor ~3d heat  B ~3d armor ~3d heat  ~2d m apart, B at ~4d degrees~:[, view blocked~;~]~%"
+                  (/ tick 30.0) (s:mech-armor x) (floor (s:mech-heat x) 10) (s:mech-armor y) (floor (s:mech-heat y) 10)
+                  (floor (sp:len (- (s:mech-x x) (s:mech-x y)) (- (s:mech-y x) (s:mech-y y))) 1000)
+                  (sp:degrees-of (sp:bearing-units (svref things 0) (svref things 1)))
+                  (not (sp:blocked-p (s:mech-x x) (s:mech-y x) (s:mech-x y) (s:mech-y y))))
+          (loop for (w . rest) on (remove-duplicates (reverse pending) :test #'string= :from-end t)
+                for n = (count w pending :test #'string=) do (format t "           ~a~@[ ~d times~]~%" w (and (> n 1) n)))
+          (when o (format t "           A's orders: ~{~a~^  ~}~%" (mapcar (lambda (x) (flat (l:node-text (l:shown-node x)))) (l:orders-list o))))
+          (setf pending '()))))
+    (format t "~a~%" (case (s:fight-winner fight) (0 "A wins.") (1 "B wins.") (t "A draw.")))
+    (format t "~{~a~%~}" (b:report fight))))
+
+;;; Pictures
+(defconstant +wide+ 338) (defconstant +tall+ 160)
+(defun picture (film tick view)
+  ;; The scratch buffer for solids is shared, so each thread needs its own.
+  (let ((k::*hull* (make-array 24 :element-type 'single-float :initial-element 0f0)) (s (r:make-surface* +wide+ +tall+))) (k:draw s film tick :view view) (map 'vector (lambda (p) (logand p #xffffff)) (r:surface-pixels s))))
+(defun page (path pictures &key (columns 2) (zoom 2) (w +wide+) (h +tall+))
+  (let* ((gap 6) (rows (ceiling (length pictures) columns)) (cw (+ gap (* zoom w))) (ch (+ gap (* zoom h)))
+         (pw (+ gap (* columns cw))) (ph (+ gap (* rows ch))) (out (make-array (* pw ph) :initial-element #x202020)))
+    (loop for picture in pictures for i from 0 do
+      (multiple-value-bind (row col) (floor i columns)
+        (dotimes (y (* zoom h)) (dotimes (x (* zoom w))
+          (setf (aref out (+ gap (* col cw) x (* pw (+ gap (* row ch) y)))) (aref picture (+ (floor x zoom) (* w (floor y zoom)))))))))
+    (defmech.png:write-png path out pw ph)
+    (format t "~a~%" (truename path))))
+(defun moments (fight)
+  (loop for kind in '(:fire :dodge :jump :launch :blast :hit :overheat :cover :intercept)
+        for at = (loop for f across (s:fight-frames fight) when (find kind (s:frame-events f) :key #'s:event-kind) return (s:frame-tick f))
+        when at collect (cons (+ at (case kind (:jump 12) (:overheat 30) (:launch 9) (t 3))) kind)))
+(defun sheet (fight view ticks name)
+  (let* ((film (k:make-film* fight)) (found (if ticks (mapcar #'list ticks) (append (moments fight) (list (list (s:fight-end fight)))))) (*print-case* :downcase))
+    (loop for (tick . kind) in found for i from 0
+          do (format t "picture ~d (row ~d, ~:[left~;right~]): tick ~d, ~,1f s~@[, ~a~]~%" (1+ i) (1+ (floor i 2)) (oddp i) tick (/ tick 30.0) kind))
+    (page (format nil "build/bench/~a.png" name) (map 'list #'identity (spread (length found) (lambda (i) (picture film (car (nth i found)) view)))))))
+(defun view (name) (intern (string-upcase name) :keyword))
+(defun sheet-command (a b start view &rest ticks)
+  (sheet (s:play (program a) (program b) (parse-integer start)) (view view) (mapcar #'parse-integer ticks) "sheet"))
+(defun strip-command (a b start view from step &optional (count "8"))
+  (sheet (s:play (program a) (program b) (parse-integer start)) (view view)
+         (loop repeat (parse-integer count) for tick from (parse-integer from) by (parse-integer step) collect tick) "strip"))
+(defun golden-pictures ()
+  (let* ((busy "(cond ((> (off-aim) 40) (dodge left)) ((< (distance missile) 15) (jump)) (else (circle right))) (when missile (fire cannon missile)) (unless missile (fire)) (launch)")
+         (film (k:make-film* (s:play (program busy) (program "orbit") 7))) (end (s:fight-end (k:film-fight film))))
+    (coerce (spread 12 (lambda (i) (picture film (if (= i 11) end (floor (* i end) 11)) (if (evenp i) :side :chase)))) 'list)))
+(defun golden-command (what)
+  (let ((path "build/bench/golden.raw") (now (golden-pictures)))
+    (if (string= what "save")
+        (with-open-file (o path :direction :output :if-exists :supersede :element-type '(unsigned-byte 32))
+          (dolist (p now) (write-sequence p o)) (format t "Saved ~d pictures.~%" (length now)))
+        (with-open-file (in path :element-type '(unsigned-byte 32))
+          (let ((rows '()))
+            (loop for p in now for i from 1 for old = (make-array (* +wide+ +tall+)) do
+              (read-sequence old in)
+              (let* ((diff (map 'vector (lambda (a b) (max (abs (- (ldb (byte 8 16) a) (ldb (byte 8 16) b))) (abs (- (ldb (byte 8 8) a) (ldb (byte 8 8) b))) (abs (- (ldb (byte 8 0) a) (ldb (byte 8 0) b))))) old p))
+                     (mean (/ (reduce #'+ diff) (length diff) 1.0)) (off (count-if (lambda (d) (> d 24)) diff)))
+                (format t "picture ~2d: mean difference ~,2f, ~,2f% of pixels clearly different~%" i mean (/ (* 100.0 off) (length diff)))
+                (when (plusp mean) (setf rows (append rows (list old p (map 'vector (lambda (d) (* #x010101 (min 255 (* 3 d)))) diff)))))))
+            (if rows (page "build/bench/golden.png" rows :columns 3 :zoom 1) (format t "Nothing changed.~%")))))))
+
+(let* ((args (rest sb-ext:*posix-argv*)) (command (and args (find-symbol (format nil "~:@(~a~)-COMMAND" (first args)) :defmech.bench))))
+  (if command
+      (handler-case (apply command (rest args))
+        (sb-int:simple-program-error () (write-string *help* *error-output*) (sb-ext:exit :code 2 :abort t)))
+      (write-string *help*)))

@@ -112,8 +112,11 @@
     (start-typing v (when (and node (b:bench-program b) (not (b:stale-p b))) (l:node-start node)))))
 
 ;;; Drawing helpers
+(defvar *listener* nil "tools/drive sets this to read the screen as text.")
 (defun put (v c x y rgba text &key (end (length text)) (start 0))
-  (declare (ignore v)) (canvas-draw-text c text x y rgba :font :mono :start start :end end))
+  (declare (ignore v))
+  (when *listener* (funcall *listener* x y (subseq text start end)))
+  (canvas-draw-text c text x y rgba :font :mono :start start :end end))
 (defun fit (v text width)
   (let ((n (max 1 (floor width (cell v)))))
     (if (<= (length text) n) text (concatenate 'string (subseq text 0 (1- n)) "…"))))

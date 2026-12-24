@@ -20,3 +20,9 @@
   there with ASDF: the desktop would rebuild itself.
 - Run `./check` before merging. Run `./check --live` after touching `play-live`
   or how the window opens.
+- `tools/bench` measures programs against each other, tells a fight in words and
+  makes pictures. `tools/bench golden save` before a change to the look, then
+  `tools/bench golden check`, shows what moved.
+- `tools/drive` opens the real window without a screen and plays it one step at a
+  time: press, type, read the screen as text, take a picture. Use it to try a change
+  the way a player would.
