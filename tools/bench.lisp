@@ -19,6 +19,8 @@ B if B is a rival, unless ARENA is set in the environment.
   story A B START                what happened, in words, second by second
   sheet A B START VIEW [TICK..]  pictures on one page (VIEW: side or chase).
                                  With no ticks, the first of each kind of moment
+  parts                          every part on a mech, and every rival, close up
+  arenas [VIEW] [TICK]           every rival in its own arena
   strip A B START VIEW FROM STEP [COUNT]   the same, at regular steps
   golden save                    remember a standard set of pictures
   golden check                   compare them with the present look
@@ -198,17 +200,32 @@ Pictures go to build/bench/.
   (loop for kind in '(:fire :dodge :jump :launch :blast :hit :overheat :cover :intercept)
         for at = (loop for f across (s:fight-frames fight) when (find kind (s:frame-events f) :key #'s:event-kind) return (s:frame-tick f))
         when at collect (cons (+ at (case kind (:jump 12) (:overheat 30) (:launch 9) (t 3))) kind)))
-(defun sheet (fight view ticks name)
-  (let* ((film (k:make-film* fight)) (found (if ticks (mapcar #'list ticks) (append (moments fight) (list (list (s:fight-end fight)))))) (*print-case* :downcase))
+(defun film (fight foe) (if (fighter-rival foe) (k:make-film* fight :mood (la:rival-mood (fighter-rival foe)) :paint (la:rival-paint (fighter-rival foe))) (k:make-film* fight)))
+(defun sheet (fight foe view ticks name)
+  (let* ((film (film fight foe)) (found (if ticks (mapcar #'list ticks) (append (moments fight) (list (list (s:fight-end fight)))))) (*print-case* :downcase))
     (loop for (tick . kind) in found for i from 0
           do (format t "picture ~d (row ~d, ~:[left~;right~]): tick ~d, ~,1f s~@[, ~a~]~%" (1+ i) (1+ (floor i 2)) (oddp i) tick (/ tick 30.0) kind))
     (page (format nil "build/bench/~a.png" name) (map 'list #'identity (spread (length found) (lambda (i) (picture film (car (nth i found)) view)))))))
 (defun view (name) (intern (string-upcase name) :keyword))
 (defun sheet-command (a b start view &rest ticks)
-  (sheet (play (fighter a) (fighter b) (parse-integer start)) (view view) (mapcar #'parse-integer ticks) "sheet"))
+  (sheet (play (fighter a) (fighter b) (parse-integer start)) (fighter b) (view view) (mapcar #'parse-integer ticks) "sheet"))
 (defun strip-command (a b start view from step &optional (count "8"))
-  (sheet (play (fighter a) (fighter b) (parse-integer start)) (view view)
+  (sheet (play (fighter a) (fighter b) (parse-integer start)) (fighter b) (view view)
          (loop repeat (parse-integer count) for tick from (parse-integer from) by (parse-integer step) collect tick) "strip"))
+(defun portrait-of (film turn)
+  (let ((k::*hull* (make-array 24 :element-type 'single-float :initial-element 0f0)) (s (r:make-surface* 160 150)))
+    (k:portrait s film :turn turn) (map 'vector (lambda (p) (logand p #xffffff)) (r:surface-pixels s))))
+(defun parts-command ()
+  (let ((parts (remove :chip p:+parts+ :key #'p:part-slot)))
+    (page "build/bench/parts.png" (loop for part in parts collect (portrait-of (k:portrait-film (p:fit p:+basic+ (p:part-id part))) (if (member (p:part-slot part) '(:boosters :cooler)) 2.4 0)))
+          :columns 7 :w 160 :h 150)
+    (format t "~{~a ~}~%" (mapcar #'p:part-id parts))
+    (page "build/bench/rivals.png" (loop for r in la:+rivals+ collect (portrait-of (k:portrait-film (la:rival-build r) :mood (la:rival-mood r)) 0)) :columns 4 :w 160 :h 150)))
+(defun arenas-command (&optional (view "side") (tick "260"))
+  (let ((tick (parse-integer tick)))
+    (page "build/bench/arenas.png" (coerce (spread (length la:+rivals+) (lambda (i) (let* ((r (nth i la:+rivals+)) (foe (fighter (la:rival-id r))) (us (answer (format nil "tests/answers/~a.lisp" (la:rival-id r)))))
+                                                    (picture (film (play us foe 3) foe) tick (view view))))) 'list))
+    (format t "In reading order: ~{~a ~}~%" (mapcar #'la:rival-id la:+rivals+))))
 (defun golden-pictures ()
   (let* ((busy "(cond ((> (off-aim) 40) (dodge left)) ((< (distance missile) 15) (jump)) (else (circle right))) (when missile (fire cannon missile)) (unless missile (fire)) (launch)")
          (film (k:make-film* (s:play (l:parse busy) (fighter-program (fighter "orbit")) 7))) (end (s:fight-end (k:film-fight film))))

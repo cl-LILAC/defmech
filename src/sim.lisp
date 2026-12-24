@@ -7,7 +7,7 @@
            :frame :frame-tick :frame-mechs :frame-shots :frame-orders :frame-events :frame-pillars :frame-memory
            :event :event-kind :event-who :event-amount :event-cause :event-rear :event-weapon
            :fight :fight-p :fight-frames :fight-programs :fight-seed :fight-winner :fight-end :+plain+
-           :play :resume :frame-at :things :consult :series
+           :play :resume :posed :frame-at :things :consult :series
            :+arena+ :+rate+ :+full-circle+ :+last-tick+ :sine :cosine :angle-to :turn-between))
 (in-package :defmech.sim)
 
@@ -57,6 +57,9 @@
                       (make-mech :spec (second specs) :armor (p:spec-armor (second specs)) :x (- x) :y (- y) :heading (heading a))))))
     f))
 
+(defun posed (spec)
+  "A fight of one tick in which a mech with SPEC only stands in the middle, for its picture."
+  (make-fight :frames (vector (make-frame :pillars nil :mechs (vector (make-mech :spec spec :armor (p:spec-armor spec)) (make-mech :x 30000))))))
 (defun bearing (me foe) (angle-to (- (mech-x foe) (mech-x me)) (- (mech-y foe) (mech-y me))))
 ;;; What a pilot can see
 (defun as-thing (mech name)

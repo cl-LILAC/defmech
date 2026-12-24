@@ -32,6 +32,7 @@
    (reading :initform 0 :accessor reading) (over :initform nil :accessor over) ; scroll of the rival's program, and where the pointer is
    (word :initform "distance" :accessor word)   ; the manual's open page
    (camera :initform :side :accessor camera) (turn :initform 0f0 :accessor turn)
+   (pose :initform nil :accessor pose) (pose-turn :initform 0f0 :accessor pose-turn) ; the mech in the garage, a film and its angle
    (film :initform nil :accessor film)
    (picture :initform nil :accessor picture) (stage :initform nil :accessor stage) ; Lisp pixels and their canvas
    (shown :initform nil :accessor shown)        ; what PICTURE holds
@@ -245,20 +246,18 @@
 (defun release-stage (v)
   (when (stage v) (destroy-rgba-canvas (stage v)))
   (setf (stage v) nil (picture v) nil (shown v) nil))
-(defun develop (v w h)
-  "Bring PICTURE and STAGE up to date. Typing and hovering do not redraw them."
-  (let* ((b (bench v)) (fight (b:bench-fight b)) (tick (b:bench-tick b)) (p (picture v)))
+(defun develop (v w h now draw)
+  "Bring PICTURE and STAGE up to date by calling DRAW, unless they already show NOW. Typing and hovering do not redraw them."
+  (let ((p (picture v)))
     (unless (and p (= w (r:surface-w p)) (= h (r:surface-h p)))
       (release-stage v)
       (setf p (setf (picture v) (r:make-surface* w h)) (stage v) (make-rgba-canvas w h)))
-    (unless (and (film v) (eq fight (k:film-fight (film v)))) (setf (film v) (k:make-film* fight) (shown v) nil))
-    (let ((now (shown v)))
-      (unless (and now (eql tick (first now)) (eq (camera v) (second now)) (eql (turn v) (third now)))
-        (k:draw p (film v) tick :view (camera v) :turn (turn v))
-        (let ((pixels (r:surface-pixels p)) (sap (canvas-sap (stage v))))
-          (declare (type (simple-array (unsigned-byte 32) (*)) pixels) (type sb-sys:system-area-pointer sap))
-          (dotimes (i (* w h)) (setf (sb-sys:sap-ref-32 sap (* 4 i)) (aref pixels i))))
-        (setf (shown v) (list tick (camera v) (turn v)))))))
+    (unless (equal now (shown v))
+      (funcall draw p)
+      (let ((pixels (r:surface-pixels p)) (sap (canvas-sap (stage v))))
+        (declare (type (simple-array (unsigned-byte 32) (*)) pixels) (type sb-sys:system-area-pointer sap))
+        (dotimes (i (* w h)) (setf (sb-sys:sap-ref-32 sap (* 4 i)) (aref pixels i))))
+      (setf (shown v) now))))
 ;; The Generix that ./defmech is pinned to has no canvas blit. Its canvas is plain memory.
 (defun enlarge (v c x y w h zoom)
   (let ((blit (find-symbol "CANVAS-BLIT-BGRA-CANVAS" :generix.canvas)) (p (picture v)))
@@ -276,7 +275,9 @@
 (defun draw-stage (v c x y w h)
   (let* ((zoom (max 2 (ceiling h 240))) (pw (ceiling w zoom)) (ph (ceiling h zoom))
          (b (bench v)) (frame (b:now b)) (mechs (s:frame-mechs frame)) (fight (b:bench-fight b)) (tick (b:bench-tick b)))
-    (develop v pw ph)
+    (unless (and (film v) (eq fight (k:film-fight (film v))))
+      (let ((r (b:bench-entry b))) (setf (film v) (k:make-film* fight :mood (la:rival-mood r) :paint (la:rival-paint r)) (shown v) nil)))
+    (develop v pw ph (list :fight tick (camera v) (turn v)) (lambda (p) (k:draw p (film v) tick :view (camera v) :turn (turn v))))
     (with-widget-clip (c x y w h)
       (enlarge v c x y w h zoom)
       (labels ((spot (who up)
