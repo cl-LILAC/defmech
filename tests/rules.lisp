@@ -272,7 +272,7 @@
            (pillars (sp:arena-pillars (la:rival-arena r))) (path (format nil "tests/answers/~a.lisp" (la:rival-id r))) (answer (b:read-text path))
            (ids (rest (rest (uiop:split-string (string-trim " " (subseq answer 0 (position #\Newline answer))))))) (build (la::build-from (remove "" ids :test #'string=)))
            (wins (s:series (known answer build) theirs 40 :from 500 :specs (list (p:spec-of build) spec) :pillars pillars)))
-      (check (<= (count #\Newline text) 45))
+      (check (<= (count #\Newline text) 60)) (check (every (lambda (line) (<= (length line) 71)) (uiop:split-string text :separator '(#\Newline))))
       (check (subsetp build (la:reachable r) :test #'string=)) (check (null (p:problem-with build)))
       (unless (>= wins 24) (format t "The answer to ~a wins only ~d of 40.~%" (la:rival-id r) wins)) (check (>= wins 24))
       (check (<= (s:series starter theirs 20 :from 500 :specs (list basic spec) :pillars pillars) 6))
@@ -299,7 +299,7 @@
       (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey") (b:bench-prizes b) :test #'string=)))
       (check (= 100 (reduce #'+ (b:try-many b))))
       ;; A new part, a new word, and what happens when it goes.
-      (check (null (b:rebuilt-p b))) (b:refit b "skater") (check (b:rebuilt-p b)) (check (null (b:fight-on b))) (check (b:fight b)) (check (null (b:bench-prizes b)))
+      (check (null (b:rebuilt-p b))) (b:refit b "skater") (check (b:rebuilt-p b)) (check (null (b:fight-on b))) (check (b:fight b)) (check (b:bench-prizes b)) (b:prizes-seen b) (check (null (b:bench-prizes b)))
       (b:edit b "(move (spot rival back 8)) (fire)" 0) (check (b:bench-problem b)) (b:refit b "survey") (check (null (b:bench-problem b)))
       (b:refit b "survey") (check (b:bench-problem b)) (b:refit b "survey")
       (b:choose b "hammer") (check (string= "HAMMER" (b:rival-name b))) (check (b:fight b))

@@ -26,3 +26,8 @@
 - `tools/drive` opens the real window without a screen and plays it one step at a
   time: press, type, read the screen as text, take a picture. Use it to try a change
   the way a player would.
+- Rivals live in `src/ladder.lisp` and `programs/rivals/`. Each has an answer in
+  `tests/answers/` made only of parts a player can have by then, and `./check` proves
+  it wins. `tools/bench search RIVAL` says how many random sensible mechs win, which
+  is the measure of difficulty. After changing any number in `src/parts.lisp`, run
+  `tools/bench answers` and look again.

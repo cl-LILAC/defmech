@@ -181,10 +181,10 @@
     ("weapons" "fire" "cannon" "rack")
     ("library" "advance" "retreat" "circle" "dodge" "jump")
     ("" "launch" "off-aim" "nearest" "behind?" "beyond")
-    ("computer" "define" "let" "let*" "lambda" "if" "when" "unless")
+    ("computer" "define" "let" "let*" "lambda" "macro" "if" "when" "unless")
     ("" "cond" "else" "do" "and" "or" "not" "t" "nil" "spot")
     ("" "least" "most" "find" "keep" "count" "abs" "min" "max")
-    ("" "state" "set" "clock" "roll" "macro" "<" ">" "<=" ">=" "=" "+" "-" "*" "/"))
+    ("" "state" "set" "clock" "roll" "<" ">" "<=" ">=" "=" "+" "-" "*" "/"))
   "How the words are laid out: a part and what it gives you.")
 
 (defun lookup (word) (find-if (lambda (e) (member word (entry-words e) :test #'string-equal)) +entries+))

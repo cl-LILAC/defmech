@@ -22,4 +22,5 @@
 (asdf:defsystem "defmech/generix"
   :description "The desktop client"
   :depends-on ("defmech/session" "defmech/look" "generix/base")
-  :components ((:file "client/window")))
+  :serial t
+  :components ((:file "client/window") (:file "client/rooms")))

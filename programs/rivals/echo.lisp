@@ -1,9 +1,12 @@
 ; ECHO, by Ash
-; I try a way of fighting. If it hurts, I try the next one. I keep notes.
+; I try a way of fighting. If it hurts, I try the next one.
+; I keep notes.
 
 (define (ring side)  (lambda () (circle side)))
-(define (stand-off)  (move (+ (bearing rival) (if (< (distance rival) 26) 135 50))))
-(define (behind-it)  (move (beyond (nearest pillars) rival 4)))
+(define (stand-off)
+  (move (+ (bearing rival) (if (< (distance rival) 26) 135 50))))
+(define (behind-it)
+  (move (beyond (nearest pillars) rival 4)))
 
 (state plan (ring right))
 (state last (armor))
@@ -21,7 +24,8 @@
 
 (if (> (distance rival) 30) (advance) (plan))
 
-(define danger (find (lambda (m) (< (distance m) 10)) missiles))
+(define danger
+  (find (lambda (m) (< (distance m) 10)) missiles))
 (when danger (jump))
 (when (> (heat) 80) (vent))
 

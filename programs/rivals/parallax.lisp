@@ -1,7 +1,7 @@
 ; PARALLAX, by Odile
 ; Two sightings make a line. A line has a next point.
 
-(state old rival)                      ; where they were 8 to 16 ticks ago
+(state old rival)     ; where they were 8 to 16 ticks ago
 (state newer rival)
 (state beat 0)
 
@@ -13,7 +13,9 @@
 
 ; Where they will be when the shell arrives, if they go on as they are.
 (define (lead)
-  (let ((went (distance old rival)) (took (+ beat 8)) (flight (/ (distance rival) 5)))
+  (let ((went (distance old rival))
+        (took (+ beat 8))
+        (flight (/ (distance rival) 5)))
     (spot rival (+ (bearing rival old) 180) (/ (* went flight) took))))
 
 (cond

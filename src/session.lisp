@@ -4,7 +4,7 @@
                                (:p :defmech.parts) (:la :defmech.ladder) (:sp :defmech.space))
   (:export :bench :make-bench :open-bench :bench-text :bench-caret :bench-program :bench-problem
            :bench-problem-at :bench-fight :bench-tick :bench-seed :bench-beaten :bench-rival-text
-           :bench-score :bench-joined :bench-build :bench-prizes
+           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-entry
            :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
            :now :explain :report :save :read-text :modernise))
@@ -15,7 +15,7 @@
   program problem (problem-at 0)        ; the newest text, or why it cannot run
   (build p:+basic+) (extra '())         ; ids of the parts fitted, and of parts owned without winning them
   programs entry                        ; where the rivals' programs are, and the LADDER:RIVAL being fought
-  prizes                                ; parts won in the last fight, until the next one
+  prizes prized                         ; parts won and not yet shown to the player, and who from
   rival (rival-text "") fight (tick 0 :type fixnum) (seed 0 :type fixnum)
   joined                                ; tick where a revised program took over
   (beaten '()) score directory)         ; BEATEN holds the ids of rivals
@@ -166,17 +166,19 @@ player's save, or NIL to keep nothing."
   (multiple-value-bind (text build) (winning-program bench)
     (when text (setf (bench-build bench) build) (edit bench text 0) (check-text bench) t)))
 (defun finish (bench fight)
-  (setf (bench-fight bench) fight (bench-prizes bench) nil)
+  (setf (bench-fight bench) fight)
   ;; A win joined halfway is practice. A whole fight earns the rival's program and parts.
   (when (and (eql 0 (s:fight-winner fight)) (null (bench-joined bench)))
     (unless (beaten-p bench)
       (let ((had (bench-owned bench)))
         (setf (bench-beaten bench) (append (bench-beaten bench) (list (rival-id bench)))
-              (bench-prizes bench) (set-difference (la:rival-prizes (bench-entry bench)) had :test #'string=))))
+              (bench-prized bench) (bench-entry bench)
+              (bench-prizes bench) (append (bench-prizes bench) (set-difference (la:rival-prizes (bench-entry bench)) had :test #'string=)))))
     (when (bench-directory bench)
       (write-text (save-file bench (winner-file (rival-id bench))) (format nil ";parts:~{ ~a~}~%~a" (bench-build bench) (l:program-source (aref (s:fight-programs fight) 0))))))
   (save bench)
   fight)
+(defun prizes-seen (bench) (setf (bench-prizes bench) nil))
 (defun fight (bench)
   "Fight from the beginning with the current text and parts."
   (when (ready-p bench)

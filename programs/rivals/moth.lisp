@@ -14,4 +14,5 @@
   ((and (< (off-aim) 25) (< (heat) 65)) (fire)))
 
 (when (and (> (off-aim) 60) (not missile)) (dodge left))
-(when (and (< (off-aim) 25) (< (heat) 55) (< (distance rival) 40)) (launch))
+(when (and (< (off-aim) 25) (< (heat) 55) (< (distance rival) 40))
+  (launch))
