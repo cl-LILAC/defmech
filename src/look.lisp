@@ -375,9 +375,9 @@
   (let* ((dx (- (f (s:mech-x mech)) ex)) (dy (- (f (s:mech-y mech)) ey)) (px (- (f (sp:thing-x p)) ex)) (py (- (f (sp:thing-y p)) ey))
          (at (max 0f0 (min 1f0 (/ (+ (* px dx) (* py dy)) (max 1f0 (+ (* dx dx) (* dy dy))))))))
     (< (sqrt (+ (expt (- px (* at dx)) 2) (expt (- py (* at dy)) 2))) 3400f0)))
-(defun draw-pillars (s mechs)
+(defun draw-pillars (s mechs pillars)
   "Cover. One that would hide a mech is cut down to a stump."
-  (loop for p in sp:+pillars+ for i from 0 for x = (sp:thing-x p) for y = (sp:thing-y p) do
+  (loop for p in pillars for i from 0 for x = (sp:thing-x p) for y = (sp:thing-y p) do
     (let* ((fr (frame x y 0 (* 0.7f0 i))) (stump (some (lambda (m) (hidden-by-p p (eye-x s) (eye-y s) m)) mechs)))
       (with-corners (s)
         (loop with c = (cos *sun-angle*) with n = (sin *sun-angle*)
@@ -536,11 +536,11 @@
 
 (defun draw (s film tick &key (view :side) (turn 0f0))
   "Paint TICK of FILM. TURN swings the camera round, in radians."
-  (let* ((tick (max 0 (min tick (s:fight-end (film-fight film))))) (mechs (s:frame-mechs (s:frame-at (film-fight film) tick))))
+  (let* ((tick (max 0 (min tick (s:fight-end (film-fight film))))) (frame (s:frame-at (film-fight film) tick)) (mechs (s:frame-mechs frame)))
     (destructuring-bind (r g b) *fog* (set-fog s r g b 30000 150000))
     (clear s)
     (aim-camera s film tick view (f turn))
-    (draw-sky s) (draw-ground s) (draw-wall s) (draw-pillars s mechs)
+    (draw-sky s) (draw-ground s) (draw-wall s) (draw-pillars s mechs (s:frame-pillars frame))
     (dotimes (who 2) (draw-shadow s (aref mechs who)))
     (let ((parts (list (draw-mech s film tick 0) (draw-mech s film tick 1))))
       (draw-lamps s)

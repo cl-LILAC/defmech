@@ -2,14 +2,20 @@
 (load "tests/load.lisp")
 (load "tools/png.lisp")
 (defpackage :defmech.bench (:use :cl)
-  (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:b :defmech.session) (:r :defmech.raster) (:k :defmech.look)))
+  (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:b :defmech.session) (:r :defmech.raster) (:k :defmech.look) (:p :defmech.parts) (:la :defmech.ladder)))
 (in-package :defmech.bench)
 
 (defparameter *help* "tools/bench COMMAND ...
-A program is a name from programs/, a path, or the text itself in quotes.
+A fighter is a rival's name, a path, or the program itself in quotes, on the first
+mech. Add parts after an @, like first-steps@missile,hound. The arena is the one of
+B if B is a rival, unless ARENA is set in the environment.
 
   fight A B [COUNT]              how A does against B over many starts, and why
   table COUNT A B C ...          everyone against everyone, wins in 100
+  answers [COUNT]                every answer in tests/answers against its rival
+  search RIVAL [TRIES] [SEED]    random sensible mechs from the parts a player can have
+                                 by then: how many win, and the best ones
+  gauntlet A [COUNT]             A against every rival in turn
   story A B START                what happened, in words, second by second
   sheet A B START VIEW [TICK..]  pictures on one page (VIEW: side or chase).
                                  With no ticks, the first of each kind of moment
@@ -18,15 +24,23 @@ A program is a name from programs/, a path, or the text itself in quotes.
   golden check                   compare them with the present look
 Pictures go to build/bench/.
 ")
-(defun program-text (name)
-  (cond ((find #\( name) name)
-        ((probe-file (format nil "programs/~a.lisp" name)) (b:read-text (format nil "programs/~a.lisp" name)))
-        ((probe-file name) (b:read-text name))
-        (t (format *error-output* "No program called ~a.~%" name) (sb-ext:exit :code 2 :abort t))))
-(defun program (name)
-  (handler-case (l:parse (program-text name))
-    (l:pilot-error (e) (format *error-output* "~a does not run: ~a (at character ~d)~%" name (l:pilot-error-text e) (l:pilot-error-start e))
-      (sb-ext:exit :code 2 :abort t))))
+(defun complain (control &rest args) (format *error-output* "~&~?~%" control args) (sb-ext:exit :code 2 :abort t))
+(defstruct fighter name program spec rival)
+(defun fighter (name)
+  (let* ((at (position #\@ name)) (base (subseq name 0 at)) (rival (la:find-rival base))
+         (build (if (and rival (null at)) (la:rival-build rival) (la::build-from (and at (remove "" (uiop:split-string (subseq name (1+ at)) :separator ",") :test #'string=)))))
+         (text (cond ((find #\( base) base)
+                     (rival (b:read-text (format nil "programs/rivals/~a.lisp" base)))
+                     ((probe-file (format nil "programs/~a.lisp" base)) (b:read-text (format nil "programs/~a.lisp" base)))
+                     ((probe-file base) (b:read-text base))
+                     (t (complain "No fighter called ~a." base)))))
+    (when (p:problem-with build) (complain "~a is ~a" name (p:problem-with build)))
+    (make-fighter :name (if (find #\( base) "text" (pathname-name base)) :spec (p:spec-of build) :rival rival
+                  :program (handler-case (l:parse text (lambda (w) (p:missing w build)))
+                             (l:pilot-error (e) (complain "~a does not run: ~a (at character ~d)" name (l:pilot-error-text e) (l:pilot-error-start e)))))))
+(defun pillars-for (b) (sp:arena-pillars (or (uiop:getenv "ARENA") (if (fighter-rival b) (la:rival-arena (fighter-rival b)) "yard"))))
+(defun play (a b seed) (s:play (fighter-program a) (fighter-program b) seed :specs (list (fighter-spec a) (fighter-spec b)) :pillars (pillars-for b)))
+(defun wins (a b count) (values (s:series (fighter-program a) (fighter-program b) count :from 1000 :specs (list (fighter-spec a) (fighter-spec b)) :pillars (pillars-for b))))
 
 (defconstant +workers+ 8)
 (defun spread (count fn)
@@ -63,8 +77,8 @@ Pictures go to build/bench/.
           :theirs (s:mech-armor (aref (s:frame-mechs (s:frame-at fight (s:fight-end fight))) 1)))))
 (defun flat (text) (format nil "~{~a~^ ~}" (remove "" (uiop:split-string text :separator '(#\Space #\Newline #\Tab)) :test #'string=)))
 (defun fight-command (a b &optional (count "200"))
-  (let* ((count (parse-integer count)) (ours (program a)) (theirs (program b))
-         (all (spread count (lambda (i) (tally (s:play ours theirs (+ 1000 i)))))))
+  (let* ((count (parse-integer count)) (us (fighter a)) (them (fighter b)) (ours (fighter-program us))
+         (all (spread count (lambda (i) (tally (play us them (+ 1000 i)))))))
     (labels ((total (key) (reduce #'+ all :key (lambda (p) (getf p key)))) (mean (key) (/ (total key) count 1.0)) (per (key) (round (total key) count))
              (won (who) (count who all :key (lambda (p) (getf p :winner)))))
       (format t "~d starts: ~d won, ~d lost, ~d drawn (~d%)~%" count (won 0) (won 1) (won :draw) (round (* 100 (won 0)) count))
@@ -84,14 +98,60 @@ Pictures go to build/bench/.
                         (member (l:prim-op (l:node-op node)) '(:move :turn :boost :fire)))
                 do (format t "  never   ~a~%" (flat (l:node-text node))))))))
 (defun table-command (count &rest names)
-  (let* ((count (parse-integer count)) (n (length names)) (all (map 'vector #'program names))
+  (let* ((count (parse-integer count)) (n (length names)) (all (map 'vector #'fighter names)) (names (map 'list #'fighter-name all))
          (cells (spread (* n n) (lambda (i) (multiple-value-bind (row col) (floor i n)
-                                              (if (= row col) nil (round (* 100 (values (s:series (aref all row) (aref all col) count :from 1000))) count)))))))
+                                              (if (= row col) nil (round (* 100 (wins (aref all row) (aref all col) count)) count)))))))
     (format t "~&~20a~{~6@a~}  mean~%" "wins in 100" (mapcar (lambda (s) (subseq s 0 (min 5 (length s)))) names))
     (loop for name in names for row from 0
           for line = (coerce (subseq cells (* row n) (* (1+ row) n)) 'list)
           do (format t "~20a~{~6@a~}~6d~%" (subseq name 0 (min 19 (length name))) (mapcar (lambda (c) (or c "-")) line)
                      (if (= n 1) 0 (round (reduce #'+ (remove nil line)) (1- n)))))))
+
+(defun answer (path)
+  "A fighter from a file whose first line names its parts, like ;; parts: missile hound."
+  (let* ((text (b:read-text path)) (line (subseq text 0 (position #\Newline text))))
+    (fighter (format nil "~a@~{~a~^,~}" (namestring path) (remove "" (uiop:split-string (subseq line (length ";; parts:"))) :test #'string=)))))
+(defun answers-command (&optional (count "200"))
+  (let ((count (parse-integer count)) (paths (sort (directory "tests/answers/*.lisp") #'string< :key #'namestring)))
+    (loop for line across (spread (length paths)
+                                  (lambda (i) (let* ((path (nth i paths)) (a (answer path)) (id (subseq (pathname-name path) 0 (position #\- (pathname-name path)))))
+                                                (format nil "~20a ~3d%" (pathname-name path) (round (* 100 (wins a (fighter id) count)) count)))))
+          do (write-line line))))
+
+(defun gauntlet-command (a &optional (count "60"))
+  (let* ((a (if (uiop:string-suffix-p a ".lisp") (answer a) (fighter a))) (count (parse-integer count)) (rivals (mapcar #'la:rival-id la:+rivals+))
+         (cells (spread (length rivals) (lambda (i) (round (* 100 (wins a (fighter (nth i rivals)) count)) count)))))
+    (format t "~{~a ~d~^, ~}  (beats ~d of ~d)~%" (loop for r in rivals for c across cells collect r collect c) (count-if (lambda (c) (>= c 50)) cells) (length rivals))))
+
+;;; Search
+(defun pick (&rest things) (nth (random (length things)) things))
+(defun random-program ()
+  "The sort of program a player might write after an evening with the game."
+  (let* ((far (pick 12 14 18 24 30)) (near (pick 0 0 6 8 12 20)) (side (pick "left" "right"))
+         (hide (pick nil nil nil "(> (heat) 45)" "(> (heat) 65)" "(not (ready? rack))" "(not (ready? cannon))"))
+         (clear (pick nil t)) (range (pick 60 60 30 18 13)) (hot (pick 45 60 70 80 90)))
+    (format nil "(cond~@[ (~a (move (beyond pillar rival 4)))~] ((> (distance rival) ~d) (move (+ (bearing rival) ~d))) ((< (distance rival) ~d) (move (+ (bearing rival) ~d))) (else (circle ~a)))~%~@[~a~%~]~@[~a~%~](when (and (< (off-aim) 25) (< (distance rival) ~d) (< (heat) ~d)~:[~; (clear? rival)~]) (fire))~@[~%~a~]"
+            hide far (pick 0 15 35 50 -35) near (pick 180 150 135 110 -140) side
+            (pick nil nil "(when (> (off-aim) 40) (dodge right))" "(when (< (distance rival) 8) (dodge left))" "(when (< 14 (distance rival) 30) (boost rival))" "(when (= (roll 40) 1) (dodge left))")
+            (pick nil "(when (< (distance missile) 12) (jump))" "(when (< (distance missile) 10) (dodge right))" "(when missile (fire cannon missile))" "(when (< (distance mine) 6) (move (+ (bearing mine) back)))" "(when (> (heat) 75) (vent))")
+            range hot clear
+            (pick nil (format nil "(when (and (< (off-aim) 25) (< (heat) ~d)~:[~; (clear? rival)~]) (launch))" (pick 45 60 75) clear) (format nil "(when (< (distance rival) ~d) (fire rack))" (pick 12 25))))))
+(defun random-build (parts)
+  (flet ((some-of (slot) (let ((all (remove-if-not (lambda (id) (eq slot (p:part-slot (p:find-part id)))) parts))) (and all (nth (random (length all)) all)))))
+    (let ((build (mapcar #'some-of p:+slots+))) (loop repeat 3 for chip = (some-of :chip) do (when (and chip (not (member chip build :test #'string=))) (setf build (p:fit-chip build chip)))) build)))
+(defun search-command (rival &optional (tries "1500") (seed "1"))
+  (let* ((*random-state* (sb-ext:seed-random-state (parse-integer seed))) (foe (fighter rival)) (parts (la:reachable (fighter-rival foe))) (tries (parse-integer tries))
+         (all (loop with found = '() while (< (length found) tries) do
+           (let* ((text (random-program)) (build (random-build parts)) (program (and (null (p:problem-with build)) (ignore-errors (l:parse text (lambda (w) (p:missing w build)))))))
+             (when program (push (make-fighter :name (format nil "~{~a~^,~}" (remove-if (lambda (id) (member id p:+basic+ :test #'string=)) build)) :program program :spec (p:spec-of build)) found)))
+                    finally (return (coerce found 'vector))))
+         (scores (spread tries (lambda (i) (let ((w (wins (aref all i) foe 10))) (cons w i)))))
+         (best (subseq (sort (copy-seq scores) #'> :key #'car) 0 12))
+         (final (sort (spread (length best) (lambda (k) (cons (wins (aref all (cdr (aref best k))) foe 100) (cdr (aref best k))))) #'> :key #'car)))
+    (format t "~a: ~,1f% of sensible mechs win at least half their fights, ~,1f% nearly always.~%" (string-upcase rival)
+            (/ (count-if (lambda (s) (>= (car s) 5)) scores) tries 0.01) (/ (count-if (lambda (s) (>= (car s) 9)) scores) tries 0.01))
+    (loop for (w . i) across (subseq final 0 (parse-integer (or (uiop:getenv "BEST") "1")))
+          do (format t "  ~d in 100 with ~a~%~a~%" w (fighter-name (aref all i)) (l:program-source (fighter-program (aref all i)))))))
 
 ;;; Words
 (defun event-words (e a b)
@@ -102,7 +162,7 @@ Pictures go to build/bench/.
       (:jump (format nil "~a jumps" who)) (:dodge (format nil "~a bursts sideways" who))
       (:intercept (format nil "~a shoots down a missile from ~a" who foe)) (:cover nil))))
 (defun story-command (a b start)
-  (let* ((fight (s:play (program a) (program b) (parse-integer start))) (end (s:fight-end fight)) (pending '()))
+  (let* ((fight (play (fighter a) (fighter b) (parse-integer start))) (end (s:fight-end fight)) (pending '()))
     (loop for f across (s:fight-frames fight) for tick from 0 do
       (dolist (e (reverse (s:frame-events f)))
         (let ((w (event-words e "A" "B"))) (when w (push w pending))))
@@ -112,7 +172,7 @@ Pictures go to build/bench/.
                   (/ tick 30.0) (s:mech-armor x) (floor (s:mech-heat x) 10) (s:mech-armor y) (floor (s:mech-heat y) 10)
                   (floor (sp:len (- (s:mech-x x) (s:mech-x y)) (- (s:mech-y x) (s:mech-y y))) 1000)
                   (sp:degrees-of (sp:bearing-units (svref things 0) (svref things 1)))
-                  (not (sp:blocked-p (s:mech-x x) (s:mech-y x) (s:mech-x y) (s:mech-y y))))
+                  (not (sp:blocked-p (s:frame-pillars f) (s:mech-x x) (s:mech-y x) (s:mech-x y) (s:mech-y y))))
           (loop for (w . rest) on (remove-duplicates (reverse pending) :test #'string= :from-end t)
                 for n = (count w pending :test #'string=) do (format t "           ~a~@[ ~d times~]~%" w (and (> n 1) n)))
           (when o (format t "           A's orders: ~{~a~^  ~}~%" (mapcar (lambda (x) (flat (l:node-text (l:shown-node x)))) (l:orders-list o))))
@@ -145,13 +205,13 @@ Pictures go to build/bench/.
     (page (format nil "build/bench/~a.png" name) (map 'list #'identity (spread (length found) (lambda (i) (picture film (car (nth i found)) view)))))))
 (defun view (name) (intern (string-upcase name) :keyword))
 (defun sheet-command (a b start view &rest ticks)
-  (sheet (s:play (program a) (program b) (parse-integer start)) (view view) (mapcar #'parse-integer ticks) "sheet"))
+  (sheet (play (fighter a) (fighter b) (parse-integer start)) (view view) (mapcar #'parse-integer ticks) "sheet"))
 (defun strip-command (a b start view from step &optional (count "8"))
-  (sheet (s:play (program a) (program b) (parse-integer start)) (view view)
+  (sheet (play (fighter a) (fighter b) (parse-integer start)) (view view)
          (loop repeat (parse-integer count) for tick from (parse-integer from) by (parse-integer step) collect tick) "strip"))
 (defun golden-pictures ()
   (let* ((busy "(cond ((> (off-aim) 40) (dodge left)) ((< (distance missile) 15) (jump)) (else (circle right))) (when missile (fire cannon missile)) (unless missile (fire)) (launch)")
-         (film (k:make-film* (s:play (program busy) (program "orbit") 7))) (end (s:fight-end (k:film-fight film))))
+         (film (k:make-film* (s:play (l:parse busy) (fighter-program (fighter "orbit")) 7))) (end (s:fight-end (k:film-fight film))))
     (coerce (spread 12 (lambda (i) (picture film (if (= i 11) end (floor (* i end) 11)) (if (evenp i) :side :chase)))) 'list)))
 (defun golden-command (what)
   (let ((path "build/bench/golden.raw") (now (golden-pictures)))

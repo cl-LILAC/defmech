@@ -93,9 +93,9 @@ try:
     broken = run()
     assert broken.returncode == 1 and "did not compile" in broken.stderr, broken.stderr
     assert windows() == first, "Broken code disturbed the open game."
-    change(code.replace("(defstruct bench\n", "(defstruct bench\n  (extra 7)\n"))
+    change(code.replace("(defstruct bench\n", "(defstruct bench\n  (spare 7)\n"))
     play()
-    assert lisp(f"(defmech.session::bench-extra (defmech.generix::bench {VIEW}))") == "7"
+    assert lisp(f"(defmech.session::bench-spare (defmech.generix::bench {VIEW}))") == "7"
     second = windows(); assert len(second) == 1 and second != first, second
     assert "; kept" in lisp(f"(defmech.session:bench-text (defmech.generix::bench {VIEW}))")
     assert (work / "home/.local/share/defmech/pilot.lisp").exists()

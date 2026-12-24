@@ -30,6 +30,7 @@
       (go-to v 600) (key #\e) (assert (typing-p v)) (shot "cause")
       ;; Editing opens the manual at the word under the caret.
       (assert (guide-p v)) (press "missile") (assert (string= "missile" (word v))) (shot "manual")
+      (assert (not (find "Use this example" (hits v) :key (lambda (h) (and (consp (fifth h)) (car (fifth h)))) :test #'equal))) ; no radar for it yet
       (press "beyond") (shot "manual-library") (press "clear?") (shot "manual-clear")
       (press "distance") (shot "manual-distance")
       (let ((text (b:bench-text b)))
@@ -58,13 +59,23 @@
       (key #\Space) (go-to v 260) (shot "revised")
       ;; Orders given inside the player's own functions light up the whole way back.
       (let ((text (b:bench-text b)))
-        (b:edit b (format nil "(define (cool?) (< (heat) 70))~%(define (run-round thing side)~%  (move (+ (bearing thing) side)))~%~%(cond~%  ((> (distance rival) 12) (advance))~%  (else (run-round rival right)))~%~%(when (and (cool?) (clear? rival))~%  (fire)~%  (fire rack))~%") 0)
+        (b:edit b (format nil "(define (cool?) (< (heat) 70))~%(define (run-round thing side)~%  (move (+ (bearing thing) side)))~%~%(cond~%  ((> (distance rival) 12) (advance))~%  (else (run-round rival right)))~%~%(when (and (cool?) (ready? cannon))~%  (fire))~%") 0)
         (assert (null (b:bench-problem b))) (press "Fight") (key #\Space) (go-to v 260) (assert (not (guide-p v))) (shot "calls")
         (press "Camera") (press "Camera") (shot "map-pillars") (press "Camera")
         (b:edit b text 0) (setf (typing-p v) nil))
       (press "Fight") (press "Try 100 starts") (assert (b:bench-score b)) (key #\Space)
-      (loop until (b:bench-beaten b) repeat 10 do (press "New start"))
-      (assert (b:bench-beaten b)) (key #\Space) (key #xff57) (shot "won")
+      (loop until (b:beaten-p b) repeat 10 do (press "New start"))
+      (assert (b:beaten-p b)) (key #\Space) (assert (not (over-p v))) (key #xff57) (assert (over-p v)) (shot "won")
+      ;; The prizes, the garage and the next rival.
+      (assert (b:bench-prizes b)) (press "Fit them") (assert (eq :garage (tab v)))
+      (press "Slab") (assert (string= "steel" (second (b:bench-build b)))) ; not won: only explained
+      (press "Skater") (press "Survey") (assert (b:rebuilt-p b)) (assert (equal '("survey") (p:build-chips (b:bench-build b)))) (shot "garage")
+      (press "Rivals") (shot "rivals") (press "KITE") (assert (string= "kite" (b:rival-id b))) (assert (eq :arena (tab v))) (shot "kite")
+      (dolist (id '("hammer" "kite" "moth" "hive" "anvil" "magpie" "echo" "eval" "lurker" "furnace" "parallax")) (pushnew id (b:bench-beaten b) :test #'string=))
+      (press "Rivals") (shot "rivals-all") (press "EVAL") (key #\Space) (go-to v 200) (shot "eval")
+      (press "Garage") (dolist (p p:+parts+) (setf (looking v) (p:part-id p)) (ui-invalidate v) (pump 2))
+      (b:refit b "eye") (b:refit b "slab") (b:refit b "rail") (b:refit b "swarm") (b:refit b "obsidian") (assert (b:buildable-p b)) (pump 3) (shot "heavy")
+      (run-fight v) (assert (eq :garage (tab v))) (b:refit b "treads") (assert (null (b:buildable-p b))) (press "Fight") (assert (eq :arena (tab v)))
       (let ((c (make-rgba-canvas (ui-w v) (ui-h v))) (start (stamp)))
         (paint v c 0 0 860 520)          ; the smallest size
         (setf start (stamp))

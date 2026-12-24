@@ -18,6 +18,10 @@ form was in charge, change it and fight on from there.
 That is your first program. It loses. A small change is enough to win, and
 there is more than one that works.
 
+Twelve rivals wait, each with its own mech, arena and way of fighting. Beat one
+and you get to read its program and take some of its parts. Beating two of a
+group opens the next.
+
 ## Play
 
 ```sh
@@ -28,7 +32,8 @@ The first run copies pinned versions of Generix, GLisp and cl-side2 from
 `~/Repos/cl-lilac` into `build/`, then compiles them. It needs SBCL, a C
 compiler, Mesa EGL and a Wayland desktop, and a Generix checkout with its
 native libraries built. Your program is saved in
-`~/.local/share/defmech/pilot.lisp`.
+`~/.local/share/defmech/pilot.lisp`, your parts and wins in `garage.txt` beside
+it, and the program that last beat each rival in `winners/`.
 
 ```sh
 ./play-live
@@ -56,6 +61,20 @@ with the new version. Your program is kept.
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Escape | Back to the replay |
 
+## Parts
+
+A mech has legs, plate, a cannon, a rack, boosters, a radar, a cooler and a
+computer with room for chips. Parts decide more than numbers: they decide which
+words your program knows. The hound radar brings `missile`, the bat radar brings
+`pillar` and `clear?`, the survey chip brings `spot`. The manual greys out what
+your mech does not know yet and says what it needs.
+
+Everything has weight. Legs carry a limited load, and a mech walks faster the
+less of it is used.
+
+The computer decides how much your program may think: 64 steps a tick at first,
+700 at most. The window shows how many it is using.
+
 ## The language
 
 A small Lisp with one namespace, lexical scope and functions as values. It has
@@ -63,10 +82,12 @@ few words on purpose. Tactics come from combining them.
 
 | | |
 |---|---|
-| **Things** | `me` `rival` `missile` `missiles` `wall` `pillar` `pillars` |
+| **Things** | `me` `rival` `wall` `missile` `missiles` `mine` `mines` `pillar` `pillars` |
 | **Questions about any thing** | `distance` `bearing` `height` `speed` `course` `clear?` `heat` `armor` |
 | **Orders, given a direction** | `move` `turn` `boost` `fire` |
-| **Making words** | `define` `let` `let*` `lambda` |
+| **Making words** | `define` `let` `let*` `lambda` `macro` |
+| **Remembering** | `state` `set` |
+| **Time and chance** | `clock` `roll` |
 
 A direction is a thing, or degrees from your nose. `spot` makes a new thing out
 of a place, so you can walk to it, aim at it or measure to it.
@@ -90,11 +111,14 @@ their own:
              pillars))
 ```
 
-- Each part takes one order a tick: legs, turning, boosters, cannon and rack. A
-  later order replaces an earlier one for the same part.
-- A program gets 256 evaluation steps a tick. After that it stops thinking and
+- Each part takes one order a tick: legs, turning, boosters, cannon, rack and
+  cooler. A later order replaces an earlier one for the same part.
+- When the steps for a tick run out, the program stops thinking and
   keeps the orders it has given. Defining a function is free, calling it is not.
-- Nothing is remembered from one tick to the next.
+- Nothing is remembered from one tick to the next, except what you name with
+  `state`. That needs the memory chip.
+- A function gets the values of its inputs. A `macro` gets the forms themselves,
+  so it can decide whether an order happens at all.
 - Asking about something that is not there gives nil, and comparing nil is false.
 - With no `turn` order the mech turns to its rival, but not instantly. Weapons
   reach 30 degrees either side of the nose.

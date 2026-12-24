@@ -6,7 +6,7 @@
            :units :degrees-of :bearing-units
            :thing :thing-p :make-thing :thing-name :thing-x :thing-y :thing-z :thing-heading :thing-vx :thing-vy
            :thing-heat :thing-armor :thing-middle :thing-part-p :thing-ready
-           :+pillars+ :+pillar-radius+ :+pillar-height+ :blocked-p))
+           :+pillars+ :+arenas+ :arena-pillars :+pillar-radius+ :+pillar-height+ :blocked-p))
 (in-package :defmech.space)
 
 (defconstant +arena+ 60000)
@@ -52,16 +52,25 @@
 ;;; Cover. The layout looks the same from opposite sides, so neither start is better.
 (defconstant +pillar-radius+ 1700)
 (defconstant +pillar-height+ 9000)
-(defparameter +pillars+
-  (loop for (x y) in '((13000 11000) (-11000 13000) (-13000 -11000) (11000 -13000))
-        collect (make-thing :name :pillar :x x :y y)))
+(defun pillars-at (places) (loop for (x y) in places collect (make-thing :name :pillar :x x :y y)))
+(defun mirrored (places) (append places (loop for (x y) in places collect (list (- x) (- y)))))
+(defparameter +arenas+
+  (list (cons "yard" (pillars-at '((13000 11000) (-11000 13000) (-13000 -11000) (11000 -13000))))
+        (cons "flat" '())
+        (cons "gate" (pillars-at (mirrored '((0 7000) (0 24000)))))
+        (cons "ring" (pillars-at (mirrored '((20000 0) (10000 17300) (-10000 17300)))))
+        (cons "spine" (pillars-at (append '((0 0)) (mirrored '((14000 0) (28000 0))))))
+        (cons "grove" (pillars-at (mirrored '((9000 9000) (-9000 9000) (27000 3000) (-3000 27000) (20000 22000))))))
+  "Places to fight, by name.")
+(defun arena-pillars (name) (cdr (or (assoc name +arenas+ :test #'string=) (error "No arena called ~a" name))))
+(defparameter +pillars+ (arena-pillars "yard"))
 
-(defun blocked-p (ax ay bx by &optional but-a but-b)
-  "The first pillar that a line from A to B crosses, ignoring BUT-A and BUT-B."
+(defun blocked-p (pillars ax ay bx by &optional but-a but-b)
+  "The first of PILLARS that a line from A to B crosses, ignoring BUT-A and BUT-B."
   (let* ((dx (- bx ax)) (dy (- by ay)) (l2 (max 1 (+ (* dx dx) (* dy dy)))))
     (find-if (lambda (p)
                (unless (or (eq p but-a) (eq p but-b))
                  (let* ((px (- (thing-x p) ax)) (py (- (thing-y p) ay))
                         (at (max 0 (min 4096 (floor (* 4096 (+ (* px dx) (* py dy))) l2)))))
                    (< (len (- px (floor (* at dx) 4096)) (- py (floor (* at dy) 4096))) +pillar-radius+))))
-             +pillars+)))
+             pillars)))
