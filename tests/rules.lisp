@@ -225,6 +225,11 @@
 (check (equal '(0 4) (multiple-value-list (x:partner "(a b); )" 5))))
 (check (= 6 (x:move-line (format nil "abcd~%x~%y") 3 1)))
 (check (equal '((0 . 1) (2 . 2)) (x:lines (format nil "a~%"))))
+(check (equal '((0 . 6) (6 . 11) (12 . 13)) (x:rows (format nil "(a bc (d e)~%f") 8)))
+(check (equal '((0 . 4) (4 . 6)) (x:rows "abcdef" 4)))
+(let ((rows (x:rows (format nil "(a bc (d e)~%f") 8)))
+  (check (equal '(0 1 1 2) (mapcar (lambda (at) (x:row-of rows at)) '(5 6 11 12))))
+  (check (= 8 (x:move-line (format nil "(a bc (d e)~%f") 2 1 rows))))
 
 ;;; Manual: every word is explained, laid out and shown in an example that works.
 (let ((words (append (mapcar #'first l:+vocabulary+) (mapcar #'car (l::program-names l::*library*))))
@@ -299,6 +304,10 @@
 (dolist (r la:+rivals+)
   (let ((f (s:play (l:parse "(fire) (circle right)") (l:parse "(advance) (fire)") 2 :specs (list (p:spec-of (p:fit p:+basic+ "scatter")) (p:spec-of (la:rival-build r))))))
     (let ((text (first (b:report f)))) (check (<= (parse-integer text :junk-allowed t) (parse-integer text :start (+ 8 (search "of your " text)) :junk-allowed t))))))
+;;; Losing to a short gun says how short it is.
+(let* ((build (la:rival-build (la:find-rival "hammer")))
+       (f (s:play (l:parse "(advance) (when (< (heat) 70) (fire))") (l:parse "(advance) (fire)") 5 :specs (list (p:spec-of p:+basic+) (p:spec-of build)))))
+  (check (find-if (lambda (line) (search "They only reach 19 m, and yours reach 121." line)) (b:report f))))
 ;;; Bench
 (let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))) (programs (merge-pathnames "programs/rivals/" (uiop:getcwd))))
   (flet ((fresh () (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))
@@ -307,7 +316,7 @@
     (fresh)
     (let ((b (open* (file "first-steps"))))
       (check (eql 1 (s:fight-winner (b:bench-fight b)))) (check (not (b:beaten-p b))) (check (equal p:+basic+ (b:bench-build b)))
-      (check (<= 2 (length (b:report (b:bench-fight b))) 7))
+      (check (<= 2 (length (b:report (b:bench-fight b))) 8))
       (check (b:next-hit b 1)) (check (plusp (b:bench-tick b)))
       (b:edit b "(oops" 5) (check (b:bench-problem b)) (check (null (b:fight b))) (check (b:stale-p b))
       (b:undo b) (check (null (b:bench-problem b))) (b:redo b) (check (b:bench-problem b)) (b:undo b)

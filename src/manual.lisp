@@ -77,7 +77,7 @@
       "Names for the angles 0, -90, 90 and 180, measured from your nose. Add them to a bearing."
       "(move (+ (bearing rival) left))")
      (("boost") "(boost direction)  (boost up)"
-      "A burst at three times running speed, or a jump. Plain boosters take 9 heat and need 1.5 seconds between bursts."
+      "A burst at three times running speed, or a jump. The heavier you are, the shorter the burst. Plain boosters take 16 heat and need 1.5 seconds between bursts."
       "(when (< (distance missile) 12) (boost up))")
      (("up") "(boost up)"
       "The one direction that is not an angle. Only boosters understand it."

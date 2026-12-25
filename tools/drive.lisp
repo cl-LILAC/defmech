@@ -1,6 +1,7 @@
 ;;;; Play the window from a script. tools/drive writes the steps and reads the reply.
 (in-package :defmech.generix)
 (defparameter *drive-help* "press LABEL     click a button or a word, by its text
+point LABEL     only point at it. In the garage and the list of rivals that shows more
 click X Y       click a point of the picture
 look            list everything that can be clicked, and what the screen says
 program         print the program and any problem with it
@@ -36,6 +37,11 @@ quit            close, as a player would
                (let* ((word (subseq line 0 (or (position #\Space line) (length line)))) (rest (rest-of line)))
                  (cond
                    ((string= word "help") (write-string *drive-help*))
+                   ((string= word "point")
+                    (fresh)
+                    (let ((h (find rest (labels-now) :key (lambda (h) (car (fifth h))) :test #'string-equal)))
+                      (if h (progn (ui-handle-pointer v :motion (+ (ui-x v) 5 (first h)) (+ (ui-y v) 5 (second h)) 0 0) (pump 0.1))
+                          (format t "~s is not here. Try look.~%" rest))))
                    ((string= word "press")
                     (fresh)
                     (let ((h (or (find rest (labels-now) :key (lambda (h) (car (fifth h))) :test #'string=)

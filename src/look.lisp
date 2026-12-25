@@ -671,6 +671,9 @@
                    (look s ex ey (+ 4900f0 (* 0.8f0 az) shake) (+ ax (* reach c)) (+ ay (* reach n)) (+ 900f0 shake (* 0.65f0 az) (* 0.3f0 bz)) :width 1.45f0))))
               (:side
                (let ((back (+ 10500f0 (* 0.66f0 gap))) (mx (/ (+ ax bx) 2)) (my (/ (+ ay by) 2)))
+                 ;; The view turns late on purpose. Step back if that would leave a mech outside the picture.
+                 (loop for m across (s:frame-mechs (s:frame-at fight tick)) for ox = (- (f (s:mech-x m)) mx) for oy = (- (f (s:mech-y m)) my)
+                       do (setf back (max back (- (/ (abs (- (* oy c) (* ox n))) 0.52f0) (+ (* ox c) (* oy n))))))
                  (let* ((ex (- mx (* back c))) (ey (- my (* back n))) (past (max 0f0 (- (sqrt (+ (* ex ex) (* ey ey))) 60000f0))))
                    ;; The wall is low. From outside, the camera rises a little to see over it.
                    (look s ex ey (+ 1500f0 (* 0.16f0 back) (min 2500f0 past) (* 0.12f0 past)) mx my (+ 2000f0 (* 0.3f0 (+ az bz))) :width 1.25f0)))))))))))

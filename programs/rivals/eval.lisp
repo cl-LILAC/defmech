@@ -6,18 +6,13 @@
 (macro (sure form)
   (when (and (< (off-aim) 28) (clear? rival)) form))
 
-(state old rival)
-(state newer rival)
 (state side right)
 (state last (armor))
 
-(define beat   (- (clock) (* 8 (/ (clock) 8))))
-(define flight (/ (distance rival) 5))
 (define (lead)
-  (spot rival (+ (bearing rival old) 180)
-        (/ (* (distance old rival) flight) (+ beat 8))))
+  (spot rival (course rival)
+        (/ (* (min 11 (speed rival)) (distance rival)) 162)))
 
-(every 8  (do (set old newer) (set newer rival)))
 (every 90
   (do (when (> (- last (armor)) 9) (set side (- side)))
       (set last (armor))))

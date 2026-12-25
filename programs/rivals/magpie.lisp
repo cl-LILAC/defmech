@@ -8,11 +8,18 @@
 
 (cond
   ((< (distance wall) 8) (move (+ (bearing wall) 110)))
-  ((> (distance rival) 20) (move (+ (bearing rival) (/ side 3))))
-  ((< (distance rival) 11)
+  ((> (distance rival) 24) (move (+ (bearing rival) (/ side 2))))
+  ((< (distance rival) 14)
    (move (+ (bearing rival) side side (- (roll 60) 30))))
   (else (circle side)))
 
-(when (< (distance rival) 20) (fire rack))      ; oops, dropped one
-(when (= (roll 25) 1) (dodge side))
-(when (and (< (off-aim) 25) (< (heat) 70)) (fire))
+(when (< (distance rival) 24) (fire rack))      ; oops, dropped one
+(when (= (roll 60) 1) (dodge side))
+
+; Aim where they are, or where they will be. Roll for it.
+(define (ahead-of-them)
+  (spot rival (course rival)
+        (/ (* (min 11 (speed rival)) (distance rival)) 81)))
+
+(when (and (< (off-aim) 25) (< (heat) 75))
+  (fire cannon (if (= (roll 6) 1) rival (ahead-of-them))))

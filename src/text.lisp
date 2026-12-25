@@ -3,7 +3,7 @@
 (defpackage :defmech.text
   (:use :cl)
   (:export :insert :newline :backspace :delete-next :nudge :partner :line-of :line-start :line-end
-           :move-line :lines))
+           :move-line :lines :rows :row-of))
 (in-package :defmech.text)
 
 (defun splice (text start end new)
@@ -23,9 +23,21 @@
         for end = (or (position #\Newline text :start start) (length text))
         collect (cons start end)
         while (< end (length text)) do (setf start (1+ end))))
-(defun move-line (text caret delta)
-  "Go DELTA lines down, keeping the column where the line is long enough."
-  (let* ((lines (lines text)) (line (line-of text caret)) (column (- caret (line-start text caret)))
+(defun rows (text columns)
+  "The (start . end) of every row on screen. A line longer than COLUMNS goes on in the next row, from a space if there is one."
+  (loop for (start . end) in (lines text)
+        append (loop for from = start then to
+                     for to = (if (<= (- end from) columns)
+                                  end
+                                  (let ((space (position #\Space text :start (+ from (floor columns 2)) :end (+ from columns) :from-end t)))
+                                    (if space (1+ space) (+ from columns))))
+                     collect (cons from to) while (< to end))))
+(defun row-of (rows caret)
+  "The number of the row that holds CARET."
+  (max 0 (1- (or (position-if (lambda (r) (> (car r) caret)) rows) (length rows)))))
+(defun move-line (text caret delta &optional (lines (lines text)))
+  "Go DELTA of LINES down, keeping the column where the line is long enough."
+  (let* ((line (row-of lines caret)) (column (- caret (car (nth line lines))))
          (to (max 0 (min (1- (length lines)) (+ line delta)))) (span (nth to lines)))
     (min (cdr span) (+ (car span) column))))
 

@@ -248,13 +248,17 @@ player's save, or NIL to keep nothing."
                   (failed (format nil "not ~a" (l:node-text test)))
                   (t (l:node-text test))))))
 
+(defun reach-of (mech)
+  "How far MECH's cannon carries, in metres."
+  (let ((gun (p:spec-gun (s:mech-spec mech)))) (floor (* (p:weapon-speed gun) (p:weapon-life gun)) 1000)))
 (defun report (fight)
   "What decided the fight, as a list of short sentences about the player."
-  (let ((shots 0) (landed 0) (hurt 0) (behind 0) (boiled 0) (stalled 0) (stopped 0) (puzzles 0) (puzzle nil) (covered 0) (reach 0) (drift 0) (stall nil) (volleys 0) (caught 0)
+  (let ((shots 0) (landed 0) (hurt 0) (behind 0) (boiled 0) (stalled 0) (stopped 0) (puzzles 0) (puzzle nil) (covered 0) (reach 0) (drift 0) (stall nil) (volleys 0) (caught 0) (near 0) (shells 0) (theirs 0) (ours 0)
         (harm (list :shell 0 :missile 0 :mine 0)))
     (loop for f across (s:fight-frames fight)
           for orders = (aref (s:frame-orders f) 0) for (me foe) = (coerce (s:frame-mechs f) 'list)
-          do (when (and orders (l:orders-stalled orders)) (incf stalled) (unless stall (setf stall (l:orders-stalled orders))))
+          do (when (zerop theirs) (setf theirs (reach-of foe) ours (reach-of me)))
+             (when (and orders (l:orders-stalled orders)) (incf stalled) (unless stall (setf stall (l:orders-stalled orders))))
              (when (and orders (l:orders-puzzle orders)) (incf puzzles) (unless puzzle (setf puzzle (l:orders-puzzle orders))))
              (dolist (e (s:frame-events f))
                (let ((mine (eql 0 (s:event-who e))))
@@ -270,6 +274,8 @@ player's save, or NIL to keep nothing."
                         ;; How fast the rival was crossing the line of fire, in metres a second
                         (incf drift (floor (* 30 (abs (- (* dx (s:mech-vy foe)) (* dy (s:mech-vx foe))))) (* 1000 gap))))))
                    ((:hit :blast)
+                    (when (and mine (eq :shell (s:event-weapon e)))
+                      (incf shells) (incf near (floor (sp:len (- (s:mech-x foe) (s:mech-x me)) (- (s:mech-y foe) (s:mech-y me))) 1000)))
                     (cond (mine (incf hurt) (when (s:event-rear e) (incf behind)) (incf (getf harm (s:event-weapon e) 0) (s:event-amount e)))
                           ((eq :mine (s:event-weapon e)) (incf caught))
                           (t (incf landed))))
@@ -277,10 +283,12 @@ player's save, or NIL to keep nothing."
     (remove nil
             (list (when (plusp stalled) (format nil "Your program ran out of steps on ~d tick~:p, in ~a." stalled (let ((text (l:node-text stall))) (if (> (length text) 40) (concatenate 'string (subseq text 0 37) "...") text))))
                   (format nil "~d of your ~d shots hit~:[.~;, fired from about ~d m away.~]" landed shots (and (plusp volleys) (< landed (* 0.6 shots))) (and (plusp volleys) (round reach volleys)))
-                  (when (and (plusp volleys) (< landed (* 0.4 shots)) (>= (round drift volleys) 4))
-                    (format nil "Your rival was crossing your line of fire at ~d m a second, so the shells passed behind it." (round drift volleys)))
+                  (when (and (plusp volleys) (< landed (* 0.4 shots)) (>= (round drift volleys) 4) (not (eql 0 (s:fight-winner fight))))
+                    (format nil "Your rival was crossing your line of fire at ~d m a second, so the shells passed behind it. Get closer, move along with it, or aim ahead of it with spot." (round drift volleys)))
                   (when (plusp covered) (format nil "~d hit a pillar instead." covered))
                   (format nil "You were hit ~d time~:p~[~:;, ~:*~d from behind~]." hurt behind)
+                  (when (plusp shells)
+                    (format nil "Its shells hit you from about ~d m away.~@[ They only reach ~d m, and yours reach ~d.~]" (round near shells) (and (< (* 3 theirs) (* 2 ours)) theirs) ours))
                   (let ((shells (getf harm :shell)) (missiles (getf harm :missile)) (mines (getf harm :mine)))
                     (when (plusp (+ missiles mines))
                       (format nil "You lost ~{~a~^, ~}." (remove nil (list (when (plusp shells) (format nil "~d armor to shells" shells)) (when (plusp missiles) (format nil "~d to missiles" missiles)) (when (plusp mines) (format nil "~d to mines" mines)))))))
