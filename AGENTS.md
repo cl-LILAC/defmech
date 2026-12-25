@@ -21,9 +21,12 @@
   the running desktop, where it shares the main thread and heap. Never load it
   there with ASDF: the desktop would rebuild itself.
 - Run `./check --all` before merging. It takes about ten seconds.
-- `tests/players/` holds programs that test players won with. Run `tools/bench gauntlet`
-  on them after a change to parts or rivals: none should beat more than 13 of 18.
-  `tests/general.lisp` is the opposite: one careful program that should beat at least 16.
+- `tests/players/` holds simple programs: some that test players won with, and some built
+  from early and mid-game parts. Run `tools/bench gate` after a change to parts or rivals.
+  It counts only rivals a player's parts could have reached. None should beat more than
+  half of those. Until the ladder is regrouped at stage 6 the limit is 60 in 100.
+  `tests/general.lisp` is the opposite: one careful program. `tools/bench gauntlet` on it
+  should beat all but two rivals.
   If it stops doing so, clever code no longer pays.
 - `tools/bench` measures programs against each other, tells a fight in words and
   makes pictures. `tools/bench golden save` before a change to the look, then

@@ -46,7 +46,7 @@ Each stage lands on `main` when `./check --all` passes, and adds its group of ri
 - [x] 1. Mounts: two arms and two shoulders. Three new rivals in a group called the docks (carbine, lance, mortar)
 - [x] 2. Damage by place, and targeting. Three new rivals in a group called the range (scope, cage, buckler)
 - [x] 3. Power: one energy pool. Three new rivals in a group called the grid (laser, bank, arc, tank, dynamo, reactor)
-- [ ] 4. Sensing
-- [ ] 5. Computers
+- [x] 4. Sensing: radar range, width and noise, decoys, a jammer, shade plate. Three new rivals in a group called the fog
+- [x] 5. Computers: thinking rate, memory size, a second computer, reflexes. Three new rivals in a group called the mill
 - [ ] 6. Makers and variants, and the ladder at 36 rivals
 - [ ] 7. Three passes on animation, art and juice
