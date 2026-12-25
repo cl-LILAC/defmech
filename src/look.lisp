@@ -11,11 +11,16 @@
 (defconstant +pi+ 3.1415927f0)
 (defconstant +tau+ 6.2831855f0)
 (defun radians (a) (* (f a) (/ +tau+ 4096f0)))
+(declaim (ftype (function (fixnum &optional fixnum fixnum) (unsigned-byte 8)) hash))
 (defun hash (a &optional (b 0) (c 0))
   "A repeatable number from 0 to 255."
-  (let ((h (logand #xffffffff (+ (* a 374761393) (* b 668265263) (* c 1274126177)))))
-    (setf h (logand #xffffffff (* 1103515245 (logxor h (ash h -13)))))
-    (logand 255 (ash h -16))))
+  (declare (type fixnum a b c) (optimize speed))
+  (flet ((times (n k) (declare (type fixnum n) (type (unsigned-byte 32) k)) (logand #xffffffff (* (logand #xffffffff n) k))))
+    (declare (inline times))
+    (let ((h (logand #xffffffff (+ (times a 374761393) (times b 668265263) (times c 1274126177)))))
+      (declare (type (unsigned-byte 32) h))
+      (setf h (logand #xffffffff (* 1103515245 (logxor h (ash h -13)))))
+      (logand 255 (ash h -16)))))
 (defun unit (a b &optional (c 0)) (/ (hash a b c) 255f0))
 
 ;;; Light. A mood is everything that changes with the hour and the weather.
@@ -479,15 +484,17 @@
     (declare (type (integer 0 4096) w h) (type fixnum bottom stars lit) (type simple-vector sky))
     (destructuring-bind ((cr cg cb) (wr wg wb) (er eg eb) (gr gg)) (list (mood-city mood) (mood-window mood) (mood-earth mood) (mood-glow mood))
      (declare (type (integer 0 255) cr cg cb wr wg wb er eg eb gr gg))
+    (let ((ups (make-array (max 0 bottom) :element-type 'fixnum)))
+     (dotimes (y (max 0 bottom)) (setf (aref ups y) (max 0 (min 255 (the fixnum (floor (* 255 (the fixnum (- line y))) (max 1 (the fixnum (round focal)))))))))
     (dotimes (x w)
       (let* ((angle (the (single-float -100f0 100f0) (column-angle s x))) (compass (logand 1023 (the fixnum (floor (* angle (/ 1024f0 +tau+))))))
              (tall (the fixnum (round (* (aref (the (simple-array fixnum (1024)) *skyline*) compass) (/ focal 260f0)))))
              (away (- angle *sun-angle*)) (sun-x (* focal (- (the single-float away) (* +tau+ (the fixnum (round (the (single-float -100f0 100f0) (/ (the single-float away) +tau+)))))))))
         (declare (type fixnum tall) (type single-float sun-x))
         (loop for y of-type fixnum from 0 below bottom do
-          (let* ((above (- line y)) (up (max 0 (min 255 (the fixnum (floor (* 255 above) (max 1 (the fixnum (round focal)))))))))
-            (declare (type fixnum above up))
-            (destructuring-bind (r g b) (svref sky up)
+          (let* ((above (- line y)) (up (aref ups y)) (colour (svref sky up)))
+            (declare (type fixnum above up) (type cons colour))
+            (let ((r (car colour)) (g (cadr colour)) (b (caddr colour)))
               (declare (type (integer 0 255) r g b))
               (let* ((sy (- (f above) (* focal 0.13f0))) (d2 (+ (* sun-x sun-x) (* sy sy))) (size (* focal 0.115f0)))
                 (cond ((< above tall)   ; a city with a few lit windows
@@ -501,10 +508,10 @@
                       ((and disc (< d2 (* 9 size size))) ; and its glow
                        (let ((k (- 1f0 (/ (sqrt (the (single-float 0f0 1f12) d2)) (* 3 size)))))
                          (setf r (min 255 (+ r (the fixnum (round (* gr k k))))) g (min 255 (+ g (the fixnum (round (* gg k k))))))))
-                      ((and (> up 60) (< (the fixnum (hash compass (floor y 2) 77)) stars) (evenp y)) (setf r 210 g 200 b 230))))
+                      ((and (evenp y) (> up 60) (< (the fixnum (hash compass (ash y -1) 77)) stars)) (setf r 210 g 200 b 230))))
               (put-pixel s x y r g b))))
         ;; Far ground. Nearer ground is drawn over it.
-        (loop for y of-type fixnum from (max 0 bottom) below h do (put-pixel s x y er eg eb)))))))
+        (loop for y of-type fixnum from (max 0 bottom) below h do (put-pixel s x y er eg eb))))))))
 
 (defun ground-light (x y)
   "Floodlit in the middle, darker at the wall."

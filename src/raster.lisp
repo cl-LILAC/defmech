@@ -126,7 +126,8 @@
                     (+ (aref in (+ ai k)) (* at (- (aref in (+ bi k)) (aref in (+ ai k))))))))
           (incf made))))))
 
-(defun fill-triangle (s ai bi ci texture mode alpha bias)
+(declaim (inline fill-with))
+(defun fill-with (s ai bi ci texture mode alpha bias)
   "Corners are offsets into CUT, already in pixels, with the inverse of depth third."
   (declare (type surface s) (type fixnum ai bi ci alpha bias) (type texture texture) (type symbol mode)
            (optimize speed (safety 0)))
@@ -138,7 +139,7 @@
       (let* ((x0 (at ai 0)) (y0 (at ai 1)) (x1 (at bi 0)) (y1 (at bi 1)) (x2 (at ci 0)) (y2 (at ci 1))
              (area (- (* (- x1 x0) (- y2 y0)) (* (- x2 x0) (- y1 y0)))))
         (declare (type f area))
-        (when (< (abs area) 0.5f0) (return-from fill-triangle nil))
+        (when (< (abs area) 0.5f0) (return-from fill-with nil))
         (let* ((left (max 0 (int (min x0 x1 x2)))) (right (min (1- w) (int (max x0 x1 x2))))
                (top (max 0 (int (min y0 y1 y2)))) (bottom (min (1- h) (int (max y0 y1 y2))))
                (fr (int (aref fog 0))) (fg (int (aref fog 1))) (fb (int (aref fog 2))))
@@ -210,6 +211,15 @@
                                                (setf (aref pixels i) (pack x y (mix pr -16) (mix pg -8) (mix pb 0)))))))))))
                               (incf ziz iz/x) (incf zu u/x) (incf zv v/x) (incf zr r/x) (incf zg g/x) (incf zb b*/x) (incf zf fogged/x))))))))))
             nil))))))
+
+(defun fill-triangle (s ai bi ci texture mode alpha bias)
+  "One loop for each MODE, so no pixel has to ask which it is."
+  (declare (type surface s) (type fixnum ai bi ci alpha bias) (type texture texture) (optimize speed (safety 0)))
+  (case mode
+    (:solid (fill-with s ai bi ci texture :solid alpha bias))
+    (:add (fill-with s ai bi ci texture :add alpha bias))
+    (t (fill-with s ai bi ci texture :mix alpha bias))))
+(declaim (notinline fill-with))
 
 (defun polygon (s texture &key (mode :solid) (alpha 256) (bias 0))
   "Draw the corners added since WITH-CORNERS began. MODE is :SOLID, :MIX or :ADD."
