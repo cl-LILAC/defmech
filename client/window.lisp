@@ -24,6 +24,7 @@
    (pace :initform 1 :accessor pace)
    (since :initform 0 :accessor since) (from :initform 0 :accessor from) ; when and where playback began
    (scroll :initform 0 :accessor scroll)
+   (code-rows :initform nil :accessor code-rows) ; the program as it was last laid out
    (drag :initform nil :accessor drag)
    (guide :initform :auto :accessor guide)      ; :AUTO shows the manual while typing
    (tab :initform :arena :accessor tab)         ; :ARENA, :GARAGE or :RIVALS
@@ -350,7 +351,7 @@
                                    (t "every tick"))
                            (- w 150)))
                  (incf row +line+)))))
-      (cond ((plusp (s:mech-down m)) (put v c x row +gold+ "Restarting. The program is not running."))
+      (cond ((plusp (s:mech-down m)) (put v c x row +gold+ (format nil "OVERHEATED. Shut down for ~,1f s more, giving no orders." (/ (s:mech-down m) 30.0))))
             (orders (loop for order in (l:orders-list orders) repeat 4 do (show order)))))))
 
 ;;; Timeline
@@ -398,6 +399,8 @@
                (when (< pos stop)
                  (put v c (+ x (* (cell v) (- pos start))) y rgba text :start pos :end stop))
                (setf pos (max stop (1+ pos))))))
+      ;; A comment may have begun in the row above.
+      (when (find #\; text :start (x:line-start text start) :end start) (run-to end +faint+))
       (loop while (< pos limit) for ch = (char text pos) do
         (cond ((char= ch #\;) (run-to end +faint+))
               ((char= ch #\Space) (incf pos))
@@ -408,11 +411,10 @@
                                       (t (word-colour word)))))))))))
 
 (defun draw-program (v c x y w h)
-  (let* ((b (bench v)) (text (b:bench-text b)) (lines (x:lines text)) (rows (floor (- h 12) +line+))
-         (caret (b:bench-caret b)) (line (x:line-of text caret)) (columns (floor (- w 20) (cell v)))
-         ;; While typing, slide sideways to keep the caret in sight.
-         (slide (if (typing-p v) (* (cell v) (max 0 (- (- caret (x:line-start text caret)) columns))) 0))
-         (left (- (+ x 10) slide)) (top (+ y 6)) (width (+ slide (- w 16))))
+  (let* ((b (bench v)) (text (b:bench-text b)) (columns (floor (- w 20) (cell v))) (lines (x:rows text columns)) (rows (floor (- h 12) +line+))
+         (caret (b:bench-caret b)) (line (x:row-of lines caret))
+         (left (+ x 10)) (top (+ y 6)) (width (- w 16)))
+    (setf (code-rows v) lines)
     (when (typing-p v)
       (setf (scroll v) (max 0 (max (- line rows -1) (min (scroll v) line)))))
     (setf (scroll v) (max 0 (min (scroll v) (- (length lines) rows))))
@@ -428,20 +430,20 @@
             (dolist (o given) (loop for (why) in (l:reasons o) do (highlight v c left top width why +why+ lines)))
             (dolist (o given) (dolist (n (l:trace-of o)) (highlight v c left top width n +live+ lines))))))
       (when (b:bench-problem b)
-        (let* ((at (min (b:bench-problem-at b) (length text))) (row (- (x:line-of text at) (scroll v))))
+        (let* ((at (min (b:bench-problem-at b) (length text))) (line (x:row-of lines at)) (row (- line (scroll v))))
           (when (>= row 0)
-            (canvas-fill-rect c (+ left (* (cell v) (- at (x:line-start text at)))) (+ top (* row +line+)) (cell v) +line+ +bad+))))
+            (canvas-fill-rect c (+ left (* (cell v) (- at (car (nth line lines))))) (+ top (* row +line+)) (cell v) +line+ +bad+))))
       (when (typing-p v)
         (multiple-value-bind (open close) (x:partner text caret)
           (when open
             (dolist (p (list open close))
-              (let ((row (- (x:line-of text p) (scroll v))))
+              (let* ((line (x:row-of lines p)) (row (- line (scroll v))))
                 (when (>= row 0)
-                  (canvas-fill-rect c (+ left (* (cell v) (- p (x:line-start text p)))) (+ top (* row +line+)) (cell v) +line+ +live+)))))))
+                  (canvas-fill-rect c (+ left (* (cell v) (- p (car (nth line lines))))) (+ top (* row +line+)) (cell v) +line+ +live+)))))))
       (loop for (start . end) in (nthcdr (scroll v) lines) for row from 0 to rows
             do (draw-line-of-code v c left (+ top 1 (* row +line+)) text start end width))
       (when (typing-p v)
-        (canvas-fill-rect c (+ left (* (cell v) (- caret (x:line-start text caret))) -1)
+        (canvas-fill-rect c (+ left (* (cell v) (- caret (car (nth line lines)))) -1)
                           (+ top (* (- line (scroll v)) +line+)) 2 +line+ +ink+)))
     (hit v x y w h (lambda (px py)
                      (let ((span (nth (max 0 (min (1- (length lines)) (+ (scroll v) (floor (- py top) +line+)))) lines)))
@@ -495,9 +497,9 @@
       (let ((label (if source "This fight" "Its program")))
         (button v c (- (+ x w) (* (cell v) (length label)) 24) (+ y 4) label (lambda () (setf (reporting v) source) (ui-invalidate v)))))
     (if source
-        (let* ((text (b:bench-rival-text b)) (lines (x:lines text)))
+        (let* ((text (b:bench-rival-text b)) (lines (x:rows text (floor (- w 20) (cell v)))))
           (setf (reading v) (max 0 (min (reading v) (- (length lines) rows))))
-          (when (> (length lines) rows) (put v c (- (+ x w) (* 28 (cell v))) (+ y 7) +faint+ "scroll for more"))
+          (when (> (length lines) rows) (put v c (- (+ x w) (* 28 (cell v)) 14) (+ y 7) +faint+ "scroll for more"))
           (with-widget-clip (c (1+ x) y (- w 2) h)
             (loop for (start . end) in (nthcdr (reading v) lines) for row from 0 below rows
                   do (draw-line-of-code v c (+ x 10) (+ y 28 (* row +line+)) text start end (- w 16)))))
@@ -667,7 +669,7 @@
         ((and ctrl (eql letter #\y)) (b:redo b) (ui-invalidate v) t)
         ((logtest #x4c mods) nil)
         ((= ks #xff51) (to (1- caret))) ((= ks #xff53) (to (1+ caret)))
-        ((= ks #xff52) (to (x:move-line text caret -1))) ((= ks #xff54) (to (x:move-line text caret 1)))
+        ((= ks #xff52) (to (x:move-line text caret -1 (or (code-rows v) (x:lines text))))) ((= ks #xff54) (to (x:move-line text caret 1 (or (code-rows v) (x:lines text)))))
         ((= ks #xff50) (to (x:line-start text caret))) ((= ks #xff57) (to (x:line-end text caret)))
         ((= ks #xff08) (change v #'x:backspace) t) ((= ks #xffff) (change v #'x:delete-next) t)
         ((= ks #xff09) (or (finish-word v) (change v #'x:insert "  ")) t)

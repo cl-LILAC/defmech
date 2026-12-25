@@ -225,6 +225,11 @@
 (check (equal '(0 4) (multiple-value-list (x:partner "(a b); )" 5))))
 (check (= 6 (x:move-line (format nil "abcd~%x~%y") 3 1)))
 (check (equal '((0 . 1) (2 . 2)) (x:lines (format nil "a~%"))))
+(check (equal '((0 . 6) (6 . 11) (12 . 13)) (x:rows (format nil "(a bc (d e)~%f") 8)))
+(check (equal '((0 . 4) (4 . 6)) (x:rows "abcdef" 4)))
+(let ((rows (x:rows (format nil "(a bc (d e)~%f") 8)))
+  (check (equal '(0 1 1 2) (mapcar (lambda (at) (x:row-of rows at)) '(5 6 11 12))))
+  (check (= 8 (x:move-line (format nil "(a bc (d e)~%f") 2 1 rows))))
 
 ;;; Manual: every word is explained, laid out and shown in an example that works.
 (let ((words (append (mapcar #'first l:+vocabulary+) (mapcar #'car (l::program-names l::*library*))))

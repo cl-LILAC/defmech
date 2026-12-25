@@ -33,7 +33,7 @@
     ("furnace" "Come closer, stay in front of me. Never move sideways. That is how I like it.")
     ("parallax" "I can only aim along a line. Turning corners would be cheating.")
     ("hive" "My missiles need room to turn. Stand back a little, would you?")
-    ("anvil" "I send one missile at a time, and I never step aside for yours. That is the whole plan.")
+    ("anvil" "I aim where you will be, if you keep going round me. Nobody ever just walks in and out again.")
     ("magpie" "The shinies stay where I dropped them. You keep walking there. Why?")
     ("echo" "I only change my mind when it hurts a lot at once. Little hurts I do not write down.")
     ("eval" "LONG RANGE MODEL: LOADED. SHORT RANGE MODEL: RUN AWAY.")))

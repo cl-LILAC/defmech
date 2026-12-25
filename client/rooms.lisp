@@ -8,7 +8,7 @@
   (let* ((spec (p:spec-of (if (eq :chip (p:part-slot part)) p:+basic+ (p:fit p:+basic+ (p:part-id part))))) (facts (p:part-facts part)))
     (flet ((weapon (w) (format nil "~d armor~@[ x ~d~] every ~,1f s, ~,1f heat" (p:weapon-damage w) (and (> (p:weapon-count w) 1) (p:weapon-count w)) (/ (p:weapon-rest w) 30.0) (/ (p:weapon-heat w) 10.0))))
       (ecase (p:part-slot part)
-        (:legs (format nil "carries ~d, walks at ~d%, turns ~d degrees a second" (getf facts :load) (getf facts :speed 100) (round (* 30 360 (p:spec-turn spec)) 4096)))
+        (:legs (format nil "carries ~d, walks at ~d% with half a load, turns ~d degrees a second" (getf facts :load) (getf facts :speed 100) (round (* 30 360 (p:spec-turn spec)) 4096)))
         (:plate (format nil "~d armor" (p:spec-armor spec)))
         (:cannon (weapon (p:spec-gun spec))) (:rack (if (p:spec-rack spec) (weapon (p:spec-rack spec)) "nothing"))
         (:boosters (format nil "~,1f s of burst, ~,1f heat, ready again in ~,1f s" (/ (p:spec-dash spec) 30.0) (/ (p:spec-dash-heat spec) 10.0) (/ (p:spec-dash-rest spec) 30.0)))
@@ -24,7 +24,9 @@
     (hit v x y w h (list :drag (lambda (px) (let ((from px) (start (pose-turn v)))
                                               (lambda (px) (setf (pose-turn v) (- start (* 0.012f0 (- px from)))) (ui-invalidate v))))))))
 (defun draw-garage (v c x y w h)
-  (let* ((b (bench v)) (build (b:bench-build b)) (owned (b:bench-owned b)) (cell (cell v)) (row (+ y 12)) (left (+ x 14)) (first-button (+ left (* 11 cell))) (tall (- h 384)) (wide (if (> tall 90) (min (floor (- w 28) 2) (round (* 1.15 tall))) 0)) ; the picture's
+  (let* ((b (bench v)) (build (b:bench-build b)) (pointed (find (hot v) p:+parts+ :key #'short-name :test #'equal))
+         ;; Pointing at a part shows what it would change.
+         (tried (cond ((null pointed) build) ((eq :chip (p:part-slot pointed)) (p:fit-chip build (p:part-id pointed))) (t (p:fit build (p:part-id pointed))))) (owned (b:bench-owned b)) (cell (cell v)) (row (+ y 12)) (left (+ x 14)) (first-button (+ left (* 11 cell))) (tall (- h 384)) (wide (if (> tall 90) (min (floor (- w 28) 2) (round (* 1.15 tall))) 0)) ; the picture's
          (columns (floor (- w 28 (if (plusp wide) (+ wide 14) 0)) cell)))
     (box c x y w h +panel+)
     (flet ((part-button (at part)
@@ -41,7 +43,7 @@
         (let ((at first-button)) (dolist (part (p:parts-for slot)) (setf at (part-button at part))))
         (incf row 31)))
     ;; What it all adds up to
-    (let* ((weight (p:weight-of build)) (load (p:load-of build)) (spec (p:spec-of build)) (bad (> weight load)) (bar (- w 28 (* 30 cell))))
+    (let* ((weight (p:weight-of tried)) (load (p:load-of tried)) (spec (p:spec-of tried)) (now (p:spec-of build)) (bad (> weight load)) (bar (- w 28 (* 30 cell))))
       (incf row 8)
       (put v c left row +dim+ "WEIGHT")
       (canvas-fill-rect c first-button (+ row 4) bar 9 +well+)
@@ -49,12 +51,14 @@
       (put v c (+ first-button bar 10) row (if bad +theirs+ +ink+) (format nil "~d of ~d~:[~; too heavy~]" weight load bad))
       (incf row 22)
       (put v c left row +dim+ "TOGETHER")
-      (put v c first-button row +ink+ (fit v (format nil "speed ~d%   armor ~d   cooling ~d/s   ~d steps a tick" (p:spec-speed spec) (p:spec-armor spec) (* 3 (p:spec-cooling spec)) (p:spec-steps spec)) (- w 28 (* 11 cell))))
+      (put v c first-button row +ink+ (fit v (flet ((was (fn &optional (by 1)) (let ((a (* by (funcall fn now))) (b (* by (funcall fn spec)))) (if (= a b) a (format nil "~d>~d" a b)))))
+                                                         (format nil "speed ~a%   armor ~a   cooling ~a/s   steps ~a" (was #'p:spec-speed) (was #'p:spec-armor) (was #'p:spec-cooling 3) (was #'p:spec-steps)))
+                                                   (- w 28 (* 11 cell))))
       (incf row 30))
     (canvas-fill-rect c left row (- w 28) 1 +edge+) (incf row 12)
     (when (plusp wide) (draw-mech-portrait v c (- (+ x w) 14 wide) row wide (- (+ y h) row 12)))
     ;; The part last touched
-    (let* ((part (p:find-part (looking v))) (has (member (p:part-id part) owned :test #'string=)) (from (holder (p:part-id part))))
+    (let* ((part (or pointed (p:find-part (looking v)))) (has (member (p:part-id part) owned :test #'string=)) (from (holder (p:part-id part))))
       (flet ((say (text rgba) (dolist (line (wrap text columns)) (put v c left row rgba line) (incf row +line+))))
         (say (format nil "~a, weight ~d" (p:part-name part) (p:part-weight part)) +gold+)
         (say (p:part-text part) +ink+)
@@ -66,9 +70,14 @@
 
 (defun face (v rival)
   "Fight RIVAL with the present mech."
-  (b:choose (bench v) (la:rival-id rival))
+  (unless (string= (la:rival-id rival) (b:rival-id (bench v))) (b:choose (bench v) (la:rival-id rival))) ; the same one goes on from the last start
   (setf (reading v) 0)
   (run-fight v))
+(defun kit-line (rival)
+  "Everything RIVAL carries that the first mech does not, on one line."
+  (when rival
+    (let ((ids (remove-if (lambda (id) (member id p:+basic+ :test #'string=)) (la:rival-build rival))))
+      (format nil "~a carries ~:[what your first mech carried~;~:*~{~a~^, ~}~]" (la:rival-name rival) (mapcar (lambda (id) (short-name (p:find-part id))) ids)))))
 (defun draw-rivals (v c x y w h)
   (let* ((b (bench v)) (cell (cell v)) (row (+ y 10)) (left (+ x 14)) (text (+ left (* 13 cell))) (width (- w 28 (* 13 cell))))
     (box c x y w h +panel+)
@@ -83,9 +92,9 @@
           (if open (button v c left row (la:rival-name r) (lambda () (face v r)) :on now) (put v c (+ left 9) (+ row 4) +faint+ (la:rival-name r)))
           (put v c text (- row 1) (cond ((not open) +faint+) ((>= (or (b:best-of b (la:rival-id r)) 0) 90) +gold+) (beaten +mint+) (t +ink+))
                (fit v (cond ((not open) (la:rival-pilot r)) (beaten (format nil "~a. Beaten~@[, ~d of 100 starts~]. ~a" (la:rival-pilot r) (b:best-of b (la:rival-id r)) (part-names (la:rival-prizes r))))
-                            (t (format nil "~a. Has ~a" (la:rival-pilot r) (part-names (la:rival-prizes r))))) width))
+                            (t (format nil "~a. You win ~a" (la:rival-pilot r) (part-names (la:rival-prizes r))))) width))
           (when open (put v c text (+ row 16) (if beaten +faint+ +dim+) (fit v (if beaten (la:rival-yields r) (la:rival-says r)) width))))
         (incf row (if open 42 26)))
       (incf row 10))
-    (put v c left (- (+ y h) 26) +dim+ (fit v (format nil "~d of ~d beaten. ~d mastered: one program that wins 90 of 100 starts." (length (b:bench-beaten b)) (length la:+rivals+)
-                                                   (count-if (lambda (r) (>= (or (b:best-of b (la:rival-id r)) 0) 90)) la:+rivals+)) (- w 28)))))
+    (put v c left (- (+ y h) 26) +dim+ (fit v (or (kit-line (find-if (lambda (r) (and (b:open-p b r) (equal (la:rival-name r) (hot v)))) la:+rivals+)) (format nil "~d of ~d beaten. ~d mastered: one program that wins 90 of 100 starts." (length (b:bench-beaten b)) (length la:+rivals+)
+                                                   (count-if (lambda (r) (>= (or (b:best-of b (la:rival-id r)) 0) 90)) la:+rivals+))) (- w 28)))))

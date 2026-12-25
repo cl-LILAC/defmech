@@ -283,8 +283,8 @@ player's save, or NIL to keep nothing."
     (remove nil
             (list (when (plusp stalled) (format nil "Your program ran out of steps on ~d tick~:p, in ~a." stalled (let ((text (l:node-text stall))) (if (> (length text) 40) (concatenate 'string (subseq text 0 37) "...") text))))
                   (format nil "~d of your ~d shots hit~:[.~;, fired from about ~d m away.~]" landed shots (and (plusp volleys) (< landed (* 0.6 shots))) (and (plusp volleys) (round reach volleys)))
-                  (when (and (plusp volleys) (< landed (* 0.4 shots)) (>= (round drift volleys) 4))
-                    (format nil "Your rival was crossing your line of fire at ~d m a second, so the shells passed behind it." (round drift volleys)))
+                  (when (and (plusp volleys) (< landed (* 0.4 shots)) (>= (round drift volleys) 4) (not (eql 0 (s:fight-winner fight))))
+                    (format nil "Your rival was crossing your line of fire at ~d m a second, so the shells passed behind it. Get closer, move along with it, or aim ahead of it with spot." (round drift volleys)))
                   (when (plusp covered) (format nil "~d hit a pillar instead." covered))
                   (format nil "You were hit ~d time~:p~[~:;, ~:*~d from behind~]." hurt behind)
                   (when (plusp shells)
