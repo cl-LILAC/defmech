@@ -210,9 +210,8 @@
     ("" "off-aim" "nearest" "behind?" "beyond" "mod")
     ("computer" "define" "let" "let*" "lambda" "macro" "if" "when" "unless")
     ("" "cond" "else" "do" "and" "or" "not" "t" "nil")
-    ("" "spot" "part")
+    ("" "spot" "part" "second" "on")
     ("" "least" "most" "find" "keep" "count" "abs" "min" "max")
-    ("" "second" "on")
     ("" "state" "set" "clock" "roll" "<" ">" "<=" ">=" "=" "+" "-" "*" "/"))
   "How the words are laid out: a part and what it gives you.")
 

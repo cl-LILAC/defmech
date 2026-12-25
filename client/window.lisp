@@ -359,7 +359,12 @@
                                  ((and (plusp (p:spec-energy (s:mech-spec b))) (< (s:mech-energy b) 100) (>= (s:mech-energy a) 100)
                                        (>= (s:mech-energy (aref (s:frame-mechs (k:film-at film (max 0 (- past 45)))) who)) 1500))
                                   "NO ENERGY")
-                                 ((and sa sb (s:sight-seen sa) (not (s:sight-seen sb))) "LOST SIGHT"))))
+                                 ((and sa sb (s:sight-seen sa) (not (s:sight-seen sb))
+                                       ;; Only the last time, or a rival at the edge of a radar's reach fills the picture with words.
+                                       (loop for later from (1+ past) to now
+                                             never (let ((s0 (aref (s:frame-seen (k:film-at film (1- later))) who)) (s1 (aref (s:frame-seen (k:film-at film later)) who)))
+                                                     (and s0 s1 (s:sight-seen s0) (not (s:sight-seen s1))))))
+                                  "LOST SIGHT"))))
                 (when text
                   (multiple-value-bind (px py) (spot who (+ 4300 (round (* 40 age))))
                     (when px
@@ -405,11 +410,7 @@
   (let* ((b (bench v)) (m (aref (s:frame-mechs (b:now b)) who)) (orders (current-orders b who)) (row (+ y 42))
          (known (or (zerop who) (revealed-p v))) (full (p:spec-armor (s:mech-spec m))))
     (put v c x y (if (zerop who) +ours+ +theirs+) (if (zerop who) "YOU" (let ((name (b:rival-name b))) (subseq name 0 (min 8 (length name))))))
-    (let* ((name (* 9 (cell v))) (half (floor (- w name) 2)))
-      ;; Energy is the thin line under the heat.
-      (let* ((left (+ x name 10 half (* 6 (cell v)))) (wide (- half 10 (* 10 (cell v)))) (full (max 1 (p:spec-energy (s:mech-spec m)))))
-        (canvas-fill-rect c left (+ y 15) wide 3 +well+)
-        (canvas-fill-rect c left (+ y 15) (floor (* wide (s:mech-energy m)) full) 3 (if (< (* 5 (s:mech-energy m)) full) +theirs+ #x6ad0ffff)))
+    (let* ((name (* 9 (cell v))) (half (floor (- w name) 3)))
       (draw-gauge v c (+ x name) y half "armor" (s:mech-armor m) (if (zerop who) +ours+ +theirs+) full (armor-before v who))
       ;; Under the armor: left arm, right arm, left shoulder, right shoulder and legs. Bright is whole, gold is hurt, dark is gone.
       (let* ((left (+ x name (* 6 (cell v)))) (wide (- half (* 10 (cell v)))) (step (floor wide 5)) (limbs (p:spec-limbs (s:mech-spec m))))
@@ -418,7 +419,10 @@
             (canvas-fill-rect c (+ left (* i step)) (+ y 15) (- step 2) 3
                               (cond ((zerop now) #x5a2430ff) ((< now whole) +gold+) ((zerop who) +ours+) (t +theirs+))))))
       (draw-gauge v c (+ x name 10 half) y (- half 10) "heat" (floor (s:mech-heat m) 10)
-                  (if (> (s:mech-heat m) 800) +theirs+ +gold+)))
+                  (if (> (s:mech-heat m) 800) +theirs+ +gold+))
+      ;; Energy has a gauge of its own: a line under the heat was taken for decoration.
+      (let ((pool (max 1 (floor (p:spec-energy (s:mech-spec m)) 100))) (have (floor (s:mech-energy m) 100)))
+        (draw-gauge v c (+ x name 10 half half) y (- half 10) "energy" have (if (< (* 5 have) pool) +theirs+ #x6ad0ffff) pool)))
     (setf row (+ y 21))
     (flet ((show (order)
              (progn
@@ -572,12 +576,12 @@
   (let* ((b (bench v)) (score (b:bench-score b)) (made (b:bench-made b)) (targets (la:rival-targets (b:bench-entry b))))
     (when (and score targets (b:beaten-p b))
       (if (null made)
-          (list (cons (format nil "Win ~d of 100 starts to set marks for words, weight and time." b:+worthy+) +dim+))
+          (list (cons (format nil "Marks for words, weight and time need ~d wins in 100. This had ~d." b:+worthy+ (first score)) +gold+))
           (loop for n in made for target in targets for new in (nthcdr 3 made) for which from 0
-                for unit in '("~a words" "Weight ~a" "~a seconds to win") for text = (format nil "~@?. The mark is ~a." unit (mark-text which n) (mark-text which target))
+                for unit in '("~a words" "Weight ~a" "~a seconds to win") for text = (format nil "~@?. The mark is ~a or less." unit (mark-text which n) (mark-text which target))
                 collect (cond ((<= n target) (cons (format nil "~a ~:[Reached.~;Reached!~]~@[ The ~a is yours.~]" text new
                                                            (let ((id (nth which (la:rival-bonus (b:bench-entry b))))) (and id (p:part-name (p:find-part id)))))
-                                                   +gold+)) (new (cons (format nil "~a Your best." text) +mint+)) (t (cons text +dim+))))))))
+                                                   +gold+)) (new (cons (format nil "~a Your best so far. Not reached." text) +ink+)) (t (cons text +dim+))))))))
 (defun draw-rival (v c x y w h)
   "The rival's source once it is won, and what the last fight showed."
   (let* ((b (bench v)) (name (b:rival-name b)) (rows (floor (- h 36) +line+)) (won (revealed-p v)) (source (and won (not (reporting v)))))
@@ -642,7 +646,7 @@
                  (loop for l in lines for i from (length lines) downto 1 do (say l (- (+ y h) 12 (* i 22)) +theirs+)))))))))
 
 (defun paint-arena (v c lx y side h)
-  (let* ((status (if (guide-p v) 266 200)) (line-y (+ y h -98)) (arena-h (- h 38 status 104)))
+  (let* ((status (if (guide-p v) 312 200)) (line-y (+ y h -98)) (arena-h (- h 38 status 104)))
     (draw-arena v c lx (+ y 38) side arena-h)
     (canvas-stroke-rect c lx (+ y 38) side arena-h 1 +edge+)
     (draw-words v c lx (+ y 38) side arena-h)
@@ -691,7 +695,7 @@
            (fit v (cond (words (format nil "Tab: ~{~a~^  ~}" words))
                         (bad) (t (destructuring-bind (&optional wins losses draws left before left-before) (b:bench-score b)
                                    (cond ((and wins (plusp (b:bench-short b))) (format nil "~d won, ~d lost, ~d drawn. OUT OF STEPS in ~d of them!" wins losses draws (b:bench-short b)))
-                                         (wins (format nil "~d won, ~d lost, ~d drawn. It kept ~d armor.~@[ Before: ~d won, ~d armor.~]" wins losses draws left before left-before))
+                                         (wins (format nil "~d won, ~d lost, ~d drawn. Your mech kept ~d armor on average.~@[ Before: ~d won, ~d armor.~]" wins losses draws left before left-before))
                                          ((typing-p v) "Ctrl+Enter fights. Alt+Up, Alt+Down change a number.")
                                          (t "Click the program to edit. F1 opens the manual.")))))
                 pane))
