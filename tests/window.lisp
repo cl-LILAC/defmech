@@ -33,7 +33,10 @@
         (assert *band*) (let ((band *band*)) (key #\Space) (pump 2) (assert (null *band*)) (loop repeat 100 until (band-done band) do (sleep 0.01)) (assert (band-done band)))
         (with-open-file (o heard :element-type '(unsigned-byte 8)) (assert (> (file-length o) 48000)) (assert (loop repeat 20000 thereis (/= 0 (read-byte o)))))
         ;; The end rings out by itself, and the switch is remembered.
-        (go-to v (- (s:fight-end (b:bench-fight b)) 5)) (toggle-play v) (loop repeat 20 do (pump 1) (sleep 0.02)) (assert (not (playing-p v))) (assert (or (null *band*) (not (band-stopped *band*))))
+        (go-to v (- (s:fight-end (b:bench-fight b)) 5)) (toggle-play v) (loop repeat 20 do (pump 1) (sleep 0.02))
+        ;; The kill plays out before the verdict.
+        (assert (playing-p v)) (assert (= (b:bench-tick b) (s:fight-end (b:bench-fight b)))) (assert (not (settled-p v)))
+        (loop while (playing-p v) repeat 200 do (pump 1) (sleep 0.02)) (assert (not (playing-p v))) (assert (settled-p v)) (assert (or (null *band*) (not (band-stopped *band*))))
         (press "Sound") (assert (b:bench-quiet b)) (go-to v 100) (toggle-play v) (pump 3) (assert (null *band*)) (key #\s) (pump 3) (assert *band*) (key #\Space) (pump 2) (assert (null *band*))
         (setf *speaker* was))
       ;; Jump from a moment to its cause, change it, fight on.

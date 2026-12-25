@@ -253,6 +253,15 @@
 (let* ((fight (s:play (l:parse "(jump) (dodge left) (fire) (launch) (advance)") (l:parse *old-orbit*) 3))
        (film (k:make-film* fight)) (a (r:make-surface* 338 160)) (b (r:make-surface* 338 160)))
   (dolist (view '(:side :chase))
+    ;; Between two ticks a mech is between its two places, and a whole tick is the frame itself.
+    (loop for tick from 0 below (k:film-last film) by 7
+          for one = (aref (s:frame-mechs (k:film-at film tick)) 0) for two = (aref (s:frame-mechs (k:film-at film (1+ tick))) 0)
+          for half = (aref (s:frame-mechs (k:film-between film (+ tick 1/2))) 0)
+          do (check (<= (min (s:mech-x one) (s:mech-x two)) (s:mech-x half) (max (s:mech-x one) (s:mech-x two))))
+             (check (eq (k:film-at film tick) (k:film-between film tick))))
+    ;; What follows a kill belongs to the film. The fight does not know about it.
+    (check (= (k:film-last film) (+ (s:fight-end fight) (if (some (lambda (m) (zerop (s:mech-armor m))) (s:frame-mechs (s:frame-at fight (s:fight-end fight)))) k::+aftermath+ 0))))
+    (loop for tick from (s:fight-end fight) to (k:film-last film) by 9/2 do (k:draw a film tick :view view))
     (loop for tick from 0 to (s:fight-end fight) by 23 do (k:draw a film tick :view view :turn (/ tick 90)))
     (k:draw a film (s:fight-end fight) :view view) (k:draw a film 60 :view view) (k:draw b film 60 :view view)
     (check (equalp (r:surface-pixels a) (r:surface-pixels b))))
