@@ -357,7 +357,10 @@
     (if (or (zerop part) (>= tick (film-last film))) a (mapcar (lambda (a b) (toward a b part)) a (multiple-value-list (aim-of film (1+ tick) who))))))
 (defun draw-mech (s film tick who &optional (part 0f0) (frame (film-at film tick)))
   (let* ((m (aref (s:frame-mechs frame) who)) (aim (aim-at film tick part who)) (aim-x (- (first aim) (s:mech-x m))) (aim-y (- (second aim) (s:mech-y m))) (side (aref (film-sides film) who))
-         (main (side-main side)) (trim (side-trim side)) (dark (side-dark side))
+         ;; Damage shows: soot first, then plates that are gone.
+         (wear (- 1f0 (/ (f (s:mech-armor m)) (max 1 (p:spec-armor (s:mech-spec m)))))) (soot (* 0.5f0 wear))
+         (main (mapcar #'round (blend (side-main side) '(44 36 42) soot))) (trim (mapcar #'round (blend (side-trim side) '(44 36 42) soot))) (dark (side-dark side))
+         (side (if (plusp wear) (let ((new (copy-side side))) (setf (side-main new) main (side-trim new) trim) new) side))
          (dead (zerop (s:mech-armor m))) (down (plusp (s:mech-down m))) (limp (or dead down))
          (fired (+ part (aref (aref (film-fired film) who) tick))) (launched (+ part (aref (aref (film-launched film) who) tick)))
          (hurt (+ part (aref (aref (film-hurt film) who) tick))) (burst (+ part (aref (aref (film-burst film) who) tick)))
@@ -396,7 +399,9 @@
       (cond ((equal plate "foil")       ; ribs, and little on them
              (box s torso *vents* dark -540 480 -480 480 20 820 :in-x 120 :in-y -60 :shift 40)
              (box s torso *plate* main -300 660 -560 560 480 860 :in-x 120 :in-y -40 :shift 20))
-            (t (box s torso *plate* main -620 640 -640 640 20 860 :in-x 130 :in-y -90 :shift 40)))
+            ((< wear 0.78f0) (box s torso *plate* main -620 640 -640 640 20 860 :in-x 130 :in-y -90 :shift 40))
+            (t (box s torso *vents* dark -580 560 -560 560 20 820 :in-x 130 :in-y -60 :shift 40) ; the ribs show, and one plate hangs on
+               (box s torso *plate* main -300 660 60 660 40 860 :in-x 130 :in-y -40 :shift 20)))
       (box s torso *plate* trim 420 960 -340 340 180 640 :in-x 90 :in-y 90 :shift -60)
       (when (equal plate "slab")        ; a second skin, front and sides
         (box s torso *plate* main 700 1120 -800 800 -120 900 :in-x 60 :in-y 160 :shift -160)
@@ -430,7 +435,9 @@
       ;; Shoulders
       (let ((big (cond ((equal plate "slab") 130) ((equal plate "foil") -130) (t 0))))
         (box s gun-arm *plate* main (- -440 big) (+ 440 big) -260 (+ 420 big) -180 (+ 380 big) :in-x 130 :in-y 60)
-        (box s rack *plate* main (- -440 big) (+ 440 big) (- -420 big) 260 -180 (+ 380 big) :in-x 130 :in-y 60)
+        (if (< wear 0.55f0)
+            (box s rack *plate* main (- -440 big) (+ 440 big) (- -420 big) 260 -180 (+ 380 big) :in-x 130 :in-y 60)
+            (box s rack *vents* dark -300 300 -250 260 -160 240 :in-x 40 :in-y 40)) ; only the joint is left
         (multiple-value-bind (ax ay az) (at rack -300f0 (- -424f0 big) 330f0)
           (multiple-value-bind (bx by bz) (at rack 300f0 (- -424f0 big) 330f0)
             (multiple-value-bind (cx cy cz) (at rack 300f0 (- -432f0 big) -130f0)
@@ -438,7 +445,7 @@
                 (with-corners (s)
                   (corner s ax ay az 0f0 0f0 235f0 228f0 214f0) (corner s bx by bz 63.9f0 0f0 235f0 228f0 214f0)
                   (corner s cx cy cz 63.9f0 63.9f0 200f0 190f0 190f0) (corner s ex ey ez 0f0 63.9f0 200f0 190f0 190f0))
-                (when (zerop who) (polygon s *lambda* :bias 60000)))))))
+                (when (and (zerop who) (< wear 0.55f0)) (polygon s *lambda* :bias 60000)))))))
       ;; Cannon
       (box s gun-arm *vents* dark -260 520 -110 330 -560 -120 :in-x 60 :in-y 60)
       (cond ((equal gun "scatter")      ; short, wide, three mouths
@@ -689,6 +696,15 @@
             (loop for age from 0 to 24 by 3
                   do (puff s x y (+ z 200f0) (if (getf p :dead) 1900f0 1100f0) (+ age part (mod tick 3)) 28 (+ (* 3 (- (floor tick 3) (floor age 3))) who)
                            (if steam '(216 206 214) '(58 46 56))))))))
+    ;; A mech near its end throws sparks now and then.
+    (loop for p in parts for who from 0 do
+      (when (and (< (getf p :armor) 25) (not (getf p :dead)))
+        (loop for born from (max 0 (- tick 9)) to tick for age = (+ part (- tick born))
+              do (when (< (hash born who 21) 34)
+                   (destructuring-bind (x y z) (getf p :chest)
+                     (dotimes (i 5)
+                       (let* ((a (* +tau+ (unit born i 22))) (out (* age (+ 60f0 (* 190f0 (unit born i 23))))) (sz (max 60f0 (- (+ z (* age 210f0 (unit born i 24))) (* 24f0 age age)))))
+                         (sprite s *glow* (+ x (* out (cos a))) (+ y (* out (sin a))) sz (- 230f0 (* 18f0 age)) 255f0 220f0 130f0))))))))
     ;; Shots
     (dolist (shot (s:frame-shots frame))
       (multiple-value-bind (x y z) (shot-place film tick part shot)

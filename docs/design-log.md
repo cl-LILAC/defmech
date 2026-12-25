@@ -52,6 +52,7 @@ each one. After changing a number, run `tools/bench answers` and
 | The side camera steps back to keep both mechs in the picture | One was often cut off at the edge | `aim-camera` in `src/look.lisp` |
 | Playback draws about 60 pictures a second, between ticks too | At 30 it looked choppy, and the picture is cheap | the `13/1000` in `advance-clock`, `client/window.lisp` |
 | A kill plays on for 2.6 s before the verdict | The fight ended in a still picture, and winning felt like nothing | `+aftermath+` in `src/look.lisp`. The fight itself ends as before |
+| Damage shows as soot, then as plates that are gone | You can read a fight without the bars | `wear` in `draw-mech`, `src/look.lisp` |
 | Hits push the body, shake the camera and show their cost in numbers | You could not see which shot mattered | `jolt`, `shake` in `src/look.lisp`, the numbers in `draw-stage` |
 | The camera flies in at the start | It shows the arena before the fight fills the picture | `opening` in `aim-camera` |
 
