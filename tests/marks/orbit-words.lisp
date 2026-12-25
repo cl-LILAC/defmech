@@ -1,2 +1,2 @@
-;mech: treads slab scatter lance missile mines comet oracle fan cell glass solo dice survey memory
-(advance) (fire right-arm)
+;mech: skater foil hand lance none none burst eye fan cell tin solo
+(fire right-arm) (if (> (distance rival) 14) (advance) (move (+ (bearing rival) 64)))

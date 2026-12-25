@@ -1,2 +1,2 @@
-;mech: skater foil hand lance none mines burst oracle fan cell tin solo
-(move (+ (bearing rival) 44)) (fire right-arm)
+;mech: skater foil hand lance none jammer burst eye fan dynamo quartz solo dice
+(move (+ (bearing rival) 45)) (fire right-arm)

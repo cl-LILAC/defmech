@@ -1,2 +1,2 @@
-;mech: treads steel hand lance swarm mines burst hound fan cell brass solo dice
-(if (> (distance rival) 18) (advance) (move (+ (bearing rival) 110))) (when (and (< (heat) 85) (< (off-aim) 10)) (fire right-arm)) (advance) (move (+ (bearing rival) 45)) (fire left-shoulder)
+;mech: walker cage buckler lance missile none flicker bat fan cell tin solo scope
+(when (and (< (heat) 45) (< (off-aim) 30)) (fire right-arm)) (move (+ (bearing rival) 30)) (boost rival) (when (and (< (heat) 65) (< (off-aim) 10)) (fire right-arm)) (boost rival)

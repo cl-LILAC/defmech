@@ -1,2 +1,2 @@
-;mech: springer turtle buckler carbine none mines flicker bat fan cell tin solo scope
-(jump) (move (+ (bearing rival) 110)) (when (< (heat) 75) (fire right-arm)) (advance) (when (< (distance rival) 16) (fire right-arm))
+;mech: treads shade buckler auto tank mines burst bat fins bank quartz page dice
+(fire right-arm) (if (> (distance rival) 11) (advance) (circle left))
