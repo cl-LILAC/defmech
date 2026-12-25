@@ -85,7 +85,7 @@
 (defun mixer-done-p (mixer) (and (> (mixer-tick mixer) (k:film-last (mixer-film mixer))) (null (mixer-voices mixer))))
 (defun mix (mixer)
   "The samples of the next tick, left and right in turn, from -1 to 1."
-  (let* ((n (max 1 (round +rate+ (* s:+rate+ (mixer-speed mixer))))) (out (make-array (* 2 n) :element-type 'single-float :initial-element 0f0))
+  (let* ((n (max 1 (round (* +rate+ (k:tick-span (mixer-film mixer) (mixer-tick mixer))) (* s:+rate+ (mixer-speed mixer))))) (out (make-array (* 2 n) :element-type 'single-float :initial-element 0f0))
          (tick (mixer-tick mixer)) (end (k:film-last (mixer-film mixer))) (mood (k:film-mood (mixer-film mixer))))
     (declare (type (simple-array single-float (*)) out) (type fixnum n))
     (when (<= tick end) (listen-to mixer tick))

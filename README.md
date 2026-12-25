@@ -86,6 +86,13 @@ beaten. Beating all twelve with one program is the last goal.
 
 ![The last blow, and what is left](docs/pictures/kill.png)
 
+## Marks
+
+A rival you have beaten can be beaten better. "Try 100 starts" counts the words in
+your program, the weight of your mech and the seconds it needs to win. Win at least
+75 of the 100 and your best numbers are kept, with the program that set each one. The
+list of rivals shows them beside the marks to reach. Click a number to load its program.
+
 ## Cards
 
 A card is a file with one mech on it: its parts on the first line, then its

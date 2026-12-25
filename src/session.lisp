@@ -4,7 +4,7 @@
                                (:p :defmech.parts) (:la :defmech.ladder) (:sp :defmech.space))
   (:export :bench :make-bench :open-bench :bench-text :bench-caret :bench-program :bench-problem
            :bench-problem-at :bench-fight :bench-tick :bench-seed :bench-beaten :bench-rival-text
-           :bench-score :bench-short :bench-lost :watch-loss :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
+           :bench-score :word-count :+worthy+ :bench-made :marks-of :marks-reached :use-mark :bench-short :bench-lost :watch-loss :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
            :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :ready-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
            :cards :card-lines :card-folder :make-card :card-name :use-card :card-problem :try-cards :bench-duels :start-league :league-step :league-done-p :league-cards :league-wins :league-total :league-share :+bout+ :now :explain :report :advice :save :read-text :modernise))
@@ -17,6 +17,8 @@
   programs entry                        ; where the rivals' programs are, and the LADDER:RIVAL being fought
   (losses 0) (best '())                 ; fights lost in a row to this rival. Best results of TRY-MANY, as (id . wins)
   round                                 ; the program, the build and the starts it has won in a row, before the rival gives in
+  (marks '())                           ; (id words weight tenths), the least of each that still won most starts
+  made                                  ; what the last TRY-MANY came to, as (words weight tenths better...)
   (short 0)                             ; in how many of those starts the program ran out of steps
   lost                                  ; seeds that TRY-MANY did not win
   sweep (whole 0)                       ; TRY-LADDER's last result, and the most rivals one program has beaten
@@ -50,7 +52,7 @@
   (when (bench-directory bench)
     (write-text (save-file bench "pilot.lisp") (bench-text bench))
     (write-text (save-file bench "garage.txt")
-                (format nil "rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%best~{ ~a~}~%whole ~d~%~:[~;sound off~%~]" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench) (loop for (id . wins) in (bench-best bench) collect id collect wins) (bench-whole bench) (bench-quiet bench)))))
+                (format nil "rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%best~{ ~a~}~%whole ~d~%~@[marks~{ ~a~}~%~]~:[~;sound off~%~]" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench) (loop for (id . wins) in (bench-best bench) collect id collect wins) (bench-whole bench) (loop for m in (bench-marks bench) append m) (bench-quiet bench)))))
 (defun words-of (line) (remove "" (uiop:split-string line :separator '(#\Space #\Newline #\Return)) :test #'string=))
 (defun known-part (id) (find id p:+parts+ :key #'p:part-id :test #'string=))
 (defun good-build-p (ids)
@@ -69,6 +71,9 @@
                 ((equal key "whole") (setf (bench-whole bench) (min (length la:+rivals+) (or (parse-integer (or (first ids) "") :junk-allowed t) 0))))
                 ((equal key "best")
                  (setf (bench-best bench) (loop for (id wins) on ids by #'cddr for n = (and wins (parse-integer wins :junk-allowed t)) when (and n (<= 0 n 100) (la:find-rival id)) collect (cons id n))))
+                ((equal key "marks")
+                 (setf (bench-marks bench) (loop for (id . rest) on ids by (lambda (l) (nthcdr 4 l)) for n = (loop for r in rest repeat 3 collect (parse-integer r :junk-allowed t))
+                                                 when (and (= 3 (length n)) (every (lambda (x) (and x (<= 0 x 99999))) n) (la:find-rival id)) collect (cons id n))))
                 ((equal key "sound") (setf (bench-quiet bench) (equal ids '("off"))))
                 ((equal key "build") (when (good-build-p ids) (setf (bench-build bench) ids)))))))
     rival))
@@ -275,11 +280,45 @@ player's save, or NIL to keep nothing."
 (defun new-start (bench)
   (when (ready-p bench) (incf (bench-seed bench)) (fight bench)))
 (defun best-of (bench id) "The most of 100 starts the player ever won against the rival ID, or NIL." (cdr (assoc id (bench-best bench) :test #'string=)))
+
+;;; Marks. A beaten rival can be beaten again with fewer words, less weight or in less time.
+(defconstant +worthy+ 75 "Of 100 starts, the wins it takes to set a mark.")
+(defparameter +mark-files+ '("words" "weight" "seconds"))
+(defun word-count (text)
+  "The words and numbers in TEXT. Brackets and comments are free."
+  (let ((count 0) (inside nil) (comment nil))
+    (loop for c across text do
+      (cond (comment (when (char= c #\Newline) (setf comment nil)))
+            ((char= c #\;) (setf comment t inside nil))
+            ((find c '(#\Space #\Newline #\Tab #\Return #\( #\))) (setf inside nil))
+            ((not inside) (setf inside t) (incf count))))
+    count))
+(defun marks-of (bench id) "The player's (words weight tenths) against ID, or NIL." (cdr (assoc id (bench-marks bench) :test #'string=)))
+(defun marks-reached (bench)
+  (loop for r in la:+rivals+ sum (count t (mapcar (lambda (mine target) (<= mine target)) (marks-of bench (la:rival-id r)) (la:rival-targets r)))))
+(defun mark-file (id which) (format nil "marks/~a-~a.lisp" id (nth which +mark-files+)))
+(defun make-marks (bench wins ticks)
+  "Keep what the present mech did better than any before. Return its three numbers and which of them are new marks."
+  (let ((id (rival-id bench)))
+    (when (and (>= wins +worthy+) (not (card-id-p id)))
+      (let* ((now (list (word-count (bench-text bench)) (p:weight-of (bench-build bench)) (round ticks 3))) (old (marks-of bench id)) (better (mapcar (lambda (a b) (or (null b) (< a b))) now (or old '(nil nil nil)))))
+        (when (some #'identity better)
+          (setf (bench-marks bench) (acons id (if old (mapcar #'min now old) now) (remove id (bench-marks bench) :key #'car :test #'string=)))
+          (when (bench-directory bench)
+            (loop for b in better for which from 0 when b do (write-text (save-file bench (mark-file id which)) (format nil ";parts:~{ ~a~}~%~a" (bench-build bench) (bench-text bench)))))
+          (save bench))
+        (append now better)))))
+(defun use-mark (bench id which)
+  "Load the program and parts that set a mark, if they were kept."
+  (let ((path (and (bench-directory bench) (probe-file (save-file bench (mark-file id which))))))
+    (when path
+      (multiple-value-bind (text build) (parse-card (read-text path))
+        (when text (setf (bench-build bench) build) (edit bench text 0) (check-text bench) t)))))
 (defun try-many (bench)
   "Fight from 100 other starts and remember (wins losses draws armor-left)."
   (when (ready-p bench)
-    (let ((score (multiple-value-list (s:series (bench-program bench) (bench-rival bench) 100 :from 1000 :specs (specs bench) :pillars (pillars bench)))) (id (rival-id bench)))
-      (setf (bench-lost bench) (fifth score) (bench-short bench) (sixth score) score (subseq score 0 4))
+    (let* ((score (multiple-value-list (s:series (bench-program bench) (bench-rival bench) 100 :from 1000 :specs (specs bench) :pillars (pillars bench)))) (id (rival-id bench)))
+      (setf (bench-lost bench) (fifth score) (bench-short bench) (sixth score) (bench-made bench) (make-marks bench (first score) (seventh score)) score (subseq score 0 4))
       (when (> (first score) (or (best-of bench id) 0))
         (setf (bench-best bench) (acons id (first score) (remove id (bench-best bench) :key #'car :test #'string=)))
         (save bench))

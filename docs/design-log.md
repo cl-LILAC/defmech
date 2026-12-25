@@ -19,6 +19,7 @@ each one. After changing a number, run `tools/bench answers` and
 | New parts are marked in the garage and not fitted for you | A button called "Fit them" fitted nothing. Fitting is a choice, since parts have weight | `fresh` in `client/rooms.lisp` |
 | A rival's program stays hidden until the win has been watched | It gave the result away | `revealed-p` in `client/window.lisp` |
 | Mechs can be kept as cards, which are files | After the ladder there was nobody left to beat. Now there is your older self, and anyone who sends you a file | the Cards tab: `draw-cards` in `client/rooms.lisp` |
+| Marks: beat a rival again with fewer words, less weight or in less time | After a win there was no reason to go back. The three pull against each other, and none is needed to go on | `make-marks` in `src/session.lisp`, targets in `src/ladder.lisp` from `tools/bench marks` |
 | The league plays every card against every other | The expert of round 4 found three cards that beat each other in a circle and liked it best of all | `draw-league` in `client/rooms.lisp`, `league-step` in `src/session.lisp` |
 | "Try 100 starts" says in how many the program ran out of steps | The same player tuned for dozens of runs without noticing that half the program never ran | `bench-short` in `src/session.lisp` |
 | Cards give no parts and no progress | They would be a way round the ladder | `finish` in `src/session.lisp` |
@@ -61,6 +62,8 @@ each one. After changing a number, run `tools/bench answers` and
 | A kill plays on for 2.6 s before the verdict | The fight ended in a still picture, and winning felt like nothing | `+aftermath+` in `src/look.lisp`. The fight itself ends as before |
 | Damage shows as soot, then as plates that are gone | You can read a fight without the bars | `wear` in `draw-mech`, `src/look.lisp` |
 | Hits push the body, shake the camera and show their cost in numbers | You could not see which shot mattered | `jolt`, `shake` in `src/look.lisp`, the numbers in `draw-stage` |
+| The last blow is shown at a quarter speed, and any blow of 12 armor or more holds for a tenth of a second | The moments that decide a fight went by as fast as the rest | `make-clock` in `src/look.lisp`. Sound follows the same clock, and the fight does not change |
+| From outside, the near wall is only a stripe on the ground | At the wall the camera climbed over it, and the picture was half wall without a sky | `draw-wall` and the `:side` part of `aim-camera`, `src/look.lisp` |
 | The camera flies in at the start | It shows the arena before the fight fills the picture | `opening` in `aim-camera` |
 
 ## What the test players struggled with

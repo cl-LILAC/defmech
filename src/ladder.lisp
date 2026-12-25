@@ -2,7 +2,7 @@
 ;;;; its program and some of its parts.
 (defpackage :defmech.ladder
   (:use :cl) (:local-nicknames (:p :defmech.parts) (:sp :defmech.space))
-  (:export :rival :rival-id :rival-name :rival-pilot :rival-group :rival-arena :rival-mood :rival-build :rival-prizes :rival-says :rival-yields :rival-paint :rival-hint :rival-text :make-card :card-p
+  (:export :rival :rival-id :rival-name :rival-pilot :rival-group :rival-arena :rival-mood :rival-build :rival-prizes :rival-says :rival-yields :rival-paint :rival-hint :rival-targets :rival-text :make-card :card-p
            :+rivals+ :+groups+ :find-rival :open-p :owned :reachable))
 (in-package :defmech.ladder)
 
@@ -37,6 +37,21 @@
     ("magpie" "The shinies stay where I dropped them. You keep walking there. Why?")
     ("echo" "I only change my mind when it hurts a lot at once. Little hurts I do not write down.")
     ("eval" "LONG RANGE MODEL: LOADED. SHORT RANGE MODEL: RUN AWAY.")))
+;; Something to aim for after a win: words, weight, and tenths of a second to win on average.
+(defparameter +targets+
+  '(("orbit" 2 45 90)
+    ("hammer" 1 45 120)
+    ("kite" 3 70 150)
+    ("moth" 3 60 155)
+    ("lurker" 7 75 295)
+    ("furnace" 1 55 125)
+    ("parallax" 3 80 225)
+    ("hive" 3 45 175)
+    ("anvil" 3 50 150)
+    ("magpie" 5 85 285)
+    ("echo" 15 90 350)
+    ("eval" 30 65 285)))
+(defun rival-targets (rival) (rest (assoc (rival-id rival) +targets+ :test #'string=)))
 (defun rival-hint (rival) (second (assoc (rival-id rival) +hints+ :test #'string=)))
 ;; Mood is the light in the arena. SAYS is before the fight and YIELDS after losing.
 (defparameter +rivals+

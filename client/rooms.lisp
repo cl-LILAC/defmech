@@ -81,6 +81,23 @@
   (when rival
     (let ((ids (remove-if (lambda (id) (member id p:+basic+ :test #'string=)) (la:rival-build rival))))
       (format nil "~a carries ~:[what your first mech carried~;~:*~{~a~^, ~}~]" (la:rival-name rival) (mapcar (lambda (id) (short-name (p:find-part id))) ids)))))
+(defun mark-text (which n) (if (= which 2) (format nil "~,1f" (/ n 10)) (format nil "~d" n)))
+(defun mark-line (name which mine target)
+  "What a mark in the list means, for the bottom line."
+  (let ((unit (nth which '("words" "weight" "seconds on average"))))
+    (if mine (format nil "~a in ~a ~a. The mark is ~a. Click to load that program." name (mark-text which mine) unit (mark-text which target))
+        (format nil "~a: win ~d of 100 starts with at most ~a ~a." name b:+worthy+ (mark-text which target) unit))))
+(defun draw-marks-of (v c r right row)
+  "The player's best three numbers against R beside the marks to reach. Return where they begin."
+  (let* ((b (bench v)) (cell (cell v)) (wide (* 10 cell)) (mine (b:marks-of b (la:rival-id r))))
+    (loop for target in (la:rival-targets r) for which from 0 for has = (nth which mine) for at = (- right (* (- 3 which) wide))
+          for best = (if has (mark-text which has) "-") for name = (mark-line (la:rival-name r) which has target) for which* = which do
+      (let ((lit (equal (hot v) name)) (reached (and has (<= has target))) (split (+ at (* 5 cell))) (kept which*))
+        (when lit (canvas-fill-rect c (- at 2) (- row 3) (- wide 4) 20 +ring+))
+        (put v c (- split (* cell (length best))) row (cond (reached +gold+) (has +ink+) (t +faint+)) best)
+        (put v c split row (if reached +gold+ +faint+) (format nil "/~a" (mark-text which target)))
+        (hit v at (- row 3) (- wide 4) 20 (cons name (lambda () (when (b:use-mark b (la:rival-id r) kept) (unless (string= (la:rival-id r) (b:rival-id b)) (b:choose b (la:rival-id r))) (run-fight v)))))))
+    (- right (* 3 wide))))
 (defun draw-rivals (v c x y w h)
   (let* ((b (bench v)) (cell (cell v)) (row (+ y 10)) (left (+ x 14)) (text (+ left (* 13 cell))) (width (- w 28 (* 13 cell))))
     (box c x y w h +panel+)
@@ -88,14 +105,17 @@
           for members = (remove number la:+rivals+ :key #'la:rival-group :test-not #'=)
           for open = (b:open-p b (first members)) do
       (put v c left row (if open +ours+ +faint+) (string-upcase group))
+      (when (some (lambda (r) (b:beaten-p b (la:rival-id r))) members)
+        (loop for title in '("words" "weight" "seconds") for k from 3 downto 1 do (put v c (- (+ x w) 14 (* k 10 cell) (- (* 1 cell))) row +faint+ title)))
       (unless open (put v c text row +faint+ (format nil "Beat two rivals of ~(~a~) to come in here." (nth (1- number) la:+groups+))))
       (incf row 22)
       (dolist (r members)
-        (let ((beaten (b:beaten-p b (la:rival-id r))) (now (string= (la:rival-id r) (b:rival-id b))) (r r))
+        (let* ((beaten (b:beaten-p b (la:rival-id r))) (now (string= (la:rival-id r) (b:rival-id b))) (r r)
+               (width* (if beaten (- (draw-marks-of v c r (- (+ x w) 14) (- row 1)) text cell) width)))
           (if open (button v c left row (la:rival-name r) (lambda () (face v r)) :on now) (put v c (+ left 9) (+ row 4) +faint+ (la:rival-name r)))
           (put v c text (- row 1) (cond ((not open) +faint+) ((>= (or (b:best-of b (la:rival-id r)) 0) 90) +gold+) (beaten +mint+) (t +ink+))
-               (fit v (cond ((not open) (la:rival-pilot r)) (beaten (format nil "~a. Beaten~@[, ~d of 100 starts~]. ~a" (la:rival-pilot r) (b:best-of b (la:rival-id r)) (part-names (la:rival-prizes r))))
-                            (t (format nil "~a. You win ~a" (la:rival-pilot r) (part-names (la:rival-prizes r))))) width))
+               (fit v (cond ((not open) (la:rival-pilot r)) (beaten (format nil "~a. Beaten~@[, ~d of 100 starts~]." (la:rival-pilot r) (b:best-of b (la:rival-id r))))
+                            (t (format nil "~a. You win ~a" (la:rival-pilot r) (part-names (la:rival-prizes r))))) width*))
           (let ((won (cdr (assoc (la:rival-id r) (b:bench-sweep b) :test #'string=))))
             (when won
               (let ((mark (format nil "~d of ~d" won b:+sweep+))) (put v c (- (+ x w) 14 (* cell (length mark))) (+ row 16) (if (> (* 2 won) b:+sweep+) +mint+ +theirs+) mark))))
@@ -108,10 +128,11 @@
         (button v c (- (+ x w) wide 14) (- yy 4) label (lambda () (b:try-ladder b) (ui-invalidate v)) :off (not (b:ready-p b))))
       (put v c left yy (if (= beaten all) +gold+ +dim+)
            (fit v (or (kit-line (find-if (lambda (r) (and (b:open-p b r) (equal (la:rival-name r) (hot v)))) la:+rivals+))
+                      (and (stringp (hot v)) (find #\. (hot v)) (hot v))
                       (cond (sweep (format nil "This program beats ~d of the ~d you have beaten. Your best is ~d." (b:held sweep) beaten (b:bench-whole b)))
-                            ((= beaten all) (format nil "All ~r beaten. Can one program beat them all? Best so far: ~d." all (b:bench-whole b)))
-                            (t (format nil "~d of ~d beaten, ~d mastered with 90 of 100 starts." beaten all
-                                       (count-if (lambda (r) (>= (or (b:best-of b (la:rival-id r)) 0) 90)) la:+rivals+)))))
+                            ((= beaten all) (format nil "One program beats ~d of ~d at most. ~d of ~d marks reached." (b:bench-whole b) all (b:marks-reached b) (* 3 all)))
+                            (t (format nil "~d of ~d beaten, ~d with 90 of 100 starts. ~d of ~d marks reached." beaten all
+                                       (count-if (lambda (r) (>= (or (b:best-of b (la:rival-id r)) 0) 90)) la:+rivals+) (b:marks-reached b) (* 3 all)))))
                 (- w 42 wide))))))
 
 (defun draw-league (v c x y w h)

@@ -4,7 +4,7 @@
 (defpackage :defmech.look
   (:use :cl :defmech.raster)
   (:local-nicknames (:s :defmech.sim) (:l :defmech.lang) (:sp :defmech.space) (:p :defmech.parts))
-  (:export :film :make-film* :film-fight :film-at :film-between :film-last :footfall-p :landed-p :film-mood :draw :spot :portrait :portrait-film))
+  (:export :film :make-film* :film-fight :film-at :film-between :film-last :clock-of :time-of :tick-span :footfall-p :landed-p :film-mood :draw :spot :portrait :portrait-film))
 (in-package :defmech.look)
 
 (defmacro f (x) `(coerce ,x 'single-float))
@@ -127,9 +127,35 @@
         140 0)))
 
 ;;; What cannot be read from one frame: strides, recoil and wreckage.
-(defstruct film fight (mood :dusk) (sides *sides*) frames phase fired launched hurt burst landed marks)
+(defstruct film fight (mood :dusk) (sides *sides*) frames phase fired launched hurt burst landed marks clock)
 (defconstant +aftermath+ 78 "Ticks a film goes on after a kill.")
 (defun film-last (film) (1- (length (film-frames film))))
+;; Heavy blows hold the picture for a moment, and the last one is shown slowly. Pictures
+;; and sound both ask here how long a tick takes, so they stay together.
+(defconstant +heavy+ 12 "Armor in one tick that makes a blow heavy.")
+(defun tick-span (film tick) "How many ordinary ticks TICK takes to show." (let ((c (film-clock film))) (if (<= 0 tick (- (length c) 2)) (- (aref c (1+ tick)) (aref c tick)) 1)))
+(defun make-clock (film)
+  "For each tick of FILM, how many ordinary ticks went by before it."
+  (let* ((n (length (film-frames film))) (end (s:fight-end (film-fight film))) (kill (> (1- n) end)) (clock (make-array n :element-type 'fixnum :initial-element 0)))
+    (loop for tick from 1 below n for then = (1- tick) do
+      (setf (aref clock tick)
+            (+ (aref clock then)
+               (cond ((and kill (<= (- end 2) then (+ end 7))) 4)
+                     ((and (< then end)
+                           (loop for who below 2 thereis (<= +heavy+ (loop for e in (s:frame-events (film-at film then)) when (and (eql who (s:event-who e)) (member (s:event-kind e) '(:hit :blast))) sum (s:event-amount e)))))
+                      3)
+                     (t 1)))))
+    clock))
+(defun clock-of (film time)
+  "How long it takes to show FILM up to TIME, in ordinary ticks."
+  (multiple-value-bind (tick part) (floor time) (+ (aref (film-clock film) (max 0 (min tick (film-last film)))) (* part (tick-span film tick)))))
+(defun time-of (film clock)
+  "The place in FILM after CLOCK ordinary ticks: CLOCK-OF the other way round."
+  (let* ((c (film-clock film)) (low 0) (high (1- (length c))))
+    (declare (type (simple-array fixnum (*)) c) (type fixnum low high))
+    (if (>= clock (aref c high)) (+ high (- clock (aref c high)))
+        (loop (when (= (1+ low) high) (return (+ low (/ (- clock (aref c low)) (- (aref c high) (aref c low))))))
+              (let ((middle (ash (+ low high) -1))) (if (<= (aref c middle) clock) (setf low middle) (setf high middle)))))))
 (defun film-at (film tick) (aref (film-frames film) (max 0 (min tick (film-last film)))))
 (defun aftermath (fight)
   "Frames that follow a kill. No program runs in them and nothing is decided: the mechs coast, fall and burn."
@@ -214,7 +240,7 @@
             (when lane (setf (aref (aref lane (s:event-who e)) i) 0)))
           (let ((m (aref (s:frame-mechs frame) (s:event-who e))))
             (when (and (eq :blast (s:event-kind e)) (< (s:mech-z m) 900)) (push (list i :scorch m 0) marks))))))
-    (setf (film-marks film) (coerce (nreverse marks) 'simple-vector))
+    (setf (film-marks film) (coerce (nreverse marks) 'simple-vector) (film-clock film) (make-clock film))
     film))
 
 ;;; Solids. A frame is an origin with forward, right and up.
@@ -559,8 +585,14 @@
   (dotimes (i 40)
     (let* ((a (* i (/ +tau+ 40f0))) (b (* (1+ i) (/ +tau+ 40f0))) (r 64500f0)
            (ax (* r (cos a))) (ay (* r (sin a))) (bx (* r (cos b))) (by (* r (sin b))))
-      ;; From outside, the piece right in front of the camera is left out, or it would hide the fight.
-      (when (let ((near (if (> (+ (expt (eye-x s) 2) (expt (eye-y s) 2)) 4.1f9) 13000f0 0f0))) (or (> (depth-of s ax ay 0f0) near) (> (depth-of s bx by 0f0) near)))
+      ;; Like a stage, the arena is open on the camera's side: from outside, only the stripe on the ground is left of the wall.
+      (if (> (+ (* (eye-x s) (cos (/ (+ a b) 2))) (* (eye-y s) (sin (/ (+ a b) 2)))) 64300f0)
+       (when (or (plusp (depth-of s ax ay 0f0)) (plusp (depth-of s bx by 0f0)))
+        (with-corners (s)
+          (let ((cr (* 200f0 tr)) (cg (* 144f0 tg)) (cb (* 76f0 tb)) (k 1.013f0))
+            (corner s ax ay 0f0 0f0 0f0 cr cg cb) (corner s bx by 0f0 127.9f0 0f0 cr cg cb) (corner s (* k bx) (* k by) 0f0 127.9f0 63.9f0 cr cg cb) (corner s (* k ax) (* k ay) 0f0 0f0 63.9f0 cr cg cb)))
+        (polygon s *hazard* :bias 30000))
+       (when (or (plusp (depth-of s ax ay 0f0)) (plusp (depth-of s bx by 0f0)))
         (loop for (z0 z1 texture c) in `((0f0 1900f0 ,(aref *floors* 0) (118f0 96f0 116f0)) (1900f0 2700f0 ,*hazard* (222f0 160f0 84f0)))
               for (cr cg cb) = (list (* tr (first c)) (* tg (second c)) (* tb (third c)))
               do (with-corners (s)
@@ -572,7 +604,7 @@
           (let ((fr (frame ax ay 0 (+ a +pi+))))
             (box s fr *vents* '(96 84 104) -500 500 -500 500 0 12000 :in-x 260 :in-y 260)
             (box s fr *vents* '(120 106 124) -300 900 -1500 1500 12000 13400)
-            (box s fr *plain* '(255 226 178) 900 940 -1300 1300 12200 13200 :bright t))))))))
+            (box s fr *plain* '(255 226 178) 900 940 -1300 1300 12200 13200 :bright t)))))))))
 (defun hidden-by-p (p ex ey mech)
   "True if the pillar P stands between the camera and MECH, or right in front of the camera."
   (let* ((dx (- (f (s:mech-x mech)) ex)) (dy (- (f (s:mech-y mech)) ey)) (px (- (f (sp:thing-x p)) ex)) (py (- (f (sp:thing-y p)) ey))
@@ -863,8 +895,7 @@
                (loop for m across (s:frame-mechs frame) for ox = (- (f (s:mech-x m)) mx) for oy = (- (f (s:mech-y m)) my)
                      do (setf back (max back (- (/ (abs (- (* oy c) (* ox n))) 0.52f0) (+ (* ox c) (* oy n))))))
                (let* ((ex (- mx (* back c))) (ey (- my (* back n))) (past (max 0f0 (- (sqrt (+ (* ex ex) (* ey ey))) 60000f0))))
-                 ;; The wall is low. From outside, the camera rises a little to see over it.
-                 (look s ex ey (+ 1500f0 (* 5200f0 opening) (* 0.16f0 back) (min 2500f0 past) (* 0.12f0 past)) (+ mx (* sway n)) (- my (* sway c)) (+ 2000f0 shake (* 0.3f0 (+ az bz))) :width 1.25f0))))))))))
+                 (look s ex ey (+ 1500f0 (* 5200f0 opening) (* 0.16f0 back) (* 0.05f0 past)) (+ mx (* sway n)) (- my (* sway c)) (+ 2000f0 shake (* 0.3f0 (+ az bz))) :width 1.25f0))))))))))
 
 (defun draw (s film time &key (view :side) (turn 0f0))
   "Paint FILM at TIME, in ticks. TURN swings the camera round, in radians."
