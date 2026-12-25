@@ -32,7 +32,10 @@
     (flet ((part-button (at part)
              (let* ((id (p:part-id part)) (has (member id owned :test #'string=)) (on (member id build :test #'string=)))
                (if has
-                   (button v c at row (short-name part) (lambda () (setf (looking v) id) (b:refit b id) (ui-invalidate v)) :on on)
+                   (let ((next (button v c at row (short-name part) (lambda () (setf (looking v) id (fresh v) (remove id (fresh v) :test #'string=)) (b:refit b id) (ui-invalidate v)) :on on)))
+                     ;; Just won, and not touched yet
+                     (when (member id (fresh v) :test #'string=) (canvas-stroke-rect c at row (- next at 6) 24 1 +gold+))
+                     next)
                    ;; Not won yet: it can be read about, but not fitted.
                    (let ((wide (+ 18 (* cell (length (short-name part))))))
                      (canvas-stroke-rect c at row wide 24 1 (if (string= id (looking v)) +faint+ +ring+)) (put v c (+ at 9) (+ row 4) +faint+ (short-name part))

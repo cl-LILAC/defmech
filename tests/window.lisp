@@ -80,7 +80,7 @@
       (loop until (b:beaten-p b) repeat 15 do (press "New start"))
       (assert (b:beaten-p b)) (key #\Space) (assert (not (over-p v))) (key #xff57) (assert (over-p v)) (shot "won")
       ;; The prizes, the garage and the next rival.
-      (assert (b:bench-prizes b)) (press "Fit them") (assert (eq :garage (tab v)))
+      (assert (b:bench-prizes b)) (press "See the parts") (assert (eq :garage (tab v)))
       (press "Slab") (assert (string= "steel" (second (b:bench-build b)))) ; not won: only explained
       (press "Skater") (press "Survey") (assert (b:rebuilt-p b)) (assert (equal '("survey") (p:build-chips (b:bench-build b)))) (shot "garage")
       (press "Rivals") (shot "rivals") (press "KITE") (assert (string= "kite" (b:rival-id b))) (assert (eq :arena (tab v))) (shot "kite")

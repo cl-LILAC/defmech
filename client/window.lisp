@@ -30,6 +30,8 @@
    (guide :initform :auto :accessor guide)      ; :AUTO shows the manual while typing
    (tab :initform :arena :accessor tab)         ; :ARENA, :GARAGE or :RIVALS
    (seen :initform 0 :accessor seen) (seen-of :initform nil :accessor seen-of) ; how much of this fight the player has watched
+   (hurry :initform nil :accessor hurry)         ; did the player ask for the end?
+   (fresh :initform nil :accessor fresh)         ; parts just won, marked in the garage
    (dealt :initform nil :accessor dealt) (leaf :initform 0 :accessor leaf) ; what the last card button did, and the page of cards
    (looking :initform "walker" :accessor looking) ; the part explained in the garage
    (reading :initform 0 :accessor reading) (over :initform nil :accessor over) ; scroll of the rival's program, and where the pointer is
@@ -91,7 +93,7 @@
           (t tick))))
 (defun settled-p (v)
   "Is the kill, if there is one on screen, over?"
-  (let ((end (s:fight-end (b:bench-fight (bench v)))) (time (showing v))) (or (< time end) (>= time (min (k:film-last (film-of v)) (+ end 40))))))
+  (let ((end (s:fight-end (b:bench-fight (bench v)))) (time (showing v))) (or (hurry v) (< time end) (>= time (min (k:film-last (film-of v)) (+ end 40))))))
 (defun watched (v)
   "Note how far the fight on screen has been watched, and return it. The end stays a surprise."
   (let* ((b (bench v)) (fight (b:bench-fight b)))
@@ -99,7 +101,10 @@
     ;; The verdict waits until the blast has been seen.
     (setf (seen v) (max (seen v) (if (settled-p v) (b:bench-tick b) (min (b:bench-tick b) (1- (s:fight-end fight))))))))
 (defun over-p (v) (= (watched v) (s:fight-end (b:bench-fight (bench v)))))
-(defun set-playing (v on) (setf (playing-p v) on) (start-clock v) (ui-invalidate v))
+(defun set-playing (v on) (setf (playing-p v) on (hurry v) nil) (start-clock v) (ui-invalidate v))
+(defun go-to-end (v)
+  "The verdict at once, while the last blow still plays."
+  (b:seek (bench v) most-positive-fixnum) (set-playing v t) (setf (hurry v) t))
 (defun go-to (v tick) (b:seek (bench v) tick) (set-playing v nil))
 (defun toggle-play (v)
   (let ((b (bench v)))
@@ -367,6 +372,9 @@
     (canvas-fill-rect c left (+ y 4) (min (- w (* 10 (cell v))) (floor (* value (- w (* 10 (cell v)))) full)) 9 rgba)
     (put v c (- (+ x w) (* 3 (cell v))) y +ink+ (format nil "~3d" value))))
 
+(defun revealed-p (v)
+  "May the rival's program be shown? A win that has not been watched yet must not give itself away."
+  (let ((b (bench v))) (and (b:beaten-p b) (or (null (b:bench-prizes b)) (over-p v)))))
 (defun armor-before (v who)
   "The armor WHO had a moment ago, running down to what it has now."
   (let* ((time (showing v)) (fight (b:bench-fight (bench v))) (now (s:mech-armor (aref (s:frame-mechs (b:now (bench v))) who))))
@@ -375,7 +383,7 @@
                      (+ now (* (- was now) (min 1 (/ (- 24 age) 12))))))))
 (defun draw-status (v c x y w who)
   (let* ((b (bench v)) (m (aref (s:frame-mechs (b:now b)) who)) (orders (current-orders b who)) (row (+ y 42))
-         (known (or (zerop who) (b:beaten-p b))) (full (p:spec-armor (s:mech-spec m))))
+         (known (or (zerop who) (revealed-p v))) (full (p:spec-armor (s:mech-spec m))))
     (put v c x y (if (zerop who) +ours+ +theirs+) (if (zerop who) "YOU" (let ((name (b:rival-name b))) (subseq name 0 (min 8 (length name))))))
     (let* ((name (* 9 (cell v))) (half (floor (- w name) 2)))
       (draw-gauge v c (+ x name) y half "armor" (s:mech-armor m) (if (zerop who) +ours+ +theirs+) full (armor-before v who))
@@ -531,7 +539,7 @@
     (format nil "~a carries ~:[what your first mech carried~;~:*~a~]." (b:rival-name b) (and ids (string-downcase (part-names ids))))))
 (defun draw-rival (v c x y w h)
   "The rival's source once it is won, and what the last fight showed."
-  (let* ((b (bench v)) (name (b:rival-name b)) (rows (floor (- h 36) +line+)) (won (b:beaten-p b)) (source (and won (not (reporting v)))))
+  (let* ((b (bench v)) (name (b:rival-name b)) (rows (floor (- h 36) +line+)) (won (revealed-p v)) (source (and won (not (reporting v)))))
     (box c x y w h +panel+)
     (put v c (+ x 10) (+ y 7) +theirs+ (if source (format nil "~a'S PROGRAM" name) "THIS FIGHT"))
     (hit v x y w h (list :rival))
@@ -571,7 +579,7 @@
                (put v c (+ bx 14) (+ by 34) +theirs+ (fit v (format nil "~a: \"~a\"" (la:rival-pilot entry) (la:rival-yields entry)) (- wide 28)))
                (put v c (+ bx 14) (+ by 58) +dim+ "You take") (loop for l in lines for i from 0 do (put v c (+ bx 14 (* 9 cell)) (+ by 58 (* i +line+)) +ink+ l))
                ;; The camera must not take these clicks, so they go in front of it.
-               (let ((next (button v c (+ bx 14) (- (+ by tall) 34) "Fit them" (lambda () (setf (looking v) (first (b:bench-prizes b))) (b:prizes-seen b) (enter v :garage)))))
+               (let ((next (button v c (+ bx 14) (- (+ by tall) 34) "See the parts" (lambda () (setf (looking v) (first (b:bench-prizes b)) (fresh v) (copy-list (b:bench-prizes b))) (b:prizes-seen b) (enter v :garage)))))
                  (button v c next (- (+ by tall) 34) (if (= (length (b:bench-beaten b)) (length la:+rivals+)) "And now?" "Next rival") (lambda () (b:prizes-seen b) (enter v :rivals))))))
             ((and over (not (b:beaten-p b)) (null (b:bench-joined b)) (eql 0 (s:fight-winner (b:bench-fight b))))
              (let* ((wide (min (- w 20) (* 56 cell))) (tall 98) (bx (+ x (floor (- w wide) 2))) (by (- (+ y h) tall 12)))
@@ -599,7 +607,7 @@
       (setf bx (button v c bx by (if (playing-p v) "Pause" "Play") (lambda () (toggle-play v))))
       (setf bx (button v c bx by "< Hit" (lambda () (jump v -1))))
       (setf bx (button v c bx by "Hit >" (lambda () (jump v 1))))
-      (setf bx (button v c bx by "End" (lambda () (go-to v most-positive-fixnum))))
+      (setf bx (button v c bx by "End" (lambda () (go-to-end v))))
       (setf bx (button v c bx by (format nil "~dx" (pace v)) (lambda () (change-speed v))))
       (setf bx (button v c bx by "Edit cause" (lambda () (edit-cause v))))
       (setf bx (button v c bx by "Camera" (lambda () (next-camera v))))
@@ -630,7 +638,7 @@
       (put v c right (+ y 11) +ours+ "YOUR PROGRAM")
       (cond ((or (b:stale-p b) (b:rebuilt-p b)) (put v c (+ right (* 14 (cell v))) (+ y 11) +gold+ "changed since this fight"))
             (orders (put v c (+ right (* 14 (cell v))) (+ y 11) (if (l:orders-stalled orders) +theirs+ +dim+)
-                         (format nil "~:[~d of ~d steps~;out of steps: ~*~d is all it has~]" (l:orders-stalled orders) (l:orders-steps orders) steps))))
+                         (format nil "~:[~d of ~d steps this tick~;out of steps: ~*~d is all it has~]" (l:orders-stalled orders) (l:orders-steps orders) steps))))
       (draw-program v c right (+ y 38) pane code-h)
       (put v c right (+ y 44 code-h) (cond (words +mint+) (bad +theirs+) (t +dim+))
            (fit v (cond (words (format nil "Tab: ~{~a~^  ~}" words))
@@ -726,7 +734,7 @@
           ((logtest #x4c mods) nil)
           ((= ks 32) (toggle-play v) t)
           ((= ks #xff51) (go-to v (- tick step)) t) ((= ks #xff53) (go-to v (+ tick step)) t)
-          ((= ks #xff50) (go-to v 0) t) ((= ks #xff57) (go-to v most-positive-fixnum) t)
+          ((= ks #xff50) (go-to v 0) t) ((= ks #xff57) (go-to-end v) t)
           ((= ks (char-code #\[)) (jump v -1) t) ((= ks (char-code #\])) (jump v 1) t)
           ((= ks (char-code #\e)) (edit-cause v) t)
           ((= ks (char-code #\c)) (next-camera v) t)

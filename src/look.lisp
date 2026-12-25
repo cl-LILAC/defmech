@@ -559,7 +559,8 @@
   (dotimes (i 40)
     (let* ((a (* i (/ +tau+ 40f0))) (b (* (1+ i) (/ +tau+ 40f0))) (r 64500f0)
            (ax (* r (cos a))) (ay (* r (sin a))) (bx (* r (cos b))) (by (* r (sin b))))
-      (when (or (plusp (depth-of s ax ay 0f0)) (plusp (depth-of s bx by 0f0)))
+      ;; From outside, the piece right in front of the camera is left out, or it would hide the fight.
+      (when (let ((near (if (> (+ (expt (eye-x s) 2) (expt (eye-y s) 2)) 4.1f9) 13000f0 0f0))) (or (> (depth-of s ax ay 0f0) near) (> (depth-of s bx by 0f0) near)))
         (loop for (z0 z1 texture c) in `((0f0 1900f0 ,(aref *floors* 0) (118f0 96f0 116f0)) (1900f0 2700f0 ,*hazard* (222f0 160f0 84f0)))
               for (cr cg cb) = (list (* tr (first c)) (* tg (second c)) (* tb (third c)))
               do (with-corners (s)
