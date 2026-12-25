@@ -1,2 +1,2 @@
-;mech: brandt-treads brandt-foil kestrel-laser kestrel-lance snare lumen-decoy kick spider flush brandt-cell abacus sentry memory dice
-(boost left) (when (< (distance rival) 14) (fire right-arm))
+;mech: brandt-treads foil carbine kestrel-lance kestrel-mortar lumen-decoy kick spider brandt-fan brandt-cell slate solo memory
+(when (and (< (heat) 55) (< (off-aim) 20)) (fire right-arm)) (boost left) (move (+ (bearing rival) 45)) (when (< (distance rival) 16) (fire right-arm))
