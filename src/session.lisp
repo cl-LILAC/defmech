@@ -48,7 +48,11 @@
   "Has the player won the right to read this program? A card hides nothing."
   (and (or (card-id-p id) (member id (bench-beaten bench) :test #'string=)) t))
 (defun open-p (bench rival) (la:open-p rival (bench-beaten bench)))
-(defun bench-owned (bench) (la:owned (bench-beaten bench) (bench-extra bench)))
+(defun bench-owned (bench)
+  "Every part the player has: the first mech, prizes from beaten rivals, and a maker's part for each mark reached."
+  (la:owned (bench-beaten bench)
+            (append (bench-extra bench)
+                    (loop for (id . marks) in (bench-marks bench) for r = (la:find-rival id) when r append (la:bonus-for r marks)))))
 (defun save (bench)
   (when (bench-directory bench)
     (write-text (save-file bench "pilot.lisp") (bench-text bench))
@@ -276,7 +280,7 @@ player's save, or NIL to keep nothing."
   "Go back to the program and parts that beat this rival."
   (multiple-value-bind (text build) (winning-program bench)
     (when text (setf (bench-build bench) build) (edit bench text 0) (check-text bench) t)))
-(defparameter +rounds+ #(2 2 2 2 2 2 2 3 4) "Starts one program has to win in a row to beat a rival, for each group. Fewer could be luck.")
+(defparameter +rounds+ #(2 2 2 3 3 4) "Starts one program has to win in a row to beat a rival, for each group. Fewer could be luck.")
 (defun rounds-needed (bench) (aref +rounds+ (la:rival-group (bench-entry bench))))
 (defun rounds-won (bench) (length (third (bench-round bench))))
 (defun count-round (bench fight)

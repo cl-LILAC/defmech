@@ -308,7 +308,8 @@ side finds an arm before it finds the body. A shield takes what comes from the f
       (loop for (s u) across +place-at+ for i from 0 do
         (let ((miss (- (+ (abs (- side s)) (abs (- up u))) (if (= i 5) 650 0)))) ; the body is the biggest thing there
           (when (and (< miss least) (or (= i 5) (plusp (limb foe i)))) (setf best i least miss))))
-      (cond ((and front (< side 600) (plusp (limb foe 0)) (svref (p:spec-guards (mech-spec foe)) 0) (/= best 4)) 0)
+      (cond ((p:weapon-pierce (shot-weapon shot)) 5) ; it goes through whatever is in the way
+            ((and front (< side 600) (plusp (limb foe 0)) (svref (p:spec-guards (mech-spec foe)) 0) (/= best 4)) 0)
             ((and front (> side -600) (plusp (limb foe 1)) (svref (p:spec-guards (mech-spec foe)) 1) (/= best 4)) 1)
             ;; A missile goes for the middle. Only a shield gets in its way.
             ((eq :missile (shot-kind shot)) 5)
@@ -328,6 +329,12 @@ side finds an arm before it finds the body. A shield takes what comes from the f
         (setf (mech-armor foe) (max 0 (- (mech-armor foe) (max 1 (floor amount 2))))
               amount (min amount (limb foe place)) (aref (mech-limbs foe) place) (- (limb foe place) amount)))
     (setf (mech-energy foe) (max 0 (- (mech-energy foe) (* 100 (p:weapon-drain (shot-weapon shot))))))
+    ;; Some weapons heat what they hit, and some shove it.
+    (incf (mech-heat foe) (p:weapon-burn (shot-weapon shot)))
+    (let ((push (p:weapon-push (shot-weapon shot))))
+      (when (plusp push)
+        (let ((d (max 1 (len (shot-dx shot) (shot-dy shot)))))
+          (incf (mech-vx foe) (truncate (* push (shot-dx shot)) d)) (incf (mech-vy foe) (truncate (* push (shot-dy shot)) d)))))
     (push (make-event :kind (if (member (shot-kind shot) '(:shell :stab)) :hit :blast) :who who :amount amount
                       :cause (shot-cause shot) :rear rear :weapon (shot-kind shot) :place place)
           (frame-events frame))
@@ -338,7 +345,7 @@ side finds an arm before it finds the body. A shield takes what comes from the f
   (let* ((me (aref (frame-mechs frame) who)) (spec (mech-spec me)) (boost (l:orders-boost orders)))
     (when (and (l:orders-vent orders) (p:spec-vent spec) (zerop (mech-vent me)) (>= (mech-energy me) (p:spec-vent-energy spec)))
       (decf (mech-energy me) (p:spec-vent-energy spec))
-      (setf (mech-vent me) 300 (mech-heat me) (max 0 (- (mech-heat me) (p:spec-vent spec))))
+      (setf (mech-vent me) (p:spec-vent-rest spec) (mech-heat me) (max 0 (- (mech-heat me) (p:spec-vent spec))))
       (push (make-event :kind :vent :who who :cause (l:orders-vent orders)) (frame-events frame)))
     (when (and boost (zerop (mech-legs me)) (zerop (mech-z me)) (plusp (limb me 4)) ; wrecked legs cannot burst or jump
                (>= (mech-energy me) (p:spec-dash-energy spec)))
