@@ -115,7 +115,7 @@
      (("mod") "(mod a b)" "What is left of a after taking out b as often as it fits. With clock it makes things take turns."
       "(circle (if (< (mod (clock) 60) 30) left right))" "(mod 17 5)")
      (("spot") "(spot thing angle metres)"
-      "A place measured from a thing and the way it faces, at the same height. You can move, turn or fire at it like any other thing."
+      "A place measured from a thing and the way it faces, at the same height. Angles go clockwise: right is 90. You can move, turn or fire at it like any other thing."
       "(move (spot rival back 8))" "(distance (spot rival back 8))" "(spot rival back 8)")
      (("least" "most") "(least measure things)"
       "The thing for which a function gives the smallest number, or the largest."

@@ -80,7 +80,7 @@
       (loop until (b:beaten-p b) repeat 15 do (press "New start"))
       (assert (b:beaten-p b)) (key #\Space) (assert (not (over-p v))) (key #xff57) (assert (over-p v)) (shot "won")
       ;; The prizes, the garage and the next rival.
-      (assert (b:bench-prizes b)) (press "Fit them") (assert (eq :garage (tab v)))
+      (assert (b:bench-prizes b)) (press "See the parts") (assert (eq :garage (tab v)))
       (press "Slab") (assert (string= "steel" (second (b:bench-build b)))) ; not won: only explained
       (press "Skater") (press "Survey") (assert (b:rebuilt-p b)) (assert (equal '("survey") (p:build-chips (b:bench-build b)))) (shot "garage")
       (press "Rivals") (shot "rivals") (press "KITE") (assert (string= "kite" (b:rival-id b))) (assert (eq :arena (tab v))) (shot "kite")
@@ -88,7 +88,8 @@
       (press "Rivals") (shot "rivals-all") (press "EVAL") (key #\Space) (go-to v 200) (shot "eval")
       ;; A card of the present mech, fought and loaded.
       (press "Cards") (press "Make a card") (pump 3) (assert (= 1 (length (b:cards b)))) (press "Try them all") (assert (b:bench-duels b)) (shot "cards")
-      (press (la:rival-name (first (b:cards b)))) (assert (eq :arena (tab v))) (key #\Space) (press "Cards") (press "Load") (assert (null (b:bench-problem b)))
+      (b:edit b (format nil "; Two~%~a" (b:bench-text b)) 0) (press "Make a card") (pump 3) (assert (= 2 (length (b:cards b)))) (press "League") (loop until (b:league-done-p (league v)) repeat 400 do (pump 1)) (assert (b:league-done-p (league v))) (assert (not (moving-p s))) (shot "league")
+      (press "Back to the cards") (b:undo b) (press (la:rival-name (first (b:cards b)))) (assert (eq :arena (tab v))) (key #\Space) (press "Cards") (press "Load") (assert (null (b:bench-problem b)))
       (press "Garage") (dolist (p p:+parts+) (setf (looking v) (p:part-id p)) (ui-invalidate v) (pump 2))
       (b:refit b "eye") (b:refit b "slab") (b:refit b "rail") (b:refit b "swarm") (b:refit b "obsidian") (assert (b:buildable-p b)) (pump 3) (shot "heavy")
       (run-fight v) (assert (eq :garage (tab v))) (b:refit b "treads") (assert (null (b:buildable-p b))) (press "Fight") (assert (eq :arena (tab v)))

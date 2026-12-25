@@ -94,6 +94,9 @@ later. Put someone else's card in `~/.local/share/defmech/cards/` and it turns u
 in the Cards tab, ready to fight. Its program goes through the same reader as yours
 and can do nothing but give orders to a mech. Cards win you no parts.
 
+"League" lets every card fight every other and shows who beats whom. The best
+leagues have no best mech.
+
 ## The language
 
 A small Lisp with one namespace, lexical scope and functions as values. It has
