@@ -297,6 +297,7 @@
 (flet ((said (text) (handler-case (progn (l:parse text) nil) (l:pilot-error (e) (l:pilot-error-text e)))))
   (check (string= "ready? needs 1 input, like (ready? boosters)." (said "(ready?)")))
   (check (search "like (distance rival)." (said "(distance)")))
+  (check (search "whole numbers" (said "(when (< (heat) 0.5) (fire))")))
   (loop for (word . rest) in l:+vocabulary+ for least = (third rest)
         when (and least (plusp least) (not (member word '("macro" "state" "define") :test #'string=))) do (check (search (format nil "(~a " word) (said (format nil "(~a)" word))))))
 (dolist (r la:+rivals+) (check (<= 20 (length (la:rival-hint r)) 100)))
@@ -308,6 +309,11 @@
 (let* ((build (la:rival-build (la:find-rival "hammer")))
        (f (s:play (l:parse "(advance) (when (< (heat) 70) (fire))") (l:parse "(advance) (fire)") 5 :specs (list (p:spec-of p:+basic+) (p:spec-of build)))))
   (check (find-if (lambda (line) (search "They only reach 19 m, and yours reach 121." line)) (b:report f))))
+;;; A rule that never acted is named, and so is the clock.
+(let ((f (s:play (l:parse "(circle right) (define (hop) (boost up)) (when (> (distance rival) 500) (hop) (dodge left)) (when (> (heat) 200) (fire))") (l:parse "(retreat)") 3)))
+  (let ((text (format nil "~{~a~%~}" (b:report f))))
+    (check (search "Time ran out after 75 s. You both had as much armor left" text)) (check (search "(boost up) and (dodge left) never did anything." text))
+    (check (search "You never fired." text)) (check (not (search "(circle right)" text)))))
 ;;; Bench
 (let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))) (programs (merge-pathnames "programs/rivals/" (uiop:getcwd))))
   (flet ((fresh () (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))
@@ -325,7 +331,8 @@
       (b:seek b 40) (b:fight-on b) (check (eql 40 (b:bench-joined b))) (check (not (b:beaten-p b)))
       (b:new-start b) (check (not (b:beaten-p b))) (b:fight b) (check (<= (b:rounds-won b) 1)) (loop until (b:beaten-p b) repeat 15 do (b:new-start b))
       (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey") (b:bench-prizes b) :test #'string=)))
-      (check (= 100 (reduce #'+ (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
+      (check (= 100 (reduce #'+ (subseq (b:try-many b) 0 3)))) (check (= 4 (length (b:bench-score b)))) (b:edit b (format nil "~a " (b:bench-text b)) 0) (check (= 6 (length (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
+      (check (equal "orbit" (car (first (b:try-ladder b))))) (check (= 1 (length (b:bench-sweep b)))) (check (= 1 (b:bench-whole b)))
       ;; A new part, a new word, and what happens when it goes.
       (check (null (b:rebuilt-p b))) (b:refit b "skater") (check (b:rebuilt-p b)) (check (null (b:fight-on b))) (check (b:fight b)) (check (b:bench-prizes b)) (b:prizes-seen b) (check (null (b:bench-prizes b)))
       (b:edit b "(move (spot rival back 8)) (fire)" 0) (check (b:bench-problem b)) (b:refit b "survey") (check (null (b:bench-problem b)))

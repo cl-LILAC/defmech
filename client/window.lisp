@@ -299,6 +299,13 @@
                             (ty (max (+ y 4) (min (- (+ y h) 20) (- sy 18)))))
                        (canvas-fill-rect c (- tx 4) (1- ty) (+ wide 8) 18 #x100e15c0)
                        (put v c tx ty rgba text))))))
+        ;; A cross where the cannon aims, if that is a place and not a thing. It shows whether a prediction is any good.
+        (let* ((orders (current-orders b 0)) (order (and orders (l:orders-cannon orders))) (to (and order (l:order-toward order))))
+          (when (and (sp:thing-p to) (eq :spot (sp:thing-name to)))
+            (multiple-value-bind (px py) (place (sp:thing-x to) (sp:thing-y to) (+ (sp:thing-z to) (sp:thing-middle to)))
+              (when px
+                (loop for (x y w h) in '((-12 -1 8 2) (5 -1 8 2) (-1 -12 2 8) (-1 5 2 8)) do
+                  (canvas-fill-rect c (+ px x -1) (+ py y -1) (+ w 2) (+ h 2) #x0b0a0fff) (canvas-fill-rect c (+ px x) (+ py y) w h +gold+))))))
         ;; The open page of the manual is also shown in the arena.
         (let* ((entry (and (guide-p v) (m:lookup (word v)))) (about (and entry (m:entry-about entry) (ask v (m:entry-about entry)))))
           (when about
@@ -507,7 +514,7 @@
                                            (if (over-p v) (mapcar (lambda (s) (cons s +ink+)) (summary v)) (list (cons "Watch it to the end, or press End." +ink+)))
                                            (when (and (over-p v) (not (eql 0 (s:fight-winner (b:bench-fight b))))) (list (cons "Fight plays this same start again. New start brings another." +dim+)))
                                            (unless won (list (cons (rival-kit b) +dim+)
-                                                             (cons (format nil "Win ~r starts in a row with one program to read its program and take its parts." b:+rounds+) +dim+))))
+                                                             (cons (format nil "Win ~r starts in a row with one program to read its program and take its parts." (b:rounds-needed b)) +dim+))))
               with row = 0
               do (dolist (line (wrap text (floor (- w 20) (cell v))))
                    (when (< row rows) (put v c (+ x 10) (+ y 28 (* row +line+)) rgba line))
@@ -525,17 +532,17 @@
             ((and (= tick end) (b:bench-prizes b))
              (let* ((entry (b:bench-prized b)) (wide (min (- w 20) (* 62 cell))) (lines (wrap (part-names (b:bench-prizes b)) (- (floor wide cell) 14))) (tall (+ 116 (* +line+ (length lines)))) (bx (+ x (floor (- w wide) 2))) (by (- (+ y h) tall 12)))
                (canvas-fill-rect c bx by wide tall #x14121af0) (canvas-stroke-rect c bx by wide tall 1 +gold+)
-               (put v c (+ bx 14) (+ by 12) +gold+ (format nil "~a IS BEATEN" (la:rival-name entry)))
+               (put v c (+ bx 14) (+ by 12) +gold+ (format nil "~a IS BEATEN~:[~;, AND SO ARE ALL THE OTHERS~]" (la:rival-name entry) (= (length (b:bench-beaten b)) (length la:+rivals+))))
                (put v c (+ bx 14) (+ by 34) +theirs+ (fit v (format nil "~a: \"~a\"" (la:rival-pilot entry) (la:rival-yields entry)) (- wide 28)))
                (put v c (+ bx 14) (+ by 58) +dim+ "You take") (loop for l in lines for i from 0 do (put v c (+ bx 14 (* 9 cell)) (+ by 58 (* i +line+)) +ink+ l))
                ;; The camera must not take these clicks, so they go in front of it.
                (let ((next (button v c (+ bx 14) (- (+ by tall) 34) "Fit them" (lambda () (setf (looking v) (first (b:bench-prizes b))) (b:prizes-seen b) (enter v :garage)))))
-                 (button v c next (- (+ by tall) 34) "Next rival" (lambda () (b:prizes-seen b) (enter v :rivals))))))
+                 (button v c next (- (+ by tall) 34) (if (= (length (b:bench-beaten b)) (length la:+rivals+)) "And now?" "Next rival") (lambda () (b:prizes-seen b) (enter v :rivals))))))
             ((and (= tick end) (not (b:beaten-p b)) (null (b:bench-joined b)) (eql 0 (s:fight-winner (b:bench-fight b))))
              (let* ((wide (min (- w 20) (* 56 cell))) (tall 98) (bx (+ x (floor (- w wide) 2))) (by (- (+ y h) tall 12)))
                (canvas-fill-rect c bx by wide tall #x14121af0) (canvas-stroke-rect c bx by wide tall 1 +gold+)
-               (put v c (+ bx 14) (+ by 12) +gold+ (format nil "ROUND ~d OF ~d IS YOURS" (b:rounds-won b) b:+rounds+))
-               (put v c (+ bx 14) (+ by 34) +theirs+ (fit v (format nil "~a: \"Once could be luck. Do it again.\"" (la:rival-pilot entry)) (- wide 28)))
+               (put v c (+ bx 14) (+ by 12) +gold+ (format nil "ROUND ~d OF ~d IS YOURS" (b:rounds-won b) (b:rounds-needed b)))
+               (put v c (+ bx 14) (+ by 34) +theirs+ (fit v (format nil "~a: \"~a\"" (la:rival-pilot entry) (if (= 1 (b:rounds-won b)) "Once could be luck. Do it again." "Luck does not last this long. Does it?")) (- wide 28)))
                (button v c (+ bx 14) (- (+ by tall) 34) "Once more" (lambda () (run-fight v #'b:new-start)))))
             ((= tick end)
              (say (outcome b) (+ y 12) (if (eql 0 (s:fight-winner (b:bench-fight b))) +gold+ +ink+))
@@ -590,8 +597,8 @@
       (draw-program v c right (+ y 38) pane code-h)
       (put v c right (+ y 44 code-h) (cond (words +mint+) (bad +theirs+) (t +dim+))
            (fit v (cond (words (format nil "Tab: ~{~a~^  ~}" words))
-                        (bad) (t (destructuring-bind (&optional wins losses draws before) (b:bench-score b)
-                                   (cond (wins (format nil "100 other starts: ~d won, ~d lost, ~d drawn.~@[ Last time ~d won.~]" wins losses draws before))
+                        (bad) (t (destructuring-bind (&optional wins losses draws left before left-before) (b:bench-score b)
+                                   (cond (wins (format nil "~d won, ~d lost, ~d drawn. It kept ~d armor.~@[ Before: ~d won, ~d armor.~]" wins losses draws left before left-before))
                                          ((typing-p v) "Ctrl+Enter fights. Alt+Up, Alt+Down change a number.")
                                          (t "Click the program to edit. F1 opens the manual.")))))
                 pane))

@@ -53,8 +53,8 @@
       "Metres a second."
       "(when (< (speed rival) 3) (fire rack))" "(speed rival)" "rival")
      (("course") "(course)  (course thing)"
-      "Which way a thing is travelling, in degrees from where it faces. With spot you can aim where it will be."
-      "(fire cannon (spot rival (course rival) 3))" "(course rival)" "rival")
+      "Which way a thing is travelling, in degrees from where it faces. Shells fly 81 metres a second, so this aims ahead."
+      "(fire cannon (spot rival (course rival) (/ (* (speed rival) (distance rival)) 81)))" "(course rival)" "rival")
      (("clear?") "(clear? thing)  (clear? a b)"
       "True if no pillar stands between you and a thing, or between two things."
       "(when (clear? rival) (fire))" "(clear? rival)" "rival")

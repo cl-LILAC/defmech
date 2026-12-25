@@ -16,6 +16,7 @@ case "${1:-}" in
     mkdir -p "$d"; rm -f "$d"/step* "$d"/reply* "$d"/ready
     setsid ./defmech --drive >"$d/log" 2>&1 </dev/null &
     echo $! >"$d/pid"
+    sleep 0.3 # until setsid has made the group that running looks for
     n=0; while [ ! -f "$d/ready" ]; do
       running && [ $n -lt 600 ] || { echo "It did not open. The end of the log:"; grep -v "^[0-9]*: " "$d/log" | tail -8; exit 1; }
       sleep 0.5; n=$((n + 1))

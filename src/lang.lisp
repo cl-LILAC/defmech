@@ -203,6 +203,7 @@ this mech cannot use it, or NIL."
                      ((position s +things+ :test #'string-equal) (new :thing (position s +things+ :test #'string-equal)))
                      ((assoc s +sides+ :test #'string-equal) (new :constant (cdr (assoc s +sides+ :test #'string-equal))))
                      ((entry s) (fail start "~a needs parentheses, like (~:*~a ...)." (string-downcase s)))
+                     ((and (find #\. s) (every (lambda (c) (or (digit-char-p c) (find c "+-."))) s)) (fail start "~a will not do. Mechs only count in whole numbers." s))
                      (t (fail start "This mech does not know the word ~a." s))))))
          (check-orders (raws scope)
            "A function named where an order belongs does nothing, so FIRE for (fire) is a slip."
