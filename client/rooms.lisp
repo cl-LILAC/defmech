@@ -164,7 +164,13 @@
       (put v c left row (if open +ours+ +faint+) (string-upcase group))
       (when (some (lambda (r) (b:beaten-p b (la:rival-id r))) members)
         (loop for title in '("words" "weight" "seconds") for k from 3 downto 1 do (put v c (- (+ x w) 14 (* k 10 cell) (- (* 1 cell))) row +faint+ title)))
-      (unless open (put v c text row +faint+ (format nil "Beat two rivals of ~(~a~) to come in here." (nth (1- number) la:+groups+))))
+      ;; What the group is about, or how to get in.
+      (put v c text row +faint+
+           (fit v (if open
+                      (nth number '("Moving, aiming and keeping cool." "Two hands and two shoulders." "Where a hit lands." "Energy: making it, holding it, spending it."
+                                    "What a radar sees, and what it can be told." "How a computer thinks."))
+                      (format nil "Beat four rivals of ~(~a~) to come in here." (nth (1- number) la:+groups+)))
+                (- (floor (- (+ x w) text) cell) 34)))
       (incf row 22)
       (dolist (r members)
         (let* ((beaten (b:beaten-p b (la:rival-id r))) (now (string= (la:rival-id r) (b:rival-id b))) (r r)

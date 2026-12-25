@@ -349,6 +349,23 @@
                   (let* ((text (format nil "-~d" (s:event-amount e))) (tx (+ px -10 (* 13 (- (mod past 5) 2)))))
                     (loop for (ox oy) in '((-1 0) (2 0) (0 -1) (0 1) (1 -1) (1 1)) do (put-only c (+ tx ox) (+ py oy) #x100a10ff text))
                     (dotimes (bold 2) (put-only c (+ tx bold) py (if (s:event-rear e) #xff6a5aff (if (zerop (s:event-who e)) +gold+ +ink+)) text))))))))
+        ;; What else just happened to a mech, in a word or two.
+        (loop with now = (floor time) for past from (max 1 (- now 40)) to now for age = (- time past) do
+          (let ((old (k:film-at film (1- past))) (new (k:film-at film past)))
+            (dotimes (who 2)
+              (let* ((a (aref (s:frame-mechs old) who)) (b (aref (s:frame-mechs new) who)) (sa (aref (s:frame-seen old) who)) (sb (aref (s:frame-seen new) who))
+                     (lost (find-if (lambda (e) (and (eq :lost (s:event-kind e)) (eql who (s:event-who e)))) (s:frame-events new)))
+                     (text (cond (lost (format nil "~a OFF" (nth (s:event-place lost) '("LEFT ARM" "RIGHT ARM" "LEFT SHOULDER" "RIGHT SHOULDER" "LEGS"))))
+                                 ((and (plusp (p:spec-energy (s:mech-spec b))) (< (s:mech-energy b) 100) (>= (s:mech-energy a) 100)
+                                       (>= (s:mech-energy (aref (s:frame-mechs (k:film-at film (max 0 (- past 45)))) who)) 1500))
+                                  "NO ENERGY")
+                                 ((and sa sb (s:sight-seen sa) (not (s:sight-seen sb))) "LOST SIGHT"))))
+                (when text
+                  (multiple-value-bind (px py) (spot who (+ 4300 (round (* 40 age))))
+                    (when px
+                      (let ((tx (- px (floor (* (cell v) (length text)) 2))))
+                        (loop for (ox oy) in '((-1 0) (1 0) (0 -1) (0 1)) do (put-only c (+ tx ox) (+ py oy) #x100a10ff text))
+                        (put-only c tx py (if lost #xff6a5aff +gold+) text)))))))))
         (dotimes (who 2)
           (cond ((zerop (s:mech-armor (aref mechs who)))) ; nothing more to say about it
                 ((plusp (s:mech-down (aref mechs who))) (label who 5400 "OVERHEATED" +gold+))
