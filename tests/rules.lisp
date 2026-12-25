@@ -259,6 +259,10 @@
           for half = (aref (s:frame-mechs (k:film-between film (+ tick 1/2))) 0)
           do (check (<= (min (s:mech-x one) (s:mech-x two)) (s:mech-x half) (max (s:mech-x one) (s:mech-x two))))
              (check (eq (k:film-at film tick) (k:film-between film tick))))
+    ;; The last blow is slow. The clock and the film agree in both directions, and time never runs back.
+    (loop for clock from 0 to (k:clock-of film (k:film-last film)) by 1/2 for time = (k:time-of film clock) for last = 0 then before for before = time
+          do (check (= clock (k:clock-of film time))) (check (>= time last)))
+    (check (= (k:clock-of film (k:film-last film)) (loop for tick from 0 below (k:film-last film) sum (k:tick-span film tick))))
     ;; What follows a kill belongs to the film. The fight does not know about it.
     (check (= (k:film-last film) (+ (s:fight-end fight) (if (some (lambda (m) (zerop (s:mech-armor m))) (s:frame-mechs (s:frame-at fight (s:fight-end fight)))) k::+aftermath+ 0))))
     (loop for tick from (s:fight-end fight) to (k:film-last film) by 9/2 do (k:draw a film tick :view view))
@@ -287,6 +291,13 @@
            (pillars (sp:arena-pillars (la:rival-arena r))) (path (format nil "tests/answers/~a.lisp" (la:rival-id r))) (answer (b:read-text path))
            (ids (rest (rest (uiop:split-string (string-trim " " (subseq answer 0 (position #\Newline answer))))))) (build (la::build-from (remove "" ids :test #'string=)))
            (wins (s:series (known answer build) theirs 40 :from 500 :specs (list (p:spec-of build) spec) :pillars pillars)))
+      ;; Every mark has a program in tests/marks that reaches it.
+      (loop for which in '("words" "weight" "seconds") for target in (la:rival-targets r) for key from 0 do
+        (multiple-value-bind (text build) (b::parse-card (b:read-text (format nil "tests/marks/~a-~a.lisp" (la:rival-id r) which)))
+          (let ((score (multiple-value-list (s:series (known text build) theirs 40 :from 1000 :specs (list (p:spec-of build) spec) :pillars pillars))))
+            (check (null (p:problem-with build))) (check (>= (first score) 26))
+            (check (<= (nth key (list (b:word-count text) (p:weight-of build) (round (seventh score) 3.3))) target)))))
+      (check (= 3 (length (la:rival-targets r))))
       (check (<= (count #\Newline text) 60)) (check (every (lambda (line) (<= (length line) 71)) (uiop:split-string text :separator '(#\Newline))))
       (check (subsetp build (la:reachable r) :test #'string=)) (check (null (p:problem-with build)))
       (unless (>= wins 24) (format t "The answer to ~a wins only ~d of 40.~%" (la:rival-id r) wins)) (check (>= wins 24))
@@ -342,6 +353,18 @@
       (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey") (b:bench-prizes b) :test #'string=)))
       (check (= 100 (reduce #'+ (subseq (b:try-many b) 0 3)))) (check (= 4 (length (b:bench-score b)))) (b:edit b (format nil "~a " (b:bench-text b)) 0) (check (= 6 (length (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
       (when (b:bench-lost b) (check (= (length (b:bench-lost b)) (- 100 (first (b:bench-score b))))) (check (b:watch-loss b)) (check (not (eql 0 (s:fight-winner (b:bench-fight b))))) (check (<= 1000 (b:bench-seed b) 1099)))
+      ;; Marks: the least words, weight and time of any mech that wins most starts. They are kept with their programs.
+      (check (= 4 (b:word-count (format nil "; two words (here)~%(when x ; no~% (fire))(launch)"))))
+      (let ((text (b:bench-text b)) (build (b:bench-build b)))
+        (b:edit b "(cond ((> (distance rival) 12) (advance)) (else (circle right))) (when (< (off-aim) 25) (fire))" 0)
+        (let* ((wins (first (b:try-many b))) (first (b:marks-of b "orbit")))
+          (check (eq (>= wins b:+worthy+) (and (b:bench-made b) t)))
+          (when first
+            (check (equal first (subseq (b:bench-made b) 0 3))) (check (= 14 (first first))) (check (= (p:weight-of build) (second first)))
+            (b:edit b (format nil "~a (vent) (retreat)" (b:bench-text b)) 0) (b:try-many b) (check (= 14 (first (b:marks-of b "orbit"))))
+            (check (equal (b:marks-of b "orbit") (b:marks-of (open*) "orbit"))) (check (b:use-mark b "orbit" 0)) (check (= 14 (b:word-count (b:bench-text b)))))
+          (check (null (b:use-mark b "hammer" 0))))
+        (b:edit b text 0))
       (check (equal "orbit" (car (first (b:try-ladder b))))) (check (= 1 (length (b:bench-sweep b)))) (check (= 1 (b:bench-whole b)))
       ;; A new part, a new word, and what happens when it goes.
       (check (null (b:rebuilt-p b))) (b:refit b "skater") (check (b:rebuilt-p b)) (check (null (b:fight-on b))) (check (b:fight b)) (check (b:bench-prizes b)) (b:prizes-seen b) (check (null (b:bench-prizes b)))

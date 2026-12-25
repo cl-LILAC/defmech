@@ -94,7 +94,7 @@
           (t tick))))
 (defun settled-p (v)
   "Is the kill, if there is one on screen, over?"
-  (let ((end (s:fight-end (b:bench-fight (bench v)))) (time (showing v))) (or (hurry v) (< time end) (>= time (min (k:film-last (film-of v)) (+ end 40))))))
+  (let ((end (s:fight-end (b:bench-fight (bench v)))) (time (showing v))) (or (hurry v) (< time end) (>= time (min (k:film-last (film-of v)) (+ end 26))))))
 (defun watched (v)
   "Note how far the fight on screen has been watched, and return it. The end stays a surprise."
   (let* ((b (bench v)) (fight (b:bench-fight b)))
@@ -116,7 +116,7 @@
     (let ((now (stamp)))
       ;; About 60 pictures a second are enough, however fast the screen is.
       (when (>= (- now (painted v)) (* 13/1000 internal-time-units-per-second))
-        (let ((time (+ (from v) (/ (floor (* 8 (pace v) s:+rate+ (- now (since v))) internal-time-units-per-second) 8))))
+        (let ((time (k:time-of (film-of v) (+ (k:clock-of (film-of v) (from v)) (/ (floor (* 8 (pace v) s:+rate+ (- now (since v))) internal-time-units-per-second) 8)))))
           (setf (painted v) now)
           (when (/= time (moment v))
             (setf (moment v) time)
@@ -538,6 +538,15 @@
   "What the rival carries that the first mech does not."
   (let ((ids (remove-if (lambda (id) (member id p:+basic+ :test #'string=)) (la:rival-build (b:bench-entry b)))))
     (format nil "~a carries ~:[what your first mech carried~;~:*~a~]." (b:rival-name b) (and ids (string-downcase (part-names ids))))))
+(defun marks-made (v)
+  "How the last hundred starts compare with the marks for this rival, as lines for the report."
+  (let* ((b (bench v)) (score (b:bench-score b)) (made (b:bench-made b)) (targets (la:rival-targets (b:bench-entry b))))
+    (when (and score targets (b:beaten-p b))
+      (if (null made)
+          (list (cons (format nil "Win ~d of 100 starts to set marks for words, weight and time." b:+worthy+) +dim+))
+          (loop for n in made for target in targets for new in (nthcdr 3 made) for which from 0
+                for unit in '("~a words" "Weight ~a" "~a seconds to win") for text = (format nil "~@?. The mark is ~a." unit (mark-text which n) (mark-text which target))
+                collect (cond ((<= n target) (cons (format nil "~a ~:[Reached.~;Reached!~]" text new) +gold+)) (new (cons (format nil "~a Your best." text) +mint+)) (t (cons text +dim+))))))))
 (defun draw-rival (v c x y w h)
   "The rival's source once it is won, and what the last fight showed."
   (let* ((b (bench v)) (name (b:rival-name b)) (rows (floor (- h 36) +line+)) (won (revealed-p v)) (source (and won (not (reporting v)))))
@@ -555,6 +564,7 @@
             (loop for (start . end) in (nthcdr (reading v) lines) for row from 0 below rows
                   do (draw-line-of-code v c (+ x 10) (+ y 28 (* row +line+)) text start end (- w 16)))))
         (loop for (text . rgba) in (append (when (or (b:bench-problem b) (b:buildable-p b)) (list (cons "Your mech cannot fight as it is. This is about the last fight." +gold+)))
+                                           (marks-made v)
                                            (if (over-p v) (mapcar (lambda (s) (cons s +ink+)) (summary v)) (list (cons "Watch it to the end, or press End." +ink+)))
                                            (when (and (over-p v) (not (eql 0 (s:fight-winner (b:bench-fight b))))) (list (cons "Fight plays this same start again. New start brings another." +dim+)))
                                            (unless won (list (cons (rival-kit b) +dim+)
@@ -652,7 +662,7 @@
       (let ((bx right))
         (setf bx (button v c bx by "Fight" (lambda () (run-fight v)) :off off))
         (setf bx (button v c bx by "Fight on from here" (lambda () (run-fight v #'b:fight-on)) :off (or off (b:rebuilt-p b))))
-        (setf bx (button v c bx by "Try 100 starts" (lambda () (b:try-many b) (ui-invalidate v)) :off off))
+        (setf bx (button v c bx by "Try 100 starts" (lambda () (b:try-many b) (when (some #'identity (nthcdr 3 (b:bench-made b))) (setf (reporting v) t)) (ui-invalidate v)) :off off))
         ;; A score says how often it fails. This shows how.
         (let* ((label "Watch a loss") (losses (and (b:bench-score b) (b:bench-lost b))) (fits (<= (+ bx 18 (* (cell v) (length label))) (+ right pane))) (watch (lambda () (run-fight v #'b:watch-loss))))
           (when (and losses fits) (button v c bx by label watch :off off))

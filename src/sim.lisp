@@ -335,12 +335,12 @@
     (carry-on frames (vector ours (aref (fight-programs fight) 1)) (fight-seed fight))))
 
 (defun series (ours theirs count &key (from 0) (specs (list +plain+ +plain+)) (pillars +pillars+))
-  "Wins, losses and draws over COUNT different starts, the armor the rival had left on average, the seeds that were not won, and in how many fights we ran out of steps."
-  (let ((short 0) (lost '()) (wins 0) (losses 0) (draws 0) (left 0))
+  "Wins, losses and draws over COUNT different starts, the armor the rival had left on average, the seeds that were not won, in how many fights we ran out of steps, and how many ticks a win took on average."
+  (let ((ticks 0) (short 0) (lost '()) (wins 0) (losses 0) (draws 0) (left 0))
     (loop for seed from from below (+ from count)
           for fight = (play ours theirs seed :specs specs :pillars pillars)
           do (unless (eql 0 (fight-winner fight)) (push seed lost))
              (when (loop for f across (fight-frames fight) for orders = (aref (frame-orders f) 0) thereis (and orders (l:orders-stalled orders))) (incf short))
-             (case (fight-winner fight) (0 (incf wins)) (1 (incf losses)) (t (incf draws)))
+             (case (fight-winner fight) (0 (incf wins) (incf ticks (fight-end fight))) (1 (incf losses)) (t (incf draws)))
              (incf left (mech-armor (aref (frame-mechs (frame-at fight (fight-end fight))) 1))))
-    (values wins losses draws (round left (max 1 count)) (nreverse lost) short)))
+    (values wins losses draws (round left (max 1 count)) (nreverse lost) short (round ticks (max 1 wins)))))

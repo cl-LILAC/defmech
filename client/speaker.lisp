@@ -25,7 +25,7 @@
                (n:sounds)
                ;; Making the sounds and starting the player took a moment. Catch up with the picture.
                (let* ((late (/ (- (stamp) (band-since band)) internal-time-units-per-second))
-                      (mixer (n:make-mixer* film (+ from (ceiling (* late s:+rate+ (band-pace band)))) (band-pace band))) (in (sb-ext:process-input process)))
+                      (mixer (n:make-mixer* film (ceiling (k:time-of film (+ (k:clock-of film from) (* late s:+rate+ (band-pace band))))) (band-pace band))) (in (sb-ext:process-input process)))
                  (loop until (or (band-stopped band) (n:mixer-done-p mixer)) do (write-sequence (n:octets (n:mix mixer) 0.7f0) in))
                  (close in :abort (band-stopped band)))
                (sb-ext:process-wait process))
