@@ -20,7 +20,7 @@
 
 (defparameter +things+
   #("me" "rival" "missile" "missiles" "wall" "pillar" "pillars" "left-arm" "right-arm" "left-shoulder" "right-shoulder"
-    "boosters" "mine" "mines" "cooler")
+    "boosters" "mine" "mines" "cooler" "legs" "body")
   "Readings in the order RUN expects them.")
 ;; Word, kind, the part that provides it, least and most arguments. NIL means any number.
 (defparameter +vocabulary+
@@ -36,6 +36,7 @@
     ("boost" :order "boosters" 1 1) ("up" :side "boosters") ("boosters" :thing "boosters")
     ("fire" :order "weapons" 0 2) ("left-arm" :thing "weapons") ("right-arm" :thing "weapons")
     ("left-shoulder" :thing "weapons") ("right-shoulder" :thing "weapons")
+    ("legs" :thing "core") ("body" :thing "core") ("part" :measure "computer" 2 2)
     ("if" :form "computer" 2 3) ("when" :form "computer" 2 nil) ("unless" :form "computer" 2 nil)
     ("cond" :form "computer" 1 nil) ("else" :form "computer") ("do" :form "computer" 1 nil)
     ("and" :form "computer" 1 nil) ("or" :form "computer" 1 nil) ("not" :sum "computer" 1 1)
@@ -292,6 +293,12 @@ this mech cannot use it, or NIL."
                                  (when (and w (not (local w scope)) (not (global w)) (or (prim-p (outside w)) (fn-p (outside w))))
                                    (fail (raw-start a) "~a has to be asked, like (~:*~a~:[~; rival~])." (string-downcase w)
                                          (and (prim-p (outside w)) (plusp (prim-least (outside w)))))))))
+                           ;; Firing or readying an arm or shoulder needs something on it. Naming it as a place does not.
+                           (when (and args (member (string-downcase word) '("fire" "ready?") :test #'string=))
+                             (let ((w (raw-word (first args))))
+                               (when (and w (not (local w scope)) (not (global w))
+                                          (member (string-downcase w) '("left-arm" "right-arm" "left-shoulder" "right-shoulder") :test #'string=))
+                                 (let ((why (funcall missing (format nil "fire ~a" (string-downcase w))))) (when why (fail (raw-start (first args)) "~a" why))))))
                            (children (new :prim value raw parent) args scope))
                           (own (children (new :call :call raw parent) items scope))
                           ((and known (member (second known) '(:thing :side)))
@@ -395,6 +402,7 @@ this mech cannot use it, or NIL."
   "Every order given, once. A plain (fire) is one order, however many weapons obey it."
   (remove-duplicates (remove nil (append (list (orders-move o) (orders-turn o) (orders-boost o)) (coerce (orders-fire o) 'list) (list (orders-vent o)))) :from-end t))
 (defparameter +mount-names+ '(:left-arm :right-arm :left-shoulder :right-shoulder))
+(defparameter +place-names+ '(:left-arm :right-arm :left-shoulder :right-shoulder :legs :body))
 
 (defun run (program things &key (budget +budget+) memory (clock 0) (luck 0))
   "Evaluate PROGRAM. THINGS holds a value for each of +THINGS+. Running out of steps
@@ -468,7 +476,8 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                         (:bearing (degrees-of (bearing-units a b)))
                         (:clear? (not (blocked-p (svref things 6) (thing-x a) (thing-y a) (thing-x b) (thing-y b) a b)))))))
                  ((:height :speed :course :heat :armor)
-                  (let ((a (if values (place a node) me)))
+                  ;; A place on your own mech can say how much of it is left.
+                  (let ((a (cond ((null values) me) ((and (eq op :armor) (thing-p a) (thing-part-p a) (thing-armor a)) a) (t (place a node)))))
                     (when a
                       (ecase op
                         (:height (floor (thing-z a) 1000))
@@ -477,6 +486,18 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                                      (degrees-of (turn-between (thing-heading a) (angle-to (thing-vx a) (thing-vy a))))))
                         (:heat (thing-heat a)) (:armor (thing-armor a))))))
                  (:ready? (if (and (thing-p a) (thing-part-p a)) (thing-ready a) (puzzled node "needs a part, like cannon")))
+                 (:part
+                  ;; A place on a mech, as a thing to aim at. Nothing, once it is shot off.
+                  (let* ((from (place a node)) (at (and (thing-p b) (thing-part-p b) (position (thing-name b) +place-names+))))
+                    (cond ((null from) nil)
+                          ((null at) (puzzled node "needs a place, like legs"))
+                          ((null (thing-places from)) (puzzled node "needs a mech, like rival"))
+                          ((and (< at 5) (zerop (svref (thing-places from) at))) nil)
+                          (t (destructuring-bind (side up) (svref +place-at+ at)
+                               (let ((angle (+ (thing-heading from) 1024)))
+                                 (make-thing :x (+ (thing-x from) (floor (* side (cosine angle)) +unit+)) :y (+ (thing-y from) (floor (* side (sine angle)) +unit+))
+                                             :z (thing-z from) :middle up :heading (thing-heading from) :vx (thing-vx from) :vy (thing-vy from)
+                                             :armor (svref (thing-places from) at))))))))
                  (:spot
                   (let ((from (place a node)))
                     (when (and from (numbers (rest values) node))

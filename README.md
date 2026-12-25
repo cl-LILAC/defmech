@@ -72,6 +72,12 @@ your program names them: `left-arm`, `right-arm`, `left-shoulder`, `right-should
 There is one of each part, so two guns means two different guns. A plain `(fire)`
 shoots everything that is ready, and `(fire left-arm)` only what that hand holds.
 
+A hit lands on a place: an arm, a shoulder, the legs or the body. A shot hits what
+its path meets, so a mech that circles shows one arm, and a shield on the other does
+nothing. What is shot off stops working, wrecked legs only crawl, and the fight ends
+when the body is gone. With the scope chip a program can aim: `(fire right-arm (part
+rival legs))`. When time runs out, whoever was hurt less wins.
+
 Parts decide more than numbers: they decide which
 words your program knows. The hound radar brings `missile`, the bat radar brings
 `pillar` and `clear?`, the survey chip brings `spot`. The manual greys out what
@@ -141,6 +147,7 @@ their own:
 (move (beyond pillar rival 4))                  ; hide from the rival
 (move (spot rival back 8))                      ; get behind it
 (fire right-arm (spot rival (course rival) 3))  ; aim where it is going
+(fire right-arm (or (part rival right-arm) rival)) ; its gun first, then the rest
 (move (least (lambda (p) (distance p rival))    ; cover nearest to it
              pillars))
 ```

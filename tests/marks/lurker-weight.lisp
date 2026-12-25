@@ -1,2 +1,2 @@
-;mech: treads mines flicker hound brass memory survey
-(move (+ (bearing rival) 30)) (fire left-shoulder)
+;mech: treads foil hand hand mortar none flicker eye fan cell tin solo
+(fire left-shoulder) (fire left-shoulder) (if (> (distance rival) 35) (advance) (move (+ (bearing rival) 94)))

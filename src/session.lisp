@@ -276,7 +276,7 @@ player's save, or NIL to keep nothing."
   "Go back to the program and parts that beat this rival."
   (multiple-value-bind (text build) (winning-program bench)
     (when text (setf (bench-build bench) build) (edit bench text 0) (check-text bench) t)))
-(defparameter +rounds+ #(2 2 2 3 4) "Starts one program has to win in a row to beat a rival, for each group. Fewer could be luck.")
+(defparameter +rounds+ #(2 2 2 2 3 4) "Starts one program has to win in a row to beat a rival, for each group. Fewer could be luck.")
 (defun rounds-needed (bench) (aref +rounds+ (la:rival-group (bench-entry bench))))
 (defun rounds-won (bench) (length (third (bench-round bench))))
 (defun count-round (bench fight)
@@ -499,8 +499,8 @@ player's save, or NIL to keep nothing."
 (defun report (fight)
   "What decided the fight, as a list of short sentences about the player."
   (let ((shots 0) (landed 0) (hurt 0) (behind 0) (boiled 0) (stalled 0) (stopped 0) (puzzles 0) (puzzle nil) (covered 0) (reach 0) (drift 0) (stall nil) (volleys 0) (caught 0) (near 0) (shells 0) (theirs 0) (ours 0) (dealt 0)
-        (harm (list :shell 0 :missile 0 :mine 0)))
-    (loop for f across (s:fight-frames fight)
+        (harm (list :shell 0 :missile 0 :mine 0)) (lost '()))
+    (loop for f across (s:fight-frames fight) for tick from 0
           for orders = (aref (s:frame-orders f) 0) for (me foe) = (coerce (s:frame-mechs f) 'list)
           do (when (zerop theirs) (setf theirs (reach-of foe) ours (reach-of me)))
              (when (and orders (l:orders-stalled orders)) (incf stalled) (unless stall (setf stall (l:orders-stalled orders))))
@@ -525,9 +525,10 @@ player's save, or NIL to keep nothing."
                     (cond (mine (incf hurt) (when (s:event-rear e) (incf behind)) (incf (getf harm (s:event-weapon e) 0) (s:event-amount e)))
                           ((eq :mine (s:event-weapon e)) (incf caught))
                           (t (incf landed))))
+                   (:lost (push (list mine (s:event-place e) tick (let ((build (p:spec-build (s:mech-spec (if mine me foe))))) (and build (< (s:event-place e) 4) (p:part-name (p:build-part build (nth (s:event-place e) p:+mounts+)))))) lost))
                    (:overheat (when mine (incf boiled)))))))
     (remove nil
-            (list (when (plusp stalled) (format nil "Your program ran out of steps on ~d tick~:p, in ~a." stalled (let ((text (l:node-text stall))) (if (> (length text) 40) (concatenate 'string (subseq text 0 37) "...") text))))
+            (append (list (when (plusp stalled) (format nil "Your program ran out of steps on ~d tick~:p, in ~a." stalled (let ((text (l:node-text stall))) (if (> (length text) 40) (concatenate 'string (subseq text 0 37) "...") text))))
                   (if (zerop shots) "You never fired." (format nil "~d of your ~d shots hit~@[ for ~d armor~]~:[.~;, fired from about ~d m away.~]" landed shots (and (plusp dealt) dealt) (and (plusp volleys) (< landed (* 0.6 shots))) (and (plusp volleys) (round reach volleys))))
                   (when (and (plusp volleys) (< landed (* 0.4 shots)) (>= (round drift volleys) 4) (not (eql 0 (s:fight-winner fight))))
                     (format nil "Your rival was crossing your line of fire at ~d m a second, so the shells passed behind it. Get closer, move along with it, or aim about ~d m ahead of it with spot." (round drift volleys) (max 1 (round (* (/ drift volleys) (/ reach volleys)) 81))))
@@ -546,4 +547,11 @@ player's save, or NIL to keep nothing."
                   (ending fight)
                   (let ((idle (idle-orders fight)))
                     (when idle (format nil "~{~a~^ and ~} never did anything." (subseq idle 0 (min 2 (length idle))))))
-))))
+)
+                    ;; What was shot off, in the order it happened.
+                    (loop for (mine place tick held) in (reverse lost)
+                          collect (let ((name (substitute #\Space #\- (string-downcase (nth place p:+places+)))) (held (and held (not (search "Empty" held)) (string-downcase held))))
+                                    (cond ((and mine (= place 4)) (format nil "Your legs were wrecked after ~d s. From then on you could only crawl." (floor tick 30)))
+                                          (mine (format nil "Your ~a was shot off after ~d s~@[, and the ~a with it~]." name (floor tick 30) held))
+                                          ((= place 4) (format nil "You wrecked its legs after ~d s." (floor tick 30)))
+                                          (t (format nil "You shot off its ~a after ~d s~@[, and the ~a with it~]." name (floor tick 30) held)))))))))

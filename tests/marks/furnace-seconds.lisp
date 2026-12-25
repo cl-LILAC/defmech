@@ -1,2 +1,2 @@
-;mech: springer slab scatter missile bat sorter
-(when (< (distance rival) 6) (fire right-arm)) (fire left-shoulder) (move (+ (bearing rival) 80))
+;mech: treads turtle buckler lance none swarm comet hound fins cell tin solo scope
+(when (< (distance rival) 7) (fire right-arm)) (if (> (distance rival) 8) (advance) (move (+ (bearing rival) 90)))

@@ -65,7 +65,8 @@ Pictures go to build/bench/.
 ;;; Numbers
 (defun tally (fight)
   "What one fight says about its first mech, as a plist."
-  (let ((shots 0) (landed 0) (hurt 0) (rear 0) (rear-given 0) (down 0) (boiled 0) (stalled 0) (puzzles 0) (steps 0) (thinks 0) (gap 0) (n 0) (used '()))
+  (let ((shots 0) (landed 0) (hurt 0) (rear 0) (rear-given 0) (down 0) (boiled 0) (stalled 0) (puzzles 0) (steps 0) (thinks 0) (gap 0) (n 0) (used '())
+        (places (make-array '(2 6) :initial-element 0)) (lost (make-array '(2 6) :initial-element 0)))
     (loop for f across (s:fight-frames fight) for o = (aref (s:frame-orders f) 0)
           for a = (aref (s:frame-mechs f) 0) for b = (aref (s:frame-mechs f) 1) do
       (incf n) (incf gap (floor (sp:len (- (s:mech-x a) (s:mech-x b)) (- (s:mech-y a) (s:mech-y b))) 1000))
@@ -78,10 +79,11 @@ Pictures go to build/bench/.
         (let ((mine (eql 0 (s:event-who e))))
           (case (s:event-kind e)
             ((:fire :launch) (when mine (incf shots)))
-            ((:hit :blast) (cond (mine (incf hurt) (when (s:event-rear e) (incf rear))) (t (incf landed) (when (s:event-rear e) (incf rear-given)))))
+            (:lost (incf (aref lost (s:event-who e) (s:event-place e))))
+            ((:hit :blast) (incf (aref places (s:event-who e) (s:event-place e))) (cond (mine (incf hurt) (when (s:event-rear e) (incf rear))) (t (incf landed) (when (s:event-rear e) (incf rear-given)))))
             (:overheat (when mine (incf boiled)))))))
     (list :winner (s:fight-winner fight) :ticks (s:fight-end fight) :shots shots :landed landed :hurt hurt :rear rear :rear-given rear-given :down down
-          :boiled boiled :stalled stalled :puzzles puzzles :steps steps :thinks thinks :gap (floor gap n) :used used
+          :boiled boiled :stalled stalled :puzzles puzzles :steps steps :thinks thinks :gap (floor gap n) :used used :places places :lost lost
           :armor (s:mech-armor (aref (s:frame-mechs (s:frame-at fight (s:fight-end fight))) 0))
           :theirs (s:mech-armor (aref (s:frame-mechs (s:frame-at fight (s:fight-end fight))) 1)))))
 (defun flat (text) (format nil "~{~a~^ ~}" (remove "" (uiop:split-string text :separator '(#\Space #\Newline #\Tab)) :test #'string=)))
@@ -96,6 +98,11 @@ Pictures go to build/bench/.
       (format t "Shots ~d, landed ~d (~d from behind). Taken ~d (~d from behind).~%" (per :shots) (per :landed) (per :rear-given) (per :hurt) (per :rear))
       (format t "Overheated ~,1f times, ~,1f s shut down. Most steps ~d. Stalled ~d ticks, puzzled ~d.~%"
               (mean :boiled) (/ (mean :down) 30) (reduce #'max all :key (lambda (p) (getf p :steps))) (per :stalled) (per :puzzles))
+      (dotimes (who 2)
+        (format t "~:[Its hits on you~;Your hits on it~] landed on:~{ ~(~a~) ~d%~}. Shot off, in 100 fights:~{ ~(~a~) ~d~}~%" (= who 1)
+                (let ((sum (max 1 (loop for i below 6 sum (loop for p across all sum (aref (getf p :places) who i))))))
+                  (loop for place in p:+places+ for i from 0 append (list place (round (* 100 (loop for p across all sum (aref (getf p :places) who i))) sum))))
+                (loop for place in (butlast p:+places+) for i from 0 append (list place (round (* 100 (loop for p across all sum (aref (getf p :lost) who i))) count)))))
       (let ((used (make-hash-table)) (thinks (total :thinks)))
         (loop for p across all do (loop for (id n) on (getf p :used) by #'cddr do (incf (gethash id used 0) n)))
         (format t "Orders given, as a share of ticks:~%")

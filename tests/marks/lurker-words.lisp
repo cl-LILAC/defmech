@@ -1,2 +1,2 @@
-;mech: treads mines flicker hound brass memory survey
-(move (+ (bearing rival) 30)) (fire)
+;mech: treads foil carbine hand swarm none burst hound flush cell glass solo survey
+(fire left-shoulder) (when (< (distance missile) 10) (dodge right)) (move (+ (bearing rival) 101))

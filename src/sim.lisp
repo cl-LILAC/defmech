@@ -2,10 +2,10 @@
 ;;;; 4096. Everything is an integer, so a replay agrees on every machine.
 (defpackage :defmech.sim
   (:use :cl :defmech.space) (:local-nicknames (:l :defmech.lang) (:p :defmech.parts))
-  (:export :mech :mech-x :mech-y :mech-z :mech-vx :mech-vy :mech-vz :mech-heading :mech-armor :mech-heat :mech-down :mech-dash :mech-spec :mech-vent :mech-rests :clone
+  (:export :mech :mech-x :mech-y :mech-z :mech-vx :mech-vy :mech-vz :mech-heading :mech-armor :mech-heat :mech-down :mech-dash :mech-spec :mech-vent :mech-rests :mech-limbs :limb :hurt :clone
            :shot :shot-x :shot-y :shot-z :shot-dx :shot-dy :shot-dz :shot-life :shot-kind :shot-owner :shot-cause :shot-weapon
            :frame :frame-tick :frame-mechs :frame-shots :frame-orders :frame-events :frame-pillars :frame-memory
-           :event :event-kind :event-who :event-amount :event-cause :event-rear :event-weapon :event-mount
+           :event :event-kind :event-who :event-amount :event-cause :event-rear :event-weapon :event-mount :event-place
            :fight :fight-p :fight-frames :fight-programs :fight-seed :fight-winner :fight-end :+plain+
            :play :resume :posed :frame-at :things :consult :series
            :+arena+ :+rate+ :+full-circle+ :+last-tick+ :sine :cosine :angle-to :turn-between))
@@ -32,11 +32,19 @@
   (down 0 :type fixnum)                 ; ticks left before restarting
   (dash 0 :type fixnum) (dash-angle 0 :type fixnum)
   (rests (make-array 4 :element-type 'fixnum :initial-contents '(0 0 60 60)) :type (simple-array fixnum (4))) ; ticks until each mount can fire again
-  (legs 0 :type fixnum) (vent 0 :type fixnum)) ; cooldowns
-(defun clone (mech) "A copy of MECH that shares nothing that changes." (let ((new (copy-mech mech))) (setf (mech-rests new) (copy-seq (mech-rests mech))) new))
+  (legs 0 :type fixnum) (vent 0 :type fixnum) ; cooldowns
+  ;; What is left of the left arm, right arm, left shoulder, right shoulder and legs. ARMOR is the body's.
+  (limbs (make-array 5 :element-type 'fixnum :initial-contents '(30 30 30 30 50)) :type (simple-array fixnum (5))))
+(defun clone (mech) "A copy of MECH that shares nothing that changes."
+  (let ((new (copy-mech mech))) (setf (mech-rests new) (copy-seq (mech-rests mech)) (mech-limbs new) (copy-seq (mech-limbs mech))) new))
+(defun limb (mech i) (aref (mech-limbs mech) i))
+(defun fresh-mech (spec &rest keys) "A mech with SPEC that nothing has happened to yet."
+  (apply #'make-mech :spec spec :armor (p:spec-armor spec) :limbs (coerce (p:spec-limbs spec) '(simple-array fixnum (5))) keys))
+(defun hurt (mech) "How much armor MECH has lost, anywhere."
+  (+ (- (p:spec-armor (mech-spec mech)) (mech-armor mech)) (loop for i below 5 sum (- (svref (p:spec-limbs (mech-spec mech)) i) (limb mech i)))))
 (defstruct shot kind owner cause (weapon (p:spec-mount +plain+ 1)) (x 0 :type fixnum) (y 0 :type fixnum) (z 0 :type fixnum)
   (dx 0 :type fixnum) (dy 0 :type fixnum) (dz 0 :type fixnum) (life 0 :type fixnum) lock)
-(defstruct event kind who amount cause rear weapon mount) ; WEAPON is the kind of shot that hit, MOUNT what fired
+(defstruct event kind who amount cause rear weapon mount place) ; WEAPON is the kind of shot that hit, MOUNT what fired, PLACE where it landed
 ;; ORDERS are the ones that produced this frame from the previous one.
 (defstruct frame (tick 0 :type fixnum) mechs shots (orders (vector nil nil)) events (rng 1 :type fixnum)
   (pillars +pillars+) (memory (vector nil nil))) ; what each program told itself to remember
@@ -55,20 +63,23 @@
            (x (floor (* d (cosine a)) +unit+)) (y (floor (* d (sine a)) +unit+)))
       (flet ((heading (base) (logand 4095 (+ base -200 (roll f 401)))))
         (setf (frame-mechs f)
-              (vector (make-mech :spec (first specs) :armor (p:spec-armor (first specs)) :x x :y y :heading (heading (+ a 2048)))
-                      (make-mech :spec (second specs) :armor (p:spec-armor (second specs)) :x (- x) :y (- y) :heading (heading a))))))
+              (vector (fresh-mech (first specs) :x x :y y :heading (heading (+ a 2048)))
+                      (fresh-mech (second specs) :x (- x) :y (- y) :heading (heading a))))))
     f))
 
 (defun posed (spec)
   "A fight of one tick in which a mech with SPEC only stands in the middle, for its picture."
-  (make-fight :frames (vector (make-frame :pillars nil :mechs (vector (make-mech :spec spec :armor (p:spec-armor spec)) (make-mech :x 30000))))))
+  (make-fight :frames (vector (make-frame :pillars nil :mechs (vector (fresh-mech spec) (make-mech :x 30000))))))
 (defun bearing (me foe) (angle-to (- (mech-x foe) (mech-x me)) (- (mech-y foe) (mech-y me))))
 ;;; What a pilot can see
 (defun as-thing (mech name)
   (make-thing :name name :x (mech-x mech) :y (mech-y mech) :z (mech-z mech) :heading (mech-heading mech)
-              :vx (mech-vx mech) :vy (mech-vy mech) :heat (floor (mech-heat mech) 10) :armor (mech-armor mech) :middle +chest+))
-(defun part-thing (name ready) (make-thing :name name :part-p t :ready ready))
-(defun mount-thing (mech i) (part-thing (nth i p:+mounts+) (and (p:spec-mount (mech-spec mech) i) (zerop (aref (mech-rests mech) i)))))
+              :vx (mech-vx mech) :vy (mech-vy mech) :heat (floor (mech-heat mech) 10) :armor (mech-armor mech) :middle +chest+
+              :places (vector (limb mech 0) (limb mech 1) (limb mech 2) (limb mech 3) (limb mech 4) (mech-armor mech))))
+(defun part-thing (name ready &optional armor) (make-thing :name name :part-p t :ready ready :armor armor))
+(defun mount-thing (mech i)
+  "An arm or a shoulder. It is ready if it holds a weapon that has rested, and has not been shot off."
+  (part-thing (nth i p:+mounts+) (and (p:spec-mount (mech-spec mech) i) (plusp (limb mech i)) (zerop (aref (mech-rests mech) i))) (limb mech i)))
 (defun away (thing mech) (len (- (thing-x thing) (mech-x mech)) (- (thing-y thing) (mech-y mech))))
 (defun things (frame who)
   "What WHO can name, in the order of DEFMECH.LANG:+THINGS+."
@@ -91,9 +102,10 @@
                 (make-thing :name :wall :x (truncate (* +arena+ (mech-x me)) d) :y (truncate (* +arena+ (mech-y me)) d)))
             (first pillars) pillars
             (mount-thing me 0) (mount-thing me 1) (mount-thing me 2) (mount-thing me 3)
-            (part-thing :boosters (and (zerop (mech-legs me)) (zerop (mech-z me))))
+            (part-thing :boosters (and (zerop (mech-legs me)) (zerop (mech-z me)) (plusp (limb me 4))))
             (first mines) mines
-            (part-thing :cooler (and (p:spec-vent (mech-spec me)) (zerop (mech-vent me)))))))
+            (part-thing :cooler (and (p:spec-vent (mech-spec me)) (zerop (mech-vent me))))
+            (part-thing :legs (plusp (limb me 4)) (limb me 4)) (part-thing :body t (mech-armor me)))))
 (defun think (frame who program)
   "What PROGRAM wants at this moment, its last value and what it would remember."
   (l:run program (things frame who) :budget (p:spec-steps (mech-spec (aref (frame-mechs frame) who)))
@@ -117,6 +129,8 @@
   (let* ((move (and orders (l:orders-move orders))) (turn (and orders (l:orders-turn orders)))
          (angle (if move (direction me (l:order-toward move)) 0))
          (spec (mech-spec me)) (speed (if move (floor (* (p:spec-speed spec) (pace (turn-between (mech-heading me) angle) spec)) 100) 0)))
+    ;; On wrecked legs a mech only crawls.
+    (when (zerop (limb me 4)) (setf speed (floor (* speed 35) 100)))
     ;; Slow down to stop at a spot, not run past it.
     (when (and move (thing-p (l:order-toward move))) (setf speed (min speed (floor (away (l:order-toward move) me) 6))))
     (when (plusp (mech-dash me))
@@ -130,7 +144,7 @@
     (when (zerop (mech-down me))
       (let ((to (if turn (direction me (l:order-toward turn)) (bearing me foe))))
         (setf (mech-heading me)
-              (logand 4095 (+ (mech-heading me) (clamp (turn-between (mech-heading me) to) (p:spec-turn spec)))))))))
+              (logand 4095 (+ (mech-heading me) (clamp (turn-between (mech-heading me) to) (if (zerop (limb me 4)) (floor (p:spec-turn spec) 2) (p:spec-turn spec))))))))))
 
 (defun walk (me pillars)
   (incf (mech-x me) (mech-vx me)) (incf (mech-y me) (mech-vy me)) (incf (mech-z me) (mech-vz me))
@@ -215,7 +229,7 @@
   (and (< (shot-life shot) (- (p:weapon-life (shot-weapon shot)) +arming+)) (< (mech-z foe) 1200)
        (< (len (- (mech-x foe) (shot-x shot)) (- (mech-y foe) (shot-y shot))) +trip+)))
 (defun fly (shot foe)
-  "Move SHOT one tick. Return true if it passed through FOE."
+  "Move SHOT one tick. If it passed through FOE, return where its path came closest to the chest, measured from the chest."
   (let* ((rx (- (mech-x foe) (shot-x shot))) (ry (- (mech-y foe) (shot-y shot)))
          (rz (- (+ +chest+ (mech-z foe)) (shot-z shot)))
          (dx (shot-dx shot)) (dy (shot-dy shot)) (dz (shot-dz shot))
@@ -223,24 +237,48 @@
          (at (max 0 (min 1024 (floor (* 1024 (+ (* rx dx) (* ry dy) (* rz dz))) l2))))
          (miss (len (- rx (floor (* at dx) 1024)) (- ry (floor (* at dy) 1024)) (- rz (floor (* at dz) 1024)))))
     (incf (shot-x shot) dx) (incf (shot-y shot) dy) (incf (shot-z shot) dz) (decf (shot-life shot))
-    (<= miss +hit-radius+)))
+    (and (<= miss +hit-radius+) (list (- (floor (* at dx) 1024) rx) (- (floor (* at dy) 1024) ry) (- (floor (* at dz) 1024) rz)))))
 
-(defun land-hit (frame shot)
+(defun place-hit (foe shot at from)
+  "Where on FOE a shot lands. AT is where its path came closest to the chest, measured from the chest.
+A little before that point it met the mech, and the place nearest there is hit: a shot from the
+side finds an arm before it finds the body. A shield takes what comes from the front on its side."
+  (destructuring-bind (ox oy oz) (or at '(0 0 0))
+    (let* ((dx (shot-dx shot)) (dy (shot-dy shot)) (d (max 1 (len dx dy)))
+           (x (- ox (floor (* 1100 dx) d))) (y (- oy (floor (* 1100 dy) d)))
+           (right (+ (mech-heading foe) 1024))
+           (side (floor (+ (* x (cosine right)) (* y (sine right))) +unit+)) (up (+ +chest+ oz))
+           (front (> (abs from) 1365)) (best 5) (least most-positive-fixnum))
+      (loop for (s u) across +place-at+ for i from 0 do
+        (let ((miss (- (+ (abs (- side s)) (abs (- up u))) (if (= i 5) 650 0)))) ; the body is the biggest thing there
+          (when (and (< miss least) (or (= i 5) (plusp (limb foe i)))) (setf best i least miss))))
+      (cond ((and front (< side 600) (plusp (limb foe 0)) (svref (p:spec-guards (mech-spec foe)) 0) (/= best 4)) 0)
+            ((and front (> side -600) (plusp (limb foe 1)) (svref (p:spec-guards (mech-spec foe)) 1) (/= best 4)) 1)
+            (t best)))))
+(defun land-hit (frame shot &optional at)
   (let* ((who (- 1 (shot-owner shot))) (foe (aref (frame-mechs frame) who))
          ;; Armour is thin at the back, on most mechs.
-         (rear (and (not (eq :mine (shot-kind shot))) (> (p:spec-rear (mech-spec foe)) 1) (< (abs (turn-between (angle-to (shot-dx shot) (shot-dy shot)) (mech-heading foe))) 700)))
+         (from (turn-between (angle-to (shot-dx shot) (shot-dy shot)) (mech-heading foe))) ; 0 is from behind
+         (place (let ((place (if (member (shot-kind shot) '(:mine :bomb)) 4 (place-hit foe shot at from))))
+                  (if (and (< place 5) (zerop (limb foe place))) 5 place))) ; what is gone cannot be hit again
+         ;; Armour is thin at the back, on most mechs.
+         (rear (and (= place 5) (not (eq :mine (shot-kind shot))) (> (p:spec-rear (mech-spec foe)) 1) (< (abs from) 700)))
          (amount (* (if rear 2 1) (p:weapon-damage (shot-weapon shot)))))
-    (setf (mech-armor foe) (max 0 (- (mech-armor foe) amount)))
+    (if (= place 5)
+        (setf (mech-armor foe) (max 0 (- (mech-armor foe) amount)))
+        (setf amount (min amount (limb foe place)) (aref (mech-limbs foe) place) (- (limb foe place) amount)))
     (push (make-event :kind (if (member (shot-kind shot) '(:shell :stab)) :hit :blast) :who who :amount amount
-                      :cause (shot-cause shot) :rear rear :weapon (shot-kind shot))
-          (frame-events frame))))
+                      :cause (shot-cause shot) :rear rear :weapon (shot-kind shot) :place place)
+          (frame-events frame))
+    (when (and (< place 5) (zerop (limb foe place)))
+      (push (make-event :kind :lost :who who :cause (shot-cause shot) :place place) (frame-events frame)))))
 
 (defun act (frame who orders)
   (let* ((me (aref (frame-mechs frame) who)) (spec (mech-spec me)) (boost (l:orders-boost orders)))
     (when (and (l:orders-vent orders) (p:spec-vent spec) (zerop (mech-vent me)))
       (setf (mech-vent me) 300 (mech-heat me) (max 0 (- (mech-heat me) (p:spec-vent spec))))
       (push (make-event :kind :vent :who who :cause (l:orders-vent orders)) (frame-events frame)))
-    (when (and boost (zerop (mech-legs me)) (zerop (mech-z me)))
+    (when (and boost (zerop (mech-legs me)) (zerop (mech-z me)) (plusp (limb me 4))) ; wrecked legs cannot burst or jump
       (setf (mech-legs me) (p:spec-dash-rest spec))
       (incf (mech-heat me) (p:spec-dash-heat spec))
       (let ((up (eq :up (l:order-toward boost))))
@@ -251,7 +289,7 @@
     ;; The right arm first, as it was when there was only one cannon.
     (dolist (i '(1 0 2 3))
       (let ((weapon (p:spec-mount spec i)) (order (svref (l:orders-fire orders) i)))
-        (when (and weapon order (zerop (aref (mech-rests me) i)))
+        (when (and weapon order (plusp (limb me i)) (zerop (aref (mech-rests me) i)))
           (setf (aref (mech-rests me) i) (p:weapon-rest weapon)) (incf (mech-heat me) (p:weapon-heat weapon))
           (shoot frame who weapon order i))))))
 
@@ -320,7 +358,7 @@
                         (push (make-event :kind :crater :who (shot-owner s) :cause (shot-cause s) :amount (list (shot-x s) (shot-y s) +pillar-height+)) (frame-events new)))
                        ((and (< (mech-z foe) 2500) (< (len (- (mech-x foe) (shot-x s)) (- (mech-y foe) (shot-y s))) (p:weapon-spread (shot-weapon s)))) (land-hit new s))
                        (t (push (make-event :kind :crater :who (shot-owner s) :cause (shot-cause s) :amount (list (shot-x s) (shot-y s) 0)) (frame-events new)))))
-                ((and (fly s foe) (not (blocked-p (frame-pillars old) x y (mech-x foe) (mech-y foe)))) (land-hit new s))
+                ((let ((at (fly s foe))) (and at (not (blocked-p (frame-pillars old) x y (mech-x foe) (mech-y foe))) (progn (land-hit new s at) t))))
                 ((and (< (shot-z s) +pillar-height+) (blocked-p (frame-pillars old) x y (shot-x s) (shot-y s)))
                  (push (make-event :kind :cover :who (shot-owner s) :cause (shot-cause s) :amount (list (shot-x s) (shot-y s) (shot-z s))) (frame-events new)))
                 ((and (plusp (shot-life s)) (plusp (shot-z s))
@@ -336,7 +374,7 @@ wins: thick plate is no way to win by waiting."
   (let* ((one (aref (frame-mechs frame) 0)) (two (aref (frame-mechs frame) 1)) (a (mech-armor one)) (b (mech-armor two)))
     (cond ((or (zerop a) (zerop b)) (cond ((> a b) 0) ((> b a) 1) (t :draw)))
           ((>= (frame-tick frame) +last-tick+)
-           (let ((a (- (p:spec-armor (mech-spec one)) a)) (b (- (p:spec-armor (mech-spec two)) b)))
+           (let ((a (hurt one)) (b (hurt two)))
              (cond ((< a b) 0) ((< b a) 1) (t :draw)))))))
 
 (defun carry-on (frames programs seed)

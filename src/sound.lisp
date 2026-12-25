@@ -77,7 +77,7 @@
     (dolist (e (s:frame-events frame))
       (let ((who (s:event-who e)))
         (case (s:event-kind e)
-          ((:fire :launch :drop) (start mixer (gun-sound fight tick who (s:event-mount e)) who)) (:crater (start mixer :blast who 0.6f0))
+          ((:fire :launch :drop) (start mixer (gun-sound fight tick who (s:event-mount e)) who)) (:crater (start mixer :blast who 0.6f0)) (:lost (start mixer :pop who))
           (:hit (start mixer (if (s:event-rear e) :rear :hit) who)) (:blast (start mixer :blast who))
           (:intercept (start mixer :pop who)) (:cover (start mixer :thud who)) ((:jump :dodge) (start mixer :boost who))
           (:overheat (start mixer :overheat who)) (:vent (start mixer :vent who)))))

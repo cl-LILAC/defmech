@@ -1,2 +1,2 @@
-;mech: foil rail missile
-(dodge left) (when (< (heat) 93) (fire left-shoulder)) (fire right-arm) (advance)
+;mech: springer foil hand carbine none mines burst bat fan cell tin solo survey
+(when (< (heat) 75) (fire right-arm)) (move (+ (bearing rival) 45))

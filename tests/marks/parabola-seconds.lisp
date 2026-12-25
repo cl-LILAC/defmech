@@ -1,2 +1,2 @@
-;mech: walker foil hand lance missile swarm flicker hound fins cell glass solo memory
-(when (< (distance rival) 6) (fire right-arm)) (boost rival) (when (< (heat) 90) (fire left-shoulder)) (when (< (distance missile) 42) (jump))
+;mech: skater cage buckler lance missile none flicker hound fan cell tin solo scope
+(when (and (< (heat) 85) (< (off-aim) 10)) (fire right-arm)) (advance) (boost rival)
