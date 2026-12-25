@@ -3,7 +3,8 @@
 
 (define (near-missile) (< (or (distance missile) 99) 26))
 (define (lead)
-  (spot rival (course rival) (/ (* (speed rival) (distance rival)) 126)))
+  (spot rival (course rival)
+        (/ (* (speed rival) (distance rival)) 126)))
 
 ; Keep the thick side to them, at a distance where nothing hurries.
 (cond

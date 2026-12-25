@@ -85,6 +85,8 @@ each one. After changing a number, run `tools/bench answers` and
 | Every radar tells a thing's course. It used to need the oracle | Rivals that could not lead a shot lost to anything that walked sideways. Leading is something to write, not something to buy | `course` in `src/lang.lisp` |
 | Rivals lead their shots, come in on a curve and shoot missiles down | Against the ladder of 36, a mech that backed away firing beat 19 of 24. Now no simple test player beats more than half of what it can reach | `programs/rivals/`, `tools/bench gate` |
 | The garage shows one button per kind of part, and the makers' versions of the chosen kind on a line below | 45 buttons for one arm did not fit and could not be read | `draw-garage`, `makes-of` in `client/rooms.lisp` |
+| An answer may only use parts won in earlier groups | Four of six open the next group, so no prize of the same group can be counted on. HIVE had no such answer and was eased: it no longer leads its shots and lets you come to 11 m | the `reachable` check in `tests/rules.lisp`, `programs/rivals/hive.lisp` |
+| Open: beams are strong late. A test player's eleven lines with a pulse laser and a laser beat TWITCH, PONDER and MAGPIE every time (not DUET, ECHO or EVAL). Kept as `tests/players/late-laser.lisp` | It is inside the guard (3 of 6), so it did not hold the ladder back, but those three should learn an answer to light | `tools/bench gate 20 late-laser` |
 | Power, sensing and computers land together | Each one changes every fight, and proofs for all rivals take an hour to find. One search instead of three | this log |
 
 ## Language

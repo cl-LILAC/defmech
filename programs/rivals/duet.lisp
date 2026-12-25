@@ -2,7 +2,8 @@
 ; You walk, I shoot. No, you shoot. Fine, we both shoot.
 
 (define (lead)
-  (spot rival (course rival) (/ (* (speed rival) (distance rival)) 80)))
+  (spot rival (course rival)
+        (/ (* (speed rival) (distance rival)) 80)))
 
 ; Ada walks, ten times a second.
 (cond

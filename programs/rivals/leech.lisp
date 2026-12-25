@@ -2,7 +2,8 @@
 ; You brought all that energy. It would be rude not to share.
 
 (define (lead)
-  (spot rival (course rival) (/ (* (speed rival) (distance rival)) 80)))
+  (spot rival (course rival)
+        (/ (* (speed rival) (distance rival)) 80)))
 
 (cond
   ((> (distance rival) 10) (move (+ (bearing rival) 35)))

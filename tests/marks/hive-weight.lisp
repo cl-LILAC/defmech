@@ -1,2 +1,2 @@
-;mech: skater foil hand carbine none none hop eye trickle cell kestrel-brass solo
-(fire right-arm) (circle right) (jump)
+;mech: strider foil hand carbine none none hop eye trickle cell slate solo
+(fire right-arm) (if (> (distance rival) 27) (advance) (move (+ (bearing rival) 111))) (jump)

@@ -2,7 +2,8 @@
 ; Thirty-five metres is all the world there is.
 
 (define (lead)
-  (spot rival (course rival) (/ (* (speed rival) (distance rival)) 70)))
+  (spot rival (course rival)
+        (/ (* (speed rival) (distance rival)) 70)))
 
 ; Outside the world there is only where it was last. Go and look.
 (cond

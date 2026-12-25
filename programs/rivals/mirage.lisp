@@ -2,7 +2,8 @@
 ; One of us is real. Take your time.
 
 (define (lead)
-  (spot rival (course rival) (/ (* (speed rival) (distance rival)) 75)))
+  (spot rival (course rival)
+        (/ (* (speed rival) (distance rival)) 75)))
 
 (cond
   ((< (distance wall) 6) (circle left))
