@@ -961,11 +961,48 @@
                   (box s fr *plain* '(214 70 60) 420 700 -110 110 -110 110 :in-y 60))
                 (sprite s *glow* (- x (* 0.6f0 dx)) (- y (* 0.6f0 dy)) (- z (* 0.6f0 dz)) (+ 1900f0 (* 500f0 (unit tick 1))) (f r) (f g) (f b))))
               (t
-                ;; A new shell has no trail yet. It must not seem to come from behind the gun.
-                (let ((back (min 1.5f0 (* 0.9f0 (+ part (- 44 (s:shot-life shot)))))))
-                  (when (plusp back)
-                    (streak s *ribbon* (- x (* back dx)) (- y (* back dy)) (- z (* back dz)) x y z 60f0 380f0 (f r) (f g) (f b))
-                    (sprite s *glow* x y z 900f0 255f0 236f0 200f0)))))))))
+               (let* ((weapon (s:shot-weapon shot)) (owner (s:shot-owner shot)) (age (+ part (- (p:weapon-life weapon) (s:shot-life shot))))
+                      (spec (s:mech-spec (aref (s:frame-mechs frame) owner)))
+                      (from (let ((mount (position weapon (p:spec-mounts spec)))) (and mount (nth mount (getf (nth owner parts) :muzzles))))))
+                 (cond
+                   ;; A beam is all there at once: from the gun to wherever it has got to.
+                   ((and from (>= (p:weapon-speed weapon) 10000))
+                    (destructuring-bind (mx my mz) from
+                      (let ((thin (plusp (p:weapon-drain weapon))) (k (max 0.25f0 (- 1f0 (* 0.2f0 age)))))
+                        (streak s *ribbon* mx my mz x y z (if thin 260f0 420f0) (if thin 260f0 420f0) (* k r) (* k g) (* k b))
+                        (unless thin (streak s *ribbon* mx my mz x y z 120f0 120f0 (* k 255f0) (* k 250f0) (* k 235f0)))
+                        (sprite s *glow* mx my mz 1500f0 (f r) (f g) (f b))
+                        (sprite s *glow* x y z (if thin 900f0 1500f0) 255f0 244f0 220f0)
+                        (pool s x y z 5000f0 (* 0.4f0 r) (* 0.4f0 g) (* 0.4f0 b)))))
+                   ;; Lightning never takes the same way twice.
+                   ((and from (plusp (p:weapon-drain weapon)))
+                    (destructuring-bind (mx my mz) from
+                      (let ((px mx) (py my) (pz mz) (n 5))
+                        (loop for i from 1 to n do
+                          (let* ((k (/ i (f n))) (wild (if (= i n) 0f0 620f0))
+                                 (qx (+ mx (* k (- x mx)) (* wild (- (unit tick i 31) 0.5f0)))) (qy (+ my (* k (- y my)) (* wild (- (unit tick i 32) 0.5f0))))
+                                 (qz (max 80f0 (+ mz (* k (- z mz)) (* wild (- (unit tick i 33) 0.5f0))))))
+                            (streak s *ribbon* px py pz qx qy qz 330f0 330f0 150f0 190f0 255f0)
+                            (streak s *ribbon* px py pz qx qy qz 110f0 110f0 255f0 255f0 255f0)
+                            (setf px qx py qy pz qz)))
+                        (sprite s *glow* x y z (+ 900f0 (* 500f0 (unit tick 34))) 190f0 220f0 255f0)
+                        (pool s x y z 5200f0 50f0 70f0 110f0))))
+                   ;; Flame swells and reddens as it goes, and leaves smoke.
+                   ((plusp (p:weapon-burn weapon))
+                    (let ((size (+ 700f0 (* 520f0 age))) (k (min 1f0 (/ age 6f0))))
+                      (sprite s *glow* x y (+ z (* 60f0 age)) (* 1.7f0 size) 255f0 (- 150f0 (* 70f0 k)) 40f0)
+                      (sprite s *glow* x y z (* 0.8f0 size) 255f0 (- 236f0 (* 90f0 k)) (- 150f0 (* 110f0 k)))
+                      (when (> age 3f0) (puff s x y (+ z 300f0) 1300f0 (- age 3f0) 8 (+ tick (s:shot-life shot)) '(70 58 62)))
+                      (pool s x y z 4200f0 110f0 60f0 20f0)))
+                   (t
+                    ;; A new shell has no trail yet. It must not seem to come from behind the gun.
+                    (let ((back (min (if (p:weapon-pierce weapon) 2.2f0 1.5f0) (* 0.9f0 (+ part (- (p:weapon-life weapon) 1 (s:shot-life shot))))))
+                          (fat (if (plusp (p:weapon-push weapon)) 2f0 1f0)))
+                      (when (plusp back)
+                        (if (p:weapon-pierce weapon)
+                            (streak s *ribbon* (- x (* back dx)) (- y (* back dy)) (- z (* back dz)) x y z 40f0 200f0 235f0 250f0 255f0)
+                            (streak s *ribbon* (- x (* back dx)) (- y (* back dy)) (- z (* back dz)) x y z (* fat 60f0) (* fat 380f0) (f r) (f g) (f b)))
+                        (sprite s *glow* x y z (* fat 900f0) 255f0 236f0 200f0))))))))))))
     ;; Engines, muzzles
     (loop for p in parts for who from 0 for side = (getf p :side) do
       (destructuring-bind (r g b) (side-flame side)
@@ -981,16 +1018,19 @@
         (loop for (x y z) in (getf p :stumps) for k from 0 do
           (when (and (not (getf p :dead)) (< (mod (+ tick (* 5 k) (* 3 who)) 7) 2))
             (sprite s *glow* x y z (if (evenp tick) 520f0 340f0) 255f0 190f0 90f0)))
-        (loop for since in (getf p :since) for id in (getf p :kit) for (x y z) in (getf p :muzzles) do
-          (when (and (< since 2) (not (member id '("mines" "lance" "buckler" "hand" "none") :test #'equal)))
-            (sprite s *burst* x y z (- 1500f0 (* 500f0 since)) 255f0 176f0 84f0)
+        (loop for since in (getf p :since) for id in (getf p :owns) for (x y z) in (getf p :muzzles) do
+          (when (and (< since 2) (not (member id '("mines" "snare" "lance" "claw" "buckler" "tower" "hand" "none" "decoy" "beacon" "jammer" "dish" "tank" "battery" "radiator" "plating") :test #'equal)))
+            ;; Light and lightning leave the gun without a bang.
+            (unless (member id '("laser" "pulse" "siphon" "arc" "torch") :test #'equal) (sprite s *burst* x y z (- 1500f0 (* 500f0 since)) 255f0 176f0 84f0))
             (sprite s *glow* x y z 1900f0 (f r) (f g) (f b))
             (pool s x y z 6000f0 130f0 82f0 36f0)))))
     ;; Empty cases drop from the gun.
     (dotimes (who 2)
       (loop for past from (max 0 (- tick 15)) to tick for age = (+ part (- tick past)) do
         (dolist (e (s:frame-events (film-at film past)))
-          (when (and (eq :fire (s:event-kind e)) (eql who (s:event-who e)) (not (eq :stab (p:weapon-kind (p:spec-mount (s:mech-spec (aref (s:frame-mechs (film-at film past)) who)) (s:event-mount e))))))
+          (when (and (eq :fire (s:event-kind e)) (eql who (s:event-who e))
+                     (let ((w (p:spec-mount (s:mech-spec (aref (s:frame-mechs (film-at film past)) who)) (s:event-mount e)))) ; only a gun that throws metal drops cases
+                       (not (or (eq :stab (p:weapon-kind w)) (>= (p:weapon-speed w) 10000) (plusp (p:weapon-drain w)) (plusp (p:weapon-burn w))))))
             (let* ((m (aref (s:frame-mechs (film-at film past)) who)) (h (radians (s:mech-heading m))) (out (* (if (eql 0 (s:event-mount e)) -1 1) (+ 1500f0 (* age (+ 60f0 (* 50f0 (unit past 1))))))) (along (+ 300f0 (* age (- (* 60f0 (unit past 2)) 50f0))))
                    (x (+ (s:mech-x m) (- (* along (cos h)) (* out (sin h))))) (y (+ (s:mech-y m) (* along (sin h)) (* out (cos h)))) (z (+ (s:mech-z m) 2100f0 (* age 95f0) (* -14f0 age age))))
               (when (plusp z) (box s (joint (frame x y z h) 0 0 0 :pitch (* age 0.8f0)) *plain* '(236 188 96) -130 130 -55 55 -55 55 :bright t)))))))
