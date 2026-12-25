@@ -11,8 +11,10 @@
   `src/library.lisp`. Add a built-in only for something that cannot be written.
 - A mistake a program makes while running gives nil and a note for the report. It
   never stops the fight. Catch what can be caught in the parser.
-- `defmech/look` turns a replay and a tick into a picture. It keeps no other state,
-  so scrubbing works, and it can never change a fight.
+- `defmech/look` turns a replay and a time into a picture. It keeps no other state,
+  so scrubbing works, and it can never change a fight. Time may lie between two ticks,
+  so use `film-between`, and `film-at` for whole ones. A film goes on after a kill;
+  the fight does not.
 - Every word in the language needs a page in `src/manual.lisp`, filed under the
   part that provides it. New files also go in the list in `play-live`.
 - `./defmech` runs the game in its own SBCL process. `./play-live` loads it into

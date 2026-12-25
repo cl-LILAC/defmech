@@ -19,7 +19,8 @@ B if B is a rival, unless ARENA is set in the environment.
   gauntlet A [COUNT]             A against every rival in turn
   story A B START                what happened, in words, second by second
   sheet A B START VIEW [TICK..]  pictures on one page (VIEW: side or chase).
-                                 With no ticks, the first of each kind of moment
+                                 With no ticks, the first of each kind of moment.
+                                 A tick can be 120, 120.5, end or end+12
   sounds                         every sound: length, loudness and a picture of its pitches
   listen A B START               a fight's sound as build/bench/fight.wav, and its loudness
   parts                          every part on a mech, and every rival, close up
@@ -207,14 +208,19 @@ Pictures go to build/bench/.
 (defun sheet (fight foe view ticks name)
   (let* ((film (film fight foe)) (found (if ticks (mapcar #'list ticks) (append (moments fight) (list (list (s:fight-end fight)))))) (*print-case* :downcase))
     (loop for (tick . kind) in found for i from 0
-          do (format t "picture ~d (row ~d, ~:[left~;right~]): tick ~d, ~,1f s~@[, ~a~]~%" (1+ i) (1+ (floor i 2)) (oddp i) tick (/ tick 30.0) kind))
+          do (format t "picture ~d (row ~d, ~:[left~;right~]): tick ~a, ~,1f s~@[, ~a~]~%" (1+ i) (1+ (floor i 2)) (oddp i) tick (/ tick 30.0) kind))
     (page (format nil "build/bench/~a.png" name) (map 'list #'identity (spread (length found) (lambda (i) (picture film (car (nth i found)) view)))))))
+(defun when-of (text fight)
+  "TEXT as a time in ticks: 120, 120.5, end or end+12."
+  (let* ((end (and (<= 3 (length text)) (string-equal "end" text :end2 3))) (rest (if end (subseq text 3) text)) (dot (position #\. rest)))
+    (+ (if end (s:fight-end fight) 0)
+       (cond ((string= rest "") 0) (dot (+ (parse-integer rest :end dot) (/ (parse-integer rest :start (1+ dot)) (expt 10 (- (length rest) dot 1))))) (t (parse-integer rest))))))
 (defun view (name) (intern (string-upcase name) :keyword))
 (defun sheet-command (a b start view &rest ticks)
-  (sheet (play (fighter a) (fighter b) (parse-integer start)) (fighter b) (view view) (mapcar #'parse-integer ticks) "sheet"))
+  (let ((fight (play (fighter a) (fighter b) (parse-integer start)))) (sheet fight (fighter b) (view view) (mapcar (lambda (text) (when-of text fight)) ticks) "sheet")))
 (defun strip-command (a b start view from step &optional (count "8"))
-  (sheet (play (fighter a) (fighter b) (parse-integer start)) (fighter b) (view view)
-         (loop repeat (parse-integer count) for tick from (parse-integer from) by (parse-integer step) collect tick) "strip"))
+  (let ((fight (play (fighter a) (fighter b) (parse-integer start)))) (sheet fight (fighter b) (view view)
+         (loop repeat (parse-integer count) for tick from (when-of from fight) by (when-of step fight) collect tick) "strip")))
 (defun pitches (wave w h)
   "A picture of WAVE: time goes right, pitch goes up, from 60 to 11000 Hz."
   (let ((out (make-array (* w h) :initial-element 0)) (size 512))

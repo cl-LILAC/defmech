@@ -1,20 +1,26 @@
 ;;;; What a fight looks like. Every picture is a function of the replay and a
-;;;; tick, so scrubbing backwards works and nothing here can change a fight.
+;;;; time, so scrubbing backwards works and nothing here can change a fight.
+;;;; Time is counted in ticks. Between two ticks everything is part of the way.
 (defpackage :defmech.look
   (:use :cl :defmech.raster)
   (:local-nicknames (:s :defmech.sim) (:l :defmech.lang) (:sp :defmech.space) (:p :defmech.parts))
-  (:export :film :make-film* :film-fight :footfall-p :film-mood :draw :spot :portrait :portrait-film))
+  (:export :film :make-film* :film-fight :film-at :film-between :film-last :footfall-p :landed-p :film-mood :draw :spot :portrait :portrait-film))
 (in-package :defmech.look)
 
 (defmacro f (x) `(coerce ,x 'single-float))
 (defconstant +pi+ 3.1415927f0)
 (defconstant +tau+ 6.2831855f0)
 (defun radians (a) (* (f a) (/ +tau+ 4096f0)))
+(declaim (ftype (function (fixnum &optional fixnum fixnum) (unsigned-byte 8)) hash))
 (defun hash (a &optional (b 0) (c 0))
   "A repeatable number from 0 to 255."
-  (let ((h (logand #xffffffff (+ (* a 374761393) (* b 668265263) (* c 1274126177)))))
-    (setf h (logand #xffffffff (* 1103515245 (logxor h (ash h -13)))))
-    (logand 255 (ash h -16))))
+  (declare (type fixnum a b c) (optimize speed))
+  (flet ((times (n k) (declare (type fixnum n) (type (unsigned-byte 32) k)) (logand #xffffffff (* (logand #xffffffff n) k))))
+    (declare (inline times))
+    (let ((h (logand #xffffffff (+ (times a 374761393) (times b 668265263) (times c 1274126177)))))
+      (declare (type (unsigned-byte 32) h))
+      (setf h (logand #xffffffff (* 1103515245 (logxor h (ash h -13)))))
+      (logand 255 (ash h -16)))))
 (defun unit (a b &optional (c 0)) (/ (hash a b c) 255f0))
 
 ;;; Light. A mood is everything that changes with the hour and the weather.
@@ -121,29 +127,94 @@
         140 0)))
 
 ;;; What cannot be read from one frame: strides, recoil and wreckage.
-(defstruct film fight (mood :dusk) (sides *sides*) phase fired launched hurt burst)
+(defstruct film fight (mood :dusk) (sides *sides*) frames phase fired launched hurt burst landed marks)
+(defconstant +aftermath+ 78 "Ticks a film goes on after a kill.")
+(defun film-last (film) (1- (length (film-frames film))))
+(defun film-at (film tick) (aref (film-frames film) (max 0 (min tick (film-last film)))))
+(defun aftermath (fight)
+  "Frames that follow a kill. No program runs in them and nothing is decided: the mechs coast, fall and burn."
+  (let* ((old (s:frame-at fight (s:fight-end fight))) (lost (position 0 (s:frame-mechs old) :key #'s:mech-armor)))
+    (when lost
+      (loop for i from 1 to +aftermath+
+            for mechs = (map 'vector #'s::copy-mech (s:frame-mechs old)) for events = '() do
+              (loop for m across mechs for who from 0 do
+                (setf (s:mech-vx m) (truncate (* 7 (s:mech-vx m)) 8) (s:mech-vy m) (truncate (* 7 (s:mech-vy m)) 8) (s:mech-dash m) 0
+                      (s:mech-down m) (max 0 (1- (s:mech-down m))))
+                (let ((up (plusp (s:mech-z m))))
+                  (s::walk m (s:frame-pillars old))
+                  (when (minusp (s:mech-z m)) (setf (s:mech-z m) 0))
+                  ;; What is left in it goes off now and then.
+                  (when (and (zerop (s:mech-armor m)) (or (member i '(11 25 47)) (and up (zerop (s:mech-z m)))))
+                    (push (s::make-event :kind :blast :who who :amount 0) events))))
+              (s::part (aref mechs 0) (aref mechs 1))
+              (setf old (s::make-frame :tick (1+ (s:frame-tick old)) :mechs mechs :events events :pillars (s:frame-pillars old)
+                                       :shots (loop for s in (s:frame-shots old)
+                                                    when (or (eq :mine (s:shot-kind s))
+                                                             (and (plusp (s:shot-life s)) (plusp (+ (s:shot-z s) (s:shot-dz s)))))
+                                                      collect (let ((s (s::copy-shot s)))
+                                                                (unless (eq :mine (s:shot-kind s))
+                                                                  (incf (s:shot-x s) (s:shot-dx s)) (incf (s:shot-y s) (s:shot-dy s)) (incf (s:shot-z s) (s:shot-dz s)) (decf (s:shot-life s)))
+                                                                s))))
+            collect old))))
+(defun toward (a b part) (+ a (round (* part (- b a)))))
+(defun still (film tick part)
+  "The frame at TICK, with the mechs moved on by PART of a tick."
+  (let ((frame (film-at film tick)))
+    (if (or (zerop part) (>= tick (film-last film)))
+        frame
+        (let ((new (s::copy-frame frame)))
+          (setf (s:frame-mechs new)
+                (map 'vector (lambda (a b)
+                               (let ((m (s::copy-mech a)))
+                                 (setf (s:mech-x m) (toward (s:mech-x a) (s:mech-x b) part) (s:mech-y m) (toward (s:mech-y a) (s:mech-y b) part)
+                                       (s:mech-z m) (toward (s:mech-z a) (s:mech-z b) part)
+                                       (s:mech-vx m) (toward (s:mech-vx a) (s:mech-vx b) part) (s:mech-vy m) (toward (s:mech-vy a) (s:mech-vy b) part)
+                                       (s:mech-heading m) (+ (s:mech-heading a) (round (* part (s:turn-between (s:mech-heading a) (s:mech-heading b))))))
+                                 m))
+                     (s:frame-mechs frame) (s:frame-mechs (film-at film (1+ tick)))))
+          new))))
+(defun film-between (film time) (multiple-value-bind (tick part) (floor time) (still film tick (f part))))
+(defun shot-place (film tick part shot)
+  "Where SHOT of the frame at TICK is after PART of a tick. A missile may turn on the way."
+  (if (or (zerop part) (eq :mine (s:shot-kind shot)))
+      (values (f (s:shot-x shot)) (f (s:shot-y shot)) (f (s:shot-z shot)))
+      (let ((next (and (eq :missile (s:shot-kind shot))
+                       (find-if (lambda (o) (and (eq :missile (s:shot-kind o)) (= (s:shot-x shot) (- (s:shot-x o) (s:shot-dx o))) (= (s:shot-y shot) (- (s:shot-y o) (s:shot-dy o)))))
+                                (s:frame-shots (film-at film (1+ tick)))))))
+        (let ((s (or next shot)))
+          (values (+ (s:shot-x shot) (* part (s:shot-dx s))) (+ (s:shot-y shot) (* part (s:shot-dy s))) (+ (s:shot-z shot) (* part (s:shot-dz s))))))))
+(defun ease (x) "From 0 to 1, slowly at both ends." (let ((x (max 0f0 (min 1f0 (f x))))) (* x x (- 3f0 (* 2f0 x)))))
+(defun landed-p (film tick who) (eql 0 (aref (aref (film-landed film) who) tick)))
 ;; A foot comes down twice in every turn of the phase.
 (defun footfall-p (film tick who)
   (let ((lane (aref (film-phase film) who)))
-    (and (< 0 tick (length lane)) (< (s:mech-z (aref (s:frame-mechs (s:frame-at (film-fight film) tick)) who)) 50)
+    (and (< 0 tick (length lane)) (< (s:mech-z (aref (s:frame-mechs (film-at film tick)) who)) 50)
          (/= (floor (aref lane tick) +pi+) (floor (aref lane (1- tick)) +pi+)))))
 (defun make-film* (fight &key (mood :dusk) paint)
-  (let* ((n (1+ (s:fight-end fight))) (film (make-film :fight fight :mood mood :sides (if paint (vector (aref *sides* 0) (apply #'make-side paint)) *sides*))))
+  (let* ((film (make-film :fight fight :mood mood :sides (if paint (vector (aref *sides* 0) (apply #'make-side paint)) *sides*)
+                          :frames (concatenate 'simple-vector (s:fight-frames fight) (aftermath fight))))
+         (n (length (film-frames film))) (marks '()))
     (flet ((lanes (type init) (vector (make-array n :element-type type :initial-element init) (make-array n :element-type type :initial-element init))))
       (setf (film-phase film) (lanes 'single-float 0f0) (film-fired film) (lanes 'fixnum 999) (film-launched film) (lanes 'fixnum 999)
-            (film-hurt film) (lanes 'fixnum 999) (film-burst film) (lanes 'fixnum 999))
-      (loop for i from 1 below n for frame = (s:frame-at fight i) for old = (s:frame-at fight (1- i)) do
+            (film-hurt film) (lanes 'fixnum 999) (film-burst film) (lanes 'fixnum 999) (film-landed film) (lanes 'fixnum 999))
+      (loop for i from 1 below n for frame = (film-at film i) for old = (film-at film (1- i)) do
         (dotimes (who 2)
           (let* ((a (aref (s:frame-mechs old) who)) (b (aref (s:frame-mechs frame) who))
                  (moved (sqrt (f (+ (expt (- (s:mech-x a) (s:mech-x b)) 2) (expt (- (s:mech-y a) (s:mech-y b)) 2))))))
             (setf (aref (aref (film-phase film) who) i)
                   (mod (+ (aref (aref (film-phase film) who) (1- i)) (* moved (/ +tau+ 5600f0))) +tau+))
-            (dolist (lane (list (film-fired film) (film-launched film) (film-hurt film) (film-burst film)))
-              (setf (aref (aref lane who) i) (min 999 (1+ (aref (aref lane who) (1- i))))))))
+            (dolist (lane (list (film-fired film) (film-launched film) (film-hurt film) (film-burst film) (film-landed film)))
+              (setf (aref (aref lane who) i) (min 999 (1+ (aref (aref lane who) (1- i))))))
+            (when (and (plusp (s:mech-z a)) (not (plusp (s:mech-z b)))) (setf (aref (aref (film-landed film) who) i) 0))
+            (when (and (footfall-p film i who) (not (equal "treads" (part-of b :legs nil))))
+              (push (list i :foot b (if (evenp (floor (aref (aref (film-phase film) who) i) +pi+)) -1 1)) marks))))
         (dolist (e (s:frame-events frame))
           (let ((lane (case (s:event-kind e) (:fire (film-fired film)) (:launch (film-launched film))
                         ((:hit :blast) (film-hurt film)) ((:jump :dodge) (film-burst film)))))
-            (when lane (setf (aref (aref lane (s:event-who e)) i) 0))))))
+            (when lane (setf (aref (aref lane (s:event-who e)) i) 0)))
+          (let ((m (aref (s:frame-mechs frame) (s:event-who e))))
+            (when (and (eq :blast (s:event-kind e)) (< (s:mech-z m) 900)) (push (list i :scorch m 0) marks))))))
+    (setf (film-marks film) (coerce (nreverse marks) 'simple-vector))
     film))
 
 ;;; Solids. A frame is an origin with forward, right and up.
@@ -272,44 +343,53 @@
   (box s fr *plate* (side-main side) -760 760 -640 640 620 1240 :in-x 160 :in-y 120))
 
 ;; The gun follows its rival, except just after firing at something else.
-(defun aim-of (fight tick who)
+(defun aim-of (film tick who)
   "Where WHO's gun points, as x, y and height above the ground."
   (loop for past from tick downto (max 0 (- tick 8)) do
-    (dolist (e (s:frame-events (s:frame-at fight past)))
+    (dolist (e (s:frame-events (film-at film past)))
       (when (and (eq :fire (s:event-kind e)) (eql who (s:event-who e)))
         (let ((at (l:order-toward (s:event-cause e))))
           (when (and (sp:thing-p at) (not (eq :rival (sp:thing-name at))))
             (return-from aim-of (values (sp:thing-x at) (sp:thing-y at) (+ (sp:thing-z at) (sp:thing-middle at) -1800))))))))
-  (let ((foe (aref (s:frame-mechs (s:frame-at fight tick)) (- 1 who)))) (values (s:mech-x foe) (s:mech-y foe) (s:mech-z foe))))
-(defun draw-mech (s film tick who)
-  (let* ((fight (film-fight film)) (frame (s:frame-at fight tick)) (m (aref (s:frame-mechs frame) who))
-         (aim (multiple-value-list (aim-of fight tick who))) (aim-x (- (first aim) (s:mech-x m))) (aim-y (- (second aim) (s:mech-y m))) (side (aref (film-sides film) who))
+  (let ((foe (aref (s:frame-mechs (film-at film tick)) (- 1 who)))) (values (s:mech-x foe) (s:mech-y foe) (s:mech-z foe))))
+(defun aim-at (film tick part who)
+  (let ((a (multiple-value-list (aim-of film tick who))))
+    (if (or (zerop part) (>= tick (film-last film))) a (mapcar (lambda (a b) (toward a b part)) a (multiple-value-list (aim-of film (1+ tick) who))))))
+(defun draw-mech (s film tick who &optional (part 0f0) (frame (film-at film tick)))
+  (let* ((m (aref (s:frame-mechs frame) who)) (aim (aim-at film tick part who)) (aim-x (- (first aim) (s:mech-x m))) (aim-y (- (second aim) (s:mech-y m))) (side (aref (film-sides film) who))
          (main (side-main side)) (trim (side-trim side)) (dark (side-dark side))
          (dead (zerop (s:mech-armor m))) (down (plusp (s:mech-down m))) (limp (or dead down))
-         (fired (aref (aref (film-fired film) who) tick)) (launched (aref (aref (film-launched film) who) tick))
-         (hurt (aref (aref (film-hurt film) who) tick)) (burst (aref (aref (film-burst film) who) tick))
-         (phase (aref (aref (film-phase film) who) tick))
+         (fired (+ part (aref (aref (film-fired film) who) tick))) (launched (+ part (aref (aref (film-launched film) who) tick)))
+         (hurt (+ part (aref (aref (film-hurt film) who) tick))) (burst (+ part (aref (aref (film-burst film) who) tick)))
+         (landed (+ part (aref (aref (film-landed film) who) tick)))
+         (phase (let* ((lane (aref (film-phase film) who)) (a (aref lane tick))) (+ a (* part (mod (- (aref lane (min (film-last film) (1+ tick))) a) +tau+)))))
+         ;; How far it has sunk: over at once would be a jump.
+         (sunk (cond (dead (expt (min 1f0 (/ (+ part (- tick (s:fight-end (film-fight film)))) 15f0)) 2))
+                     (down (ease (min (/ (+ 1f0 part (- s::+shutdown+ (s:mech-down m))) 9f0) (/ (- (s:mech-down m) part) 9f0)))) (t 0f0)))
          (built (p:spec-build (s:mech-spec m))) (legs (part-of m :legs nil)) (plate (part-of m :plate "steel")) (gun (part-of m :cannon "auto")) (load (part-of m :rack "missile"))
          (boosters (part-of m :boosters "burst")) (radar (part-of m :radar (if (side-halo side) "oracle" "eye"))) (cooler (part-of m :cooler "fan"))
          (vx (f (s:mech-vx m))) (vy (f (s:mech-vy m))) (speed (sqrt (+ (* vx vx) (* vy vy))))
          (dx (if (> speed 1) (/ vx speed) 1f0)) (dy (if (> speed 1) (/ vy speed) 0f0))
          (dash (plusp (s:mech-dash m))) (amount (if dash 0.25f0 (min 1f0 (/ speed 330f0))))
          (z (f (s:mech-z m))) (heading (radians (s:mech-heading m)))
-         (crouch (cond (dead 620f0) (down 330f0) (dash 240f0) ((and (zerop z) (< burst 3)) 260f0) (t 0f0)))
+         (crouch (cond (dead (* 860f0 sunk)) (down (* 330f0 sunk)) (dash 240f0) ((and (zerop z) (< burst 3)) 260f0)
+                       ((< landed 9) (* 420f0 (expt (- 1f0 (/ landed 9f0)) 2))) (t 0f0)))
          (base (frame (s:mech-x m) (s:mech-y m) z heading))
          (ahead (+ (* dx (aref base 3)) (* dy (aref base 4)))) (across (+ (* dx (aref base 6)) (* dy (aref base 7))))
          (lean (* (min 1f0 (/ speed 420f0)) (if dash 0.34f0 0.13f0)))
          (off (radians (s:turn-between (s:mech-heading m) (s:angle-to aim-x aim-y))))
-         (twist (if limp 0f0 (max -0.52f0 (min 0.52f0 off))))
-         (rise (if limp -0.5f0 (atan (f (- (third aim) (s:mech-z m)))
-                                     (max 1f0 (sqrt (f (+ (expt aim-x 2) (expt aim-y 2))))))))
+         (twist (* (- 1f0 sunk) (max -0.52f0 (min 0.52f0 off))))
+         (rise (+ (* -0.5f0 sunk) (* (- 1f0 sunk) (atan (f (- (third aim) (s:mech-z m)))
+                                                        (max 1f0 (sqrt (f (+ (expt aim-x 2) (expt aim-y 2)))))))))
+         ;; A hit pushes the body away from the rival.
+         (jolt (if (< hurt 7) (* 0.17f0 (expt (- 1f0 (/ hurt 7f0)) 2)) 0f0))
          (kick (if (< fired 5) (* 60f0 (- 5 fired)) 0f0))
          (*flash* (cond ((< hurt 2) 0.45f0) ((< fired 2) 0.35f0) (t 0f0))))
     (cond ((equal legs "treads") (draw-treads s base side phase crouch))
           (t (draw-leg s base side -1 phase amount dx dy 0f0 crouch legs) (draw-leg s base side 1 phase amount dx dy 0f0 crouch legs)))
     (let* ((bob (* 70f0 amount (abs (sin phase))))
-           (hips (joint base 0 0 (- (+ 1500 bob) crouch) :pitch (- (* -1 lean ahead) (cond (dead 0.55f0) (down 0.3f0) (t 0f0)))
-                             :roll (* -1 lean across)))
+           (hips (joint base 0 0 (- (+ 1500 bob) crouch) :pitch (- (* -1 lean ahead) (cond (dead (* 0.72f0 sunk)) (down (* 0.3f0 sunk)) (t 0f0)) (- (* jolt (cos off))))
+                             :roll (+ (* -1 lean across) (* jolt (sin off)) (if dead (* sunk (if (zerop who) 0.2f0 -0.24f0)) 0f0))))
            (torso (joint hips 0 0 240 :yaw twist)) (gun-arm (joint torso (- kick) 1130 560 :pitch rise)) (rack (joint torso 0 -1130 560)))
       (box s hips *vents* dark -430 430 -560 560 -260 260 :in-x 60 :in-y 120)
       ;; Chest, wide at the shoulders, with a cockpit block pushed forward.
@@ -385,7 +465,7 @@
       (list :muzzle (multiple-value-list (at gun-arm (cond ((equal gun "rail") 3380f0) ((equal gun "scatter") 1900f0) (t 2560f0)) 110f0 -340f0))
             :left (multiple-value-list (at torso -1240f0 -330f0 60f0)) :right (multiple-value-list (at torso -1240f0 330f0 60f0))
             :back (list (- (aref torso 3)) (- (aref torso 4))) :chest (multiple-value-list (at torso 0f0 0f0 500f0))
-            :fired fired :dash dash :rising (and (plusp z) (plusp (s:mech-vz m))) :limp limp :dead dead :side side
+            :fired fired :dash dash :rising (and (not dead) (plusp z) (plusp (s:mech-vz m))) :limp limp :dead dead :side side
             :armor (s:mech-armor m)))))
 
 ;;; The place
@@ -404,15 +484,17 @@
     (declare (type (integer 0 4096) w h) (type fixnum bottom stars lit) (type simple-vector sky))
     (destructuring-bind ((cr cg cb) (wr wg wb) (er eg eb) (gr gg)) (list (mood-city mood) (mood-window mood) (mood-earth mood) (mood-glow mood))
      (declare (type (integer 0 255) cr cg cb wr wg wb er eg eb gr gg))
+    (let ((ups (make-array (max 0 bottom) :element-type 'fixnum)))
+     (dotimes (y (max 0 bottom)) (setf (aref ups y) (max 0 (min 255 (the fixnum (floor (* 255 (the fixnum (- line y))) (max 1 (the fixnum (round focal)))))))))
     (dotimes (x w)
       (let* ((angle (the (single-float -100f0 100f0) (column-angle s x))) (compass (logand 1023 (the fixnum (floor (* angle (/ 1024f0 +tau+))))))
              (tall (the fixnum (round (* (aref (the (simple-array fixnum (1024)) *skyline*) compass) (/ focal 260f0)))))
              (away (- angle *sun-angle*)) (sun-x (* focal (- (the single-float away) (* +tau+ (the fixnum (round (the (single-float -100f0 100f0) (/ (the single-float away) +tau+)))))))))
         (declare (type fixnum tall) (type single-float sun-x))
         (loop for y of-type fixnum from 0 below bottom do
-          (let* ((above (- line y)) (up (max 0 (min 255 (the fixnum (floor (* 255 above) (max 1 (the fixnum (round focal)))))))))
-            (declare (type fixnum above up))
-            (destructuring-bind (r g b) (svref sky up)
+          (let* ((above (- line y)) (up (aref ups y)) (colour (svref sky up)))
+            (declare (type fixnum above up) (type cons colour))
+            (let ((r (car colour)) (g (cadr colour)) (b (caddr colour)))
               (declare (type (integer 0 255) r g b))
               (let* ((sy (- (f above) (* focal 0.13f0))) (d2 (+ (* sun-x sun-x) (* sy sy))) (size (* focal 0.115f0)))
                 (cond ((< above tall)   ; a city with a few lit windows
@@ -426,10 +508,10 @@
                       ((and disc (< d2 (* 9 size size))) ; and its glow
                        (let ((k (- 1f0 (/ (sqrt (the (single-float 0f0 1f12) d2)) (* 3 size)))))
                          (setf r (min 255 (+ r (the fixnum (round (* gr k k))))) g (min 255 (+ g (the fixnum (round (* gg k k))))))))
-                      ((and (> up 60) (< (the fixnum (hash compass (floor y 2) 77)) stars) (evenp y)) (setf r 210 g 200 b 230))))
+                      ((and (evenp y) (> up 60) (< (the fixnum (hash compass (ash y -1) 77)) stars)) (setf r 210 g 200 b 230))))
               (put-pixel s x y r g b))))
         ;; Far ground. Nearer ground is drawn over it.
-        (loop for y of-type fixnum from (max 0 bottom) below h do (put-pixel s x y er eg eb)))))))
+        (loop for y of-type fixnum from (max 0 bottom) below h do (put-pixel s x y er eg eb))))))))
 
 (defun ground-light (x y)
   "Floodlit in the middle, darker at the wall."
@@ -519,18 +601,84 @@
     (polygon s *shade* :mode :mix :alpha 210 :bias 40000)))
 
 ;;; Fire and smoke
+(defun flat (s texture x y wide long angle z r g b &key (mode :mix) (alpha 256) (bias 34000))
+  "A patch lying on the ground."
+  (let ((c (* 0.5f0 (cos angle))) (n (* 0.5f0 (sin angle))))
+    (with-corners (s)
+      (loop for (a b* u v) in '((-1f0 -1f0 0f0 0f0) (1f0 -1f0 63.9f0 0f0) (1f0 1f0 63.9f0 63.9f0) (-1f0 1f0 0f0 63.9f0))
+            for p = (* a long) for q = (* b* wide)
+            do (corner s (+ x (- (* p c) (* q n))) (+ y (* p n) (* q c)) z u v r g b)))
+    (polygon s texture :mode mode :alpha alpha :bias bias)))
+(defun pool (s x y z size r g b)
+  "Light that a flame at height Z throws on the ground."
+  (let ((k (max 0f0 (- 1f0 (/ z 6000f0)))))
+    (when (plusp k) (flat s *glow* x y (* size (- 2f0 k)) (* size (- 2f0 k)) 0f0 18f0 (* k r) (* k g) (* k b) :mode :add :bias 45000))))
+(defun draw-marks (s film tick)
+  "Footprints, which fade, and burnt ground, which stays."
+  (loop for mark across (film-marks film) for (when kind m sign) = mark while (<= when tick) for age = (- tick when) do
+    (ecase kind
+      (:foot (when (< age 150)
+               (let ((h (radians (s:mech-heading m))))
+                 (flat s *plain* (- (f (s:mech-x m)) (* sign 750f0 (sin h))) (+ (f (s:mech-y m)) (* sign 750f0 (cos h))) 560f0 980f0 h 13f0 20f0 14f0 24f0
+                       :alpha (round (* 92 (- 1 (/ age 150))))))))
+      (:scorch (flat s *smoke* (f (s:mech-x m)) (f (s:mech-y m)) 5200f0 5200f0 (f when) 15f0 14f0 9f0 14f0 :alpha 250 :bias 36000)))))
+(defun draw-kill (s age x y z side wreck)
+  "The end of a mech, AGE ticks after the last blow. Its plates come down and stay where they fall."
+  (dotimes (i 13)
+    (let* ((a (+ (* i 2.4f0) (unit i 1))) (out (+ 90f0 (* 210f0 (unit i 2)))) (up (+ 210f0 (* 330f0 (unit i 3)))) (fall 28f0)
+           (first (/ (+ up (sqrt (+ (* up up) (* 2f0 fall (max 0f0 z))))) fall)) ; when it lands, and then a small bounce
+           (again (* 0.32f0 up)) (second (/ (* 2f0 again) fall)) (t1 (min age first)) (t2 (max 0f0 (min second (- age first))))
+           (far (* out (+ t1 (* 0.5f0 t2)))) (px (+ x (* far (cos a)))) (py (+ y (* far (sin a))))
+           (pz (+ 90f0 (max 0f0 (if (< age first) (- (+ z (* up t1)) (* 0.5f0 fall t1 t1)) (- (* again t2) (* 0.5f0 fall t2 t2))))))
+           (spin (* (+ t1 (* 0.6f0 t2)) (- (* 0.9f0 (unit i 4)) 0.45f0))) (size (+ 190f0 (* 330f0 (unit i 5))))
+           (rest (if (>= age (+ first second)) 0f0 1f0))
+           (fr (joint (frame px py pz a) 0 0 0 :yaw spin :pitch (* rest spin 1.3f0) :roll (* rest spin 0.7f0))))
+      (when (< (+ (* px px) (* py py)) 4.1f9)
+        (box s fr *plate* (elt (list (side-main side) (side-dark side) (side-trim side)) (mod i 3)) (- size) size (* -0.7f0 size) (* 0.7f0 size) -70 80 :in-x 50 :in-y 30))
+      (when (and (< i 7) (< age first))  ; some burn on the way
+        (loop for back from 0 to 12 by 2 for then = (- age back) while (plusp then)
+              do (puff s (+ x (* out then (cos a))) (+ y (* out then (sin a))) (max 60f0 (- (+ z (* up then)) (* 0.5f0 fall then then))) 700f0 back 14 (+ i (floor then 2)) '(70 54 60)))
+        (sprite s *glow* px py pz 900f0 255f0 140f0 50f0))))
+  (when (< age 20f0)                    ; a ring of dust and light runs along the ground
+    (let* ((k (/ age 20f0)) (radius (+ 1200f0 (* 13000f0 (- 1f0 (expt (- 1f0 k) 2))))) (light (- 1f0 k)))
+      (dotimes (i 20)
+        (let ((a (* i (/ +tau+ 20f0))) (b (* (1+ i) (/ +tau+ 20f0))) (in (- radius (* 1500f0 (+ 0.3f0 light)))))
+          (with-corners (s)
+            (corner s (+ x (* in (cos a))) (+ y (* in (sin a))) 30f0 0f0 0f0 (* 255f0 light) (* 150f0 light) (* 80f0 light))
+            (corner s (+ x (* radius (cos a))) (+ y (* radius (sin a))) 30f0 0f0 63.9f0 (* 255f0 light) (* 150f0 light) (* 80f0 light))
+            (corner s (+ x (* radius (cos b))) (+ y (* radius (sin b))) 30f0 63.9f0 63.9f0 (* 255f0 light) (* 150f0 light) (* 80f0 light))
+            (corner s (+ x (* in (cos b))) (+ y (* in (sin b))) 30f0 63.9f0 0f0 (* 255f0 light) (* 150f0 light) (* 80f0 light)))
+          (polygon s *ribbon* :mode :add :bias 60000)))))
+  (when (< age 34f0)                    ; the ball of fire turns to smoke
+    (dotimes (i 14)
+      (let* ((a (* i 2.4f0)) (k (/ age 34f0)) (out (* (+ 700f0 (* 2600f0 (unit i 6))) (- 1f0 (expt (- 1f0 k) 3)))) (px (+ x (* out (cos a)))) (py (+ y (* out (sin a))))
+             (pz (+ z -500f0 (* 2600f0 (unit i 7) (- 1f0 (expt (- 1f0 k) 2))) (* 1500f0 k))) (heat (max 0f0 (- 1f0 (/ age (+ 9f0 (* 12f0 (unit i 8))))))))
+        (when (> age 3f0) (puff s px py pz 2700f0 age 35 i '(62 46 54)))
+        (when (plusp heat) (sprite s *glow* px py pz (+ 1500f0 (* 1700f0 heat)) (* 255f0 heat) (* 140f0 heat) (* 52f0 heat) :bias 3000000)))))
+  (when (< age 9f0)
+    (let ((k (- 1f0 (/ age 9f0))))
+      (sprite s *glow* x y z (+ 6000f0 (* 5000f0 k)) (* 230f0 k) (* 150f0 k) (* 96f0 k) :bias 6000000)
+      (sprite s *burst* x y (+ z 700f0) (+ 1500f0 (* 3300f0 k)) 255f0 (+ 120f0 (* 110f0 k)) (+ 50f0 (* 130f0 k)) :bias 6000000)
+      (pool s x y 0f0 16000f0 (* 220f0 k) (* 120f0 k) (* 50f0 k))))
+  ;; Something in the wreck keeps burning.
+  (destructuring-bind (x y z) wreck
+    (let ((f (+ 0.6f0 (* 0.4f0 (unit (floor age 2) 9)))))
+      (pool s x y 0f0 7000f0 (* 90f0 f) (* 42f0 f) 12f0)
+      (sprite s *glow* x y z (* 2300f0 f) (* 200f0 f) (* 88f0 f) 28f0 :bias 3000000))))
 (defun puff (s x y z size age life seed tint)
   "Smoke that swells, drifts and thins out."
   (let ((k (/ age (f life))))
     (sprite s *smoke* (+ x (* 700f0 k (- (unit seed 1) 0.5f0))) (+ y (* 700f0 k (- (unit seed 2) 0.5f0))) (+ z (* 1500f0 k)) (* size (+ 0.5f0 (* 1.3f0 k)))
             (f (first tint)) (f (second tint)) (f (third tint)) :mode :mix :alpha (round (* 230 (- 1 k))))))
-(defun draw-effects (s film tick parts)
-  (let* ((fight (film-fight film)) (frame (s:frame-at fight tick)))
-    ;; Dust from bursts and hard running, where the mech was.
+(defun draw-effects (s film tick part parts)
+  (let* ((frame (film-at film tick)))
+    ;; Dust from bursts, landings and hard running, where the mech was.
     (dotimes (who 2)
-      (loop for age from 2 to 16 by 2 for past = (- tick age) while (plusp past)
-            for m = (aref (s:frame-mechs (s:frame-at fight past)) who)
-            do (when (and (< (s:mech-z m) 300) (evenp past)
+      (loop for past from (max 1 (- tick 16)) to (- tick 1) for age = (+ part (- tick past))
+            for m = (aref (s:frame-mechs (film-at film past)) who)
+            do (when (landed-p film past who)
+                 (dotimes (i 6) (let ((a (* i (/ +tau+ 6f0)))) (puff s (+ (s:mech-x m) (* (+ 900f0 (* 120f0 age)) (cos a))) (+ (s:mech-y m) (* (+ 900f0 (* 120f0 age)) (sin a))) 200f0 1900f0 age 17 (+ past i) '(158 124 126)))))
+               (when (and (< (s:mech-z m) 300) (evenp past)
                           (or (plusp (s:mech-dash m)) (< (aref (aref (film-burst film) who) past) 3)
                               (and (zerop (mod past 6)) (> (+ (abs (s:mech-vx m)) (abs (s:mech-vy m))) 330))))
                  (puff s (f (s:mech-x m)) (f (s:mech-y m)) 300f0 (if (plusp (s:mech-dash m)) 2600f0 1500f0) age 17 (+ past who) '(150 116 120)))))
@@ -539,12 +687,12 @@
         (when (or (getf p :limp) (< (getf p :armor) 35))
           (let ((steam (and (getf p :limp) (not (getf p :dead)))))
             (loop for age from 0 to 24 by 3
-                  do (puff s x y (+ z 200f0) (if (getf p :dead) 1900f0 1100f0) (+ age (mod tick 3)) 28 (+ (* 3 (- (floor tick 3) (floor age 3))) who)
+                  do (puff s x y (+ z 200f0) (if (getf p :dead) 1900f0 1100f0) (+ age part (mod tick 3)) 28 (+ (* 3 (- (floor tick 3) (floor age 3))) who)
                            (if steam '(216 206 214) '(58 46 56))))))))
     ;; Shots
     (dolist (shot (s:frame-shots frame))
-      (let ((x (f (s:shot-x shot))) (y (f (s:shot-y shot))) (z (f (s:shot-z shot)))
-            (dx (f (s:shot-dx shot))) (dy (f (s:shot-dy shot))) (dz (f (s:shot-dz shot))))
+      (multiple-value-bind (x y z) (shot-place film tick part shot)
+       (let ((dx (f (s:shot-dx shot))) (dy (f (s:shot-dy shot))) (dz (f (s:shot-dz shot))))
         (destructuring-bind (r g b) (side-flame (aref (film-sides film) (s:shot-owner shot)))
           (when (eq (s:shot-kind shot) :mine)
             (let ((fr (frame x y 0 0.6f0)) (blink (zerop (logand 8 (+ tick (floor (s:shot-x shot) 1000))))))
@@ -559,9 +707,9 @@
                 (loop for age from 1 to 22
                       do (decf px cx) (decf py cy) (decf pz cz)
                          (let ((old (find-if (lambda (o) (and (= (s:shot-x o) px) (= (s:shot-y o) py) (= (s:shot-z o) pz)))
-                                             (s:frame-shots (s:frame-at fight (max 0 (- tick age)))))))
+                                             (s:frame-shots (film-at film (- tick age))))))
                            (unless old (return))
-                           (puff s (f px) (f py) (f pz) 900f0 age 23 (- tick age) '(190 176 190))
+                           (puff s (f px) (f py) (f pz) 900f0 (+ age part) 23 (- tick age) '(190 176 190))
                            (setf cx (s:shot-dx old) cy (s:shot-dy old) cz (s:shot-dz old))))
                 (let ((fr (joint (frame x y z (atan dy dx)) 0 0 0 :pitch (atan dz 1050f0))))
                   (box s fr *plain* '(226 216 210) -500 420 -110 110 -110 110)
@@ -569,10 +717,10 @@
                 (sprite s *glow* (- x (* 0.6f0 dx)) (- y (* 0.6f0 dy)) (- z (* 0.6f0 dz)) (+ 1900f0 (* 500f0 (unit tick 1))) (f r) (f g) (f b))))
               (t
                 ;; A new shell has no trail yet. It must not seem to come from behind the gun.
-                (let ((back (min 1.5f0 (* 0.9f0 (- 44 (s:shot-life shot))))))
+                (let ((back (min 1.5f0 (* 0.9f0 (+ part (- 44 (s:shot-life shot)))))))
                   (when (plusp back)
                     (streak s *ribbon* (- x (* back dx)) (- y (* back dy)) (- z (* back dz)) x y z 60f0 380f0 (f r) (f g) (f b))
-                    (sprite s *glow* x y z 900f0 255f0 236f0 200f0))))))))
+                    (sprite s *glow* x y z 900f0 255f0 236f0 200f0)))))))))
     ;; Engines, muzzles
     (loop for p in parts for who from 0 for side = (getf p :side) do
       (destructuring-bind (r g b) (side-flame side)
@@ -582,13 +730,23 @@
               (destructuring-bind (bx by) (getf p :back)
                 (let ((long (+ 1900f0 (* 900f0 (unit tick who 3)))) (drop (if (getf p :rising) 2200f0 300f0)))
                   (streak s *ribbon* x y z (+ x (* bx long)) (+ y (* by long)) (- z drop) 620f0 60f0 (f r) (f g) (f b))
-                  (sprite s *glow* x y z 1500f0 (f r) (f g) (f b)))))))
+                  (sprite s *glow* x y z 1500f0 (f r) (f g) (f b))
+                  (when (eq nozzle :left) (pool s x y z 5200f0 (* 0.5f0 r) (* 0.5f0 g) (* 0.5f0 b))))))))
         (when (< (getf p :fired) 2)
           (destructuring-bind (x y z) (getf p :muzzle)
             (sprite s *burst* x y z (- 1500f0 (* 500f0 (getf p :fired))) 255f0 176f0 84f0)
-            (sprite s *glow* x y z 1900f0 (f r) (f g) (f b))))))
+            (sprite s *glow* x y z 1900f0 (f r) (f g) (f b))
+            (pool s x y z 6000f0 130f0 82f0 36f0)))))
+    ;; Empty cases drop from the gun.
+    (dotimes (who 2)
+      (loop for past from (max 0 (- tick 15)) to tick for age = (+ part (- tick past)) do
+        (dolist (e (s:frame-events (film-at film past)))
+          (when (and (eq :fire (s:event-kind e)) (eql who (s:event-who e)))
+            (let* ((m (aref (s:frame-mechs (film-at film past)) who)) (h (radians (s:mech-heading m))) (out (+ 1500f0 (* age (+ 60f0 (* 50f0 (unit past 1)))))) (along (+ 300f0 (* age (- (* 60f0 (unit past 2)) 50f0))))
+                   (x (+ (s:mech-x m) (- (* along (cos h)) (* out (sin h))))) (y (+ (s:mech-y m) (* along (sin h)) (* out (cos h)))) (z (+ (s:mech-z m) 2100f0 (* age 95f0) (* -14f0 age age))))
+              (when (plusp z) (box s (joint (frame x y z h) 0 0 0 :pitch (* age 0.8f0)) *plain* '(236 188 96) -130 130 -55 55 -55 55 :bright t)))))))
     ;; Hits
-    (loop for age from 0 to 18 for past = (- tick age) while (>= past 0) for old = (s:frame-at fight past) do
+    (loop for back from 0 to 18 for past = (- tick back) while (>= past 0) for old = (film-at film past) for age = (+ back part) do
       (dolist (e (s:frame-events old))
         (when (consp (s:event-amount e)) ; stopped in the air, or by a pillar
           (destructuring-bind (x y z) (mapcar (lambda (v) (f v)) (s:event-amount e))
@@ -615,15 +773,12 @@
                       (sprite s *glow* x y z (+ 3600f0 (* 260f0 age)) (- 255f0 (* 26f0 age)) (- 130f0 (* 14f0 age)) (- 50f0 (* 5f0 age)) :bias 6000000))
                     (when (< age 5)
                       (sprite s *burst* x y z (- 3000f0 (* 420f0 age)) 255f0 190f0 90f0 :bias 6000000)))))))
-    (loop for p in parts do
-      (when (getf p :dead)
-        (destructuring-bind (x y z) (getf p :chest)
-          ;; The replay stops on the kill, so this one picture has to say it.
-          (sprite s *glow* x y z 7000f0 150f0 62f0 26f0 :bias 6000000)
-          (sprite s *burst* x y (+ z 900f0) 3000f0 255f0 170f0 70f0 :bias 6000000)
-          (dotimes (i 9)
-            (let ((a (* i 2.4f0)) (out (+ 900f0 (* 1900f0 (unit i 3 tick)))))
-              (sprite s *glow* (+ x (* out (cos a))) (+ y (* out (sin a))) (+ z -900f0 (* 3000f0 (unit i 4 tick))) (+ 700f0 (* 1500f0 (unit i 5))) 255f0 130f0 44f0 :bias 3000000))))))))
+    (let ((end (s:fight-end (film-fight film))))
+      (loop for p in parts for who from 0 do
+        (when (getf p :dead)
+          ;; It blew up where it stood on the last tick, even if the wreck has moved since.
+          (let ((m (aref (s:frame-mechs (film-at film end)) who)))
+            (draw-kill s (max 0f0 (+ part (- tick end))) (f (s:mech-x m)) (f (s:mech-y m)) (+ 1700f0 (s:mech-z m)) (getf p :side) (getf p :chest))))))))
 
 ;;; Weather
 (defun draw-weather (s tick)
@@ -646,51 +801,67 @@
              (streak s *ribbon* x y z x y (+ z 500f0 (* 5f0 (hash i 6))) 60f0 60f0 20f0 130f0 70f0))))))))
 
 ;;; Cameras
-(defun average (fight tick span fn)
-  "The mean of FN's values over the last SPAN ticks. FN takes both mechs."
-  (let ((sum nil) (n 0))
-    (loop for past from tick downto (max 0 (- tick span)) by 2
-          for mechs = (s:frame-mechs (s:frame-at fight past))
-          for values = (multiple-value-list (funcall fn (aref mechs 0) (aref mechs 1)))
-          do (incf n) (setf sum (if sum (mapcar #'+ sum values) values)))
-    (mapcar (lambda (v) (/ (f v) n)) sum)))
-(defun aim-camera (s film tick view turn)
-  (let ((fight (film-fight film)))
-    (destructuring-bind (ax ay az bx by bz) (average fight tick 8 (lambda (a b) (values (s:mech-x a) (s:mech-y a) (s:mech-z a) (s:mech-x b) (s:mech-y b) (s:mech-z b))))
-      (destructuring-bind (dx dy)
-          (average fight tick 26 (lambda (a b) (let* ((dx (f (- (s:mech-x b) (s:mech-x a)))) (dy (f (- (s:mech-y b) (s:mech-y a)))) (d (max 1f0 (sqrt (+ (* dx dx) (* dy dy))))))
-                                                 (values (/ dx d) (/ dy d)))))
-        (let* ((gap (sqrt (+ (expt (- bx ax) 2) (expt (- by ay) 2)))) (shake (if (< (aref (aref (film-hurt film) 0) tick) 5) (* 130f0 (- (unit tick 3) 0.5f0)) 0f0))
-               (angle (+ turn (if (eq view :chase) (atan dy dx) (- (atan dy dx) 1.75f0)))) (c (cos angle)) (n (sin angle)))
-          (flet ((inside (x y)          ; never look through the wall
-                   (let ((d (sqrt (+ (* x x) (* y y))))) (if (> d 62500f0) (values (* x (/ 62500f0 d)) (* y (/ 62500f0 d))) (values x y)))))
-            (ecase view
-              (:chase
-               (multiple-value-bind (ex ey) (inside (- ax (* 9800f0 c) (* 5400f0 n)) (+ (- ay (* 9800f0 n)) (* 5400f0 c)))
+(defun average (film tick part span fn)
+  "The mean of FN's values over the SPAN ticks before now. FN takes both mechs."
+  (flet ((mean (tick)
+           (let ((sum nil) (n 0))
+             (loop for past from tick downto (max 0 (- tick span)) by 2
+                   for mechs = (s:frame-mechs (film-at film past))
+                   for values = (multiple-value-list (funcall fn (aref mechs 0) (aref mechs 1)))
+                   do (incf n) (setf sum (if sum (mapcar #'+ sum values) values)))
+             (mapcar (lambda (v) (/ (f v) n)) sum))))
+    (if (zerop part) (mean tick) (blend (mean tick) (mean (min (film-last film) (1+ tick))) part))))
+(defun shake (film tick part)
+  "How hard the camera is being shaken, in millimetres. The player's own hits count double."
+  (let ((power 0f0) (end (s:fight-end (film-fight film))))
+    (loop for age from 0 to 10 for past = (- tick age) while (>= past 0) for left = (expt (max 0f0 (- 1f0 (/ (+ age part) 11f0))) 2) do
+      (dolist (e (s:frame-events (film-at film past)))
+        (setf power (max power (* left (if (eql 0 (s:event-who e)) 1f0 0.5f0)
+                                  (case (s:event-kind e) (:hit (if (s:event-rear e) 300f0 150f0)) (:blast 420f0) (t 0f0)))))))
+    (when (and (> (film-last film) end) (>= tick end))
+      (setf power (max power (* 800f0 (expt (max 0f0 (- 1f0 (/ (+ part (- tick end)) 26f0))) 2)))))
+    power))
+(defun aim-camera (s film tick part frame view turn)
+  (destructuring-bind (ax ay az bx by bz) (average film tick part 8 (lambda (a b) (values (s:mech-x a) (s:mech-y a) (s:mech-z a) (s:mech-x b) (s:mech-y b) (s:mech-z b))))
+    (destructuring-bind (dx dy)
+        (average film tick part 26 (lambda (a b) (let* ((dx (f (- (s:mech-x b) (s:mech-x a)))) (dy (f (- (s:mech-y b) (s:mech-y a)))) (d (max 1f0 (sqrt (+ (* dx dx) (* dy dy))))))
+                                                   (values (/ dx d) (/ dy d)))))
+      (let* ((gap (sqrt (+ (expt (- bx ax) 2) (expt (- by ay) 2)))) (power (shake film tick part))
+             (shake (* power (- (+ (* (- 1f0 part) (unit tick 3)) (* part (unit (1+ tick) 3))) 0.5f0)))
+             (sway (* power (- (+ (* (- 1f0 part) (unit tick 4)) (* part (unit (1+ tick) 4))) 0.5f0)))
+             (now (+ tick part)) (opening (expt (max 0f0 (- 1f0 (/ now 54f0))) 3)) ; the camera arrives while they take their first steps
+             (after (ease (/ (- now (s:fight-end (film-fight film))) (f +aftermath+))))
+             (angle (+ turn (* (if (eq view :chase) 0.3f0 1.0f0) opening) (* 0.34f0 after) (if (eq view :chase) (atan dy dx) (- (atan dy dx) 1.75f0)))) (c (cos angle)) (n (sin angle)))
+        (flet ((inside (x y)            ; never look through the wall
+                 (let ((d (sqrt (+ (* x x) (* y y))))) (if (> d 62500f0) (values (* x (/ 62500f0 d)) (* y (/ 62500f0 d))) (values x y)))))
+          (ecase view
+            (:chase
+             (let ((behind (* 9800f0 (+ 1f0 (* 0.9f0 opening)))))
+               (multiple-value-bind (ex ey) (inside (- ax (* behind c) (* 5400f0 n)) (+ (- ay (* behind n)) (* 5400f0 c)))
                  (let ((reach (min 11000f0 (max 5000f0 (* 0.7f0 gap)))))
-                   (look s ex ey (+ 4900f0 (* 0.8f0 az) shake) (+ ax (* reach c)) (+ ay (* reach n)) (+ 900f0 shake (* 0.65f0 az) (* 0.3f0 bz)) :width 1.45f0))))
-              (:side
-               (let ((back (+ 10500f0 (* 0.66f0 gap))) (mx (/ (+ ax bx) 2)) (my (/ (+ ay by) 2)))
-                 ;; The view turns late on purpose. Step back if that would leave a mech outside the picture.
-                 (loop for m across (s:frame-mechs (s:frame-at fight tick)) for ox = (- (f (s:mech-x m)) mx) for oy = (- (f (s:mech-y m)) my)
-                       do (setf back (max back (- (/ (abs (- (* oy c) (* ox n))) 0.52f0) (+ (* ox c) (* oy n))))))
-                 (let* ((ex (- mx (* back c))) (ey (- my (* back n))) (past (max 0f0 (- (sqrt (+ (* ex ex) (* ey ey))) 60000f0))))
-                   ;; The wall is low. From outside, the camera rises a little to see over it.
-                   (look s ex ey (+ 1500f0 (* 0.16f0 back) (min 2500f0 past) (* 0.12f0 past)) mx my (+ 2000f0 (* 0.3f0 (+ az bz))) :width 1.25f0)))))))))))
+                   (look s ex ey (+ 4900f0 (* 5000f0 opening) (* 0.8f0 az) shake) (+ ax (* reach c) (* sway n)) (+ ay (* reach n) (- (* sway c))) (+ 900f0 shake (* 0.65f0 az) (* 0.3f0 bz)) :width 1.45f0)))))
+            (:side
+             (let ((back (* (+ 10500f0 (* 0.66f0 gap)) (+ 1f0 (* 0.35f0 opening) (* -0.22f0 after)))) (mx (/ (+ ax bx) 2)) (my (/ (+ ay by) 2)))
+               ;; The view turns late on purpose. Step back if that would leave a mech outside the picture.
+               (loop for m across (s:frame-mechs frame) for ox = (- (f (s:mech-x m)) mx) for oy = (- (f (s:mech-y m)) my)
+                     do (setf back (max back (- (/ (abs (- (* oy c) (* ox n))) 0.52f0) (+ (* ox c) (* oy n))))))
+               (let* ((ex (- mx (* back c))) (ey (- my (* back n))) (past (max 0f0 (- (sqrt (+ (* ex ex) (* ey ey))) 60000f0))))
+                 ;; The wall is low. From outside, the camera rises a little to see over it.
+                 (look s ex ey (+ 1500f0 (* 5200f0 opening) (* 0.16f0 back) (min 2500f0 past) (* 0.12f0 past)) (+ mx (* sway n)) (- my (* sway c)) (+ 2000f0 shake (* 0.3f0 (+ az bz))) :width 1.25f0))))))))))
 
-(defun draw (s film tick &key (view :side) (turn 0f0))
-  "Paint TICK of FILM. TURN swings the camera round, in radians."
+(defun draw (s film time &key (view :side) (turn 0f0))
+  "Paint FILM at TIME, in ticks. TURN swings the camera round, in radians."
   (with-mood ((cdr (or (assoc (film-mood film) *moods*) (first *moods*))))
-   (let* ((tick (max 0 (min tick (s:fight-end (film-fight film))))) (frame (s:frame-at (film-fight film) tick)) (mechs (s:frame-mechs frame)))
+   (let* ((time (max 0 (min time (film-last film)))) (tick (floor time)) (part (f (- time tick))) (frame (still film tick part)) (mechs (s:frame-mechs frame)))
     (destructuring-bind (r g b) (mood-fog *mood*) (set-fog s r g b (mood-near *mood*) (mood-far *mood*)))
     (clear s)
-    (aim-camera s film tick view (f turn))
-    (draw-sky s) (draw-ground s) (draw-wall s) (draw-pillars s mechs (s:frame-pillars frame))
+    (aim-camera s film tick part frame view (f turn))
+    (draw-sky s) (draw-ground s) (draw-marks s film tick) (draw-wall s) (draw-pillars s mechs (s:frame-pillars frame))
     (dotimes (who 2) (draw-shadow s (aref mechs who)))
-    (let ((parts (list (draw-mech s film tick 0) (draw-mech s film tick 1))))
+    (let ((parts (list (draw-mech s film tick 0 part frame) (draw-mech s film tick 1 part frame))))
       (draw-lamps s)
-      (draw-effects s film tick parts)
-      (draw-weather s tick))
+      (draw-effects s film tick part parts)
+      (draw-weather s (+ tick part)))
     s)))
 (defun spot (s x y z)
   "Where a point of the arena is on the picture, or NIL."

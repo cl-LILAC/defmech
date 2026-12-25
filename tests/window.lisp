@@ -33,7 +33,10 @@
         (assert *band*) (let ((band *band*)) (key #\Space) (pump 2) (assert (null *band*)) (loop repeat 100 until (band-done band) do (sleep 0.01)) (assert (band-done band)))
         (with-open-file (o heard :element-type '(unsigned-byte 8)) (assert (> (file-length o) 48000)) (assert (loop repeat 20000 thereis (/= 0 (read-byte o)))))
         ;; The end rings out by itself, and the switch is remembered.
-        (go-to v (- (s:fight-end (b:bench-fight b)) 5)) (toggle-play v) (loop repeat 20 do (pump 1) (sleep 0.02)) (assert (not (playing-p v))) (assert (or (null *band*) (not (band-stopped *band*))))
+        (go-to v (- (s:fight-end (b:bench-fight b)) 5)) (toggle-play v) (loop repeat 20 do (pump 1) (sleep 0.02))
+        ;; The kill plays out before the verdict.
+        (assert (playing-p v)) (assert (= (b:bench-tick b) (s:fight-end (b:bench-fight b)))) (assert (not (settled-p v)))
+        (loop while (playing-p v) repeat 200 do (pump 1) (sleep 0.02)) (assert (not (playing-p v))) (assert (settled-p v)) (assert (or (null *band*) (not (band-stopped *band*))))
         (press "Sound") (assert (b:bench-quiet b)) (go-to v 100) (toggle-play v) (pump 3) (assert (null *band*)) (key #\s) (pump 3) (assert *band*) (key #\Space) (pump 2) (assert (null *band*))
         (setf *speaker* was))
       ;; Jump from a moment to its cause, change it, fight on.
@@ -83,13 +86,17 @@
       (press "Rivals") (shot "rivals") (press "KITE") (assert (string= "kite" (b:rival-id b))) (assert (eq :arena (tab v))) (shot "kite")
       (dolist (id '("hammer" "kite" "moth" "hive" "anvil" "magpie" "echo" "eval" "lurker" "furnace" "parallax")) (pushnew id (b:bench-beaten b) :test #'string=))
       (press "Rivals") (shot "rivals-all") (press "EVAL") (key #\Space) (go-to v 200) (shot "eval")
+      ;; A card of the present mech, fought and loaded.
+      (press "Cards") (press "Make a card") (pump 3) (assert (= 1 (length (b:cards b)))) (press "Try them all") (assert (b:bench-duels b)) (shot "cards")
+      (press (la:rival-name (first (b:cards b)))) (assert (eq :arena (tab v))) (key #\Space) (press "Cards") (press "Load") (assert (null (b:bench-problem b)))
       (press "Garage") (dolist (p p:+parts+) (setf (looking v) (p:part-id p)) (ui-invalidate v) (pump 2))
       (b:refit b "eye") (b:refit b "slab") (b:refit b "rail") (b:refit b "swarm") (b:refit b "obsidian") (assert (b:buildable-p b)) (pump 3) (shot "heavy")
       (run-fight v) (assert (eq :garage (tab v))) (b:refit b "treads") (assert (null (b:buildable-p b))) (press "Fight") (assert (eq :arena (tab v)))
-      (let ((c (make-rgba-canvas (ui-w v) (ui-h v))) (start (stamp)))
+      (let ((c (make-rgba-canvas (ui-w v) (ui-h v))) (start (stamp)) (bytes 0))
         (paint v c 0 0 860 520)          ; the smallest size
-        (setf start (stamp))
+        (setf start (stamp) bytes (sb-ext:get-bytes-consed))
         (dotimes (i 100) (b:seek b i) (paint v c 0 0 (ui-w v) (ui-h v)))
-        (format t "Painting takes ~,2f ms in software~%" (/ (- (stamp) start) internal-time-units-per-second 1/10 1.0))
+        (format t "Painting takes ~,2f ms in software and makes ~d KB of garbage~%" (/ (- (stamp) start) internal-time-units-per-second 1/10 1.0)
+                (round (- (sb-ext:get-bytes-consed) bytes) 102400))
         (destroy-rgba-canvas c))
       (format t "Window checks passed.~%"))))

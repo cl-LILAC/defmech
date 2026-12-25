@@ -35,7 +35,7 @@ The first run copies pinned versions of Generix, GLisp and cl-side2 from
 compiler, Mesa EGL and a Wayland desktop, and a Generix checkout with its
 native libraries built. Your program is saved in
 `~/.local/share/defmech/pilot.lisp`, your parts and wins in `garage.txt` beside
-it, and the program that last beat each rival in `winners/`.
+it, and the program that last beat each rival in `winners/`. Cards go in `cards/`.
 
 ```sh
 ./play-live
@@ -83,6 +83,16 @@ Your mech looks like its parts, and so does your rival's. "Try 100 starts" says
 how good a program really is. Win 90 of them and the rival is mastered.
 "Try them all", in the list of rivals, sends one program against everyone you have
 beaten. Beating all twelve with one program is the last goal.
+
+![The last blow, and what is left](docs/pictures/kill.png)
+
+## Cards
+
+A card is a file with one mech on it: its parts on the first line, then its
+program. "Make a card" keeps your present mech, so you can fight your older self
+later. Put someone else's card in `~/.local/share/defmech/cards/` and it turns up
+in the Cards tab, ready to fight. Its program goes through the same reader as yours
+and can do nothing but give orders to a mech. Cards win you no parts.
 
 ## The language
 

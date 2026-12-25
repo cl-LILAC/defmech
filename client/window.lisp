@@ -23,12 +23,14 @@
    (playing :initform t :accessor playing-p)
    (pace :initform 1 :accessor pace)
    (since :initform 0 :accessor since) (from :initform 0 :accessor from) ; when and where playback began
+   (moment :initform 0 :accessor moment) (painted :initform 0 :accessor painted) ; the time on screen in ticks, and when it was painted
    (scroll :initform 0 :accessor scroll)
    (code-rows :initform nil :accessor code-rows) ; the program as it was last laid out
    (drag :initform nil :accessor drag)
    (guide :initform :auto :accessor guide)      ; :AUTO shows the manual while typing
    (tab :initform :arena :accessor tab)         ; :ARENA, :GARAGE or :RIVALS
    (seen :initform 0 :accessor seen) (seen-of :initform nil :accessor seen-of) ; how much of this fight the player has watched
+   (dealt :initform nil :accessor dealt) (leaf :initform 0 :accessor leaf) ; what the last card button did, and the page of cards
    (looking :initform "walker" :accessor looking) ; the part explained in the garage
    (reading :initform 0 :accessor reading) (over :initform nil :accessor over) ; scroll of the rival's program, and where the pointer is
    (word :initform "distance" :accessor word)   ; the manual's open page
@@ -80,12 +82,22 @@
 
 ;;; Playback
 (defun stamp () (get-internal-real-time))
-(defun start-clock (v) (setf (since v) (stamp) (from v) (b:bench-tick (bench v))))
+(defun start-clock (v) (setf (since v) (stamp) (from v) (b:bench-tick (bench v)) (moment v) (from v)))
+(defun showing (v)
+  "The time of the picture in ticks. Playback passes between ticks, and goes on a little after a kill."
+  (let ((tick (b:bench-tick (bench v))))
+    (cond ((playing-p v) (max tick (moment v)))
+          ((= tick (s:fight-end (b:bench-fight (bench v)))) (k:film-last (film-of v)))
+          (t tick))))
+(defun settled-p (v)
+  "Is the kill, if there is one on screen, over?"
+  (let ((end (s:fight-end (b:bench-fight (bench v)))) (time (showing v))) (or (< time end) (>= time (min (k:film-last (film-of v)) (+ end 40))))))
 (defun watched (v)
   "Note how far the fight on screen has been watched, and return it. The end stays a surprise."
   (let* ((b (bench v)) (fight (b:bench-fight b)))
     (unless (eq fight (seen-of v)) (setf (seen-of v) fight (seen v) (b:bench-tick b)))
-    (setf (seen v) (max (seen v) (b:bench-tick b)))))
+    ;; The verdict waits until the blast has been seen.
+    (setf (seen v) (max (seen v) (if (settled-p v) (b:bench-tick b) (min (b:bench-tick b) (1- (s:fight-end fight))))))))
 (defun over-p (v) (= (watched v) (s:fight-end (b:bench-fight (bench v)))))
 (defun set-playing (v on) (setf (playing-p v) on) (start-clock v) (ui-invalidate v))
 (defun go-to (v tick) (b:seek (bench v) tick) (set-playing v nil))
@@ -95,12 +107,16 @@
     (set-playing v (not (playing-p v)))))
 (defun advance-clock (v)
   (when (playing-p v)
-    (let* ((b (bench v)) (end (s:fight-end (b:bench-fight b)))
-           (tick (+ (from v) (floor (* (pace v) s:+rate+ (- (stamp) (since v))) internal-time-units-per-second))))
-      (when (/= tick (b:bench-tick b))
-        (b:seek b tick)
-        (when (>= tick end) (setf (playing-p v) nil))
-        (ui-invalidate v)))))
+    (let ((now (stamp)))
+      ;; About 60 pictures a second are enough, however fast the screen is.
+      (when (>= (- now (painted v)) (* 13/1000 internal-time-units-per-second))
+        (let ((time (+ (from v) (/ (floor (* 8 (pace v) s:+rate+ (- now (since v))) internal-time-units-per-second) 8))))
+          (setf (painted v) now)
+          (when (/= time (moment v))
+            (setf (moment v) time)
+            (b:seek (bench v) (floor time))
+            (when (>= time (k:film-last (film-of v))) (setf (playing-p v) nil))
+            (ui-invalidate v)))))))
 
 (defun run-fight (v &optional (how #'b:fight))
   (when (over-p v) (b:prizes-seen (bench v))) ; the last picture of the fight showed them
@@ -137,6 +153,7 @@
   (declare (ignore v))
   (when *listener* (funcall *listener* x y (subseq text start end)))
   (canvas-draw-text c text x y rgba :font :mono :start start :end end))
+(defun put-only (c x y rgba text) (canvas-draw-text c text x y rgba :font :mono))
 (defun fit (v text width)
   (let ((n (max 1 (floor width (cell v)))))
     (if (<= (length text) n) text (concatenate 'string (subseq text 0 (1- n)) "…"))))
@@ -281,9 +298,8 @@
     (film v)))
 (defun draw-stage (v c x y w h)
   (let* ((zoom (max 2 (ceiling h 240))) (pw (ceiling w zoom)) (ph (ceiling h zoom))
-         (b (bench v)) (frame (b:now b)) (mechs (s:frame-mechs frame)) (fight (b:bench-fight b)) (tick (b:bench-tick b)))
-    (film-of v)
-    (develop v pw ph (list :fight tick (camera v) (turn v)) (lambda (p) (k:draw p (film v) tick :view (camera v) :turn (turn v))))
+         (b (bench v)) (fight (b:bench-fight b)) (tick (b:bench-tick b)) (film (film-of v)) (time (showing v)) (mechs (s:frame-mechs (k:film-between film time))))
+    (develop v pw ph (list :fight time (camera v) (turn v)) (lambda (p) (k:draw p film time :view (camera v) :turn (turn v))))
     (with-widget-clip (c x y w h)
       (enlarge v c x y w h zoom)
       (labels ((spot (who up)
@@ -316,8 +332,18 @@
                   (multiple-value-bind (qx qy) (place ax ay (+ az (sp:thing-middle about)))
                     (when (and px qx) (canvas-draw-line c px py qx qy +mint+ :thickness 2)))))
               (multiple-value-call #'tag text +mint+ (place ax ay (+ az (if (sp:thing-armor about) 4600 2600)))))))
+        ;; What each hit cost, rising from the mech.
+        (loop with now = (floor time) for past from (max 0 (- now 26)) to now for age = (- time past) do
+          (dolist (e (s:frame-events (k:film-at film past)))
+            (when (and (member (s:event-kind e) '(:hit :blast)) (plusp (s:event-amount e)))
+              (multiple-value-bind (px py) (spot (s:event-who e) (+ 3300 (round (* 95 age))))
+                (when px
+                  (let* ((text (format nil "-~d" (s:event-amount e))) (tx (+ px -10 (* 13 (- (mod past 5) 2)))))
+                    (loop for (ox oy) in '((-1 0) (2 0) (0 -1) (0 1) (1 -1) (1 1)) do (put-only c (+ tx ox) (+ py oy) #x100a10ff text))
+                    (dotimes (bold 2) (put-only c (+ tx bold) py (if (s:event-rear e) #xff6a5aff (if (zerop (s:event-who e)) +gold+ +ink+)) text))))))))
         (dotimes (who 2)
-          (cond ((plusp (s:mech-down (aref mechs who))) (label who 5400 "OVERHEATED" +gold+))
+          (cond ((zerop (s:mech-armor (aref mechs who)))) ; nothing more to say about it
+                ((plusp (s:mech-down (aref mechs who))) (label who 5400 "OVERHEATED" +gold+))
                 ((loop for past from (max 0 (- tick 14)) to tick
                          thereis (some (lambda (e) (and (eql who (s:event-who e)) (s:event-rear e))) (s:frame-events (s:frame-at fight past))))
                  (label who 5400 "HIT FROM BEHIND" +theirs+))))))))
@@ -332,19 +358,27 @@
              (hit v x y w h (list :drag (lambda (px) (let ((from px) (start (turn v)))
                                                        (lambda (px) (setf (turn v) (+ start (* 0.008f0 (- px from)))) (ui-invalidate v)))))))))
 
-(defun draw-gauge (v c x y w label value rgba &optional (full 100))
+(defun draw-gauge (v c x y w label value rgba &optional (full 100) lost)
+  "LOST is the value a moment ago. The difference stays bright for a while."
   (put v c x y +dim+ label)
   (let ((left (+ x (* 6 (cell v)))))
     (canvas-fill-rect c left (+ y 4) (- w (* 10 (cell v))) 9 +well+)
+    (when lost (canvas-fill-rect c left (+ y 4) (min (- w (* 10 (cell v))) (floor (* lost (- w (* 10 (cell v)))) full)) 9 +ink+))
     (canvas-fill-rect c left (+ y 4) (min (- w (* 10 (cell v))) (floor (* value (- w (* 10 (cell v)))) full)) 9 rgba)
     (put v c (- (+ x w) (* 3 (cell v))) y +ink+ (format nil "~3d" value))))
 
+(defun armor-before (v who)
+  "The armor WHO had a moment ago, running down to what it has now."
+  (let* ((time (showing v)) (fight (b:bench-fight (bench v))) (now (s:mech-armor (aref (s:frame-mechs (b:now (bench v))) who))))
+    (loop for age from 0 to 24 for past = (- (floor time) age) while (plusp past)
+          maximize (let ((was (s:mech-armor (aref (s:frame-mechs (s:frame-at fight (1- past))) who))))
+                     (+ now (* (- was now) (min 1 (/ (- 24 age) 12))))))))
 (defun draw-status (v c x y w who)
   (let* ((b (bench v)) (m (aref (s:frame-mechs (b:now b)) who)) (orders (current-orders b who)) (row (+ y 42))
          (known (or (zerop who) (b:beaten-p b))) (full (p:spec-armor (s:mech-spec m))))
-    (put v c x y (if (zerop who) +ours+ +theirs+) (if (zerop who) "YOU" (b:rival-name b)))
+    (put v c x y (if (zerop who) +ours+ +theirs+) (if (zerop who) "YOU" (let ((name (b:rival-name b))) (subseq name 0 (min 8 (length name))))))
     (let* ((name (* 9 (cell v))) (half (floor (- w name) 2)))
-      (draw-gauge v c (+ x name) y half "armor" (s:mech-armor m) (if (zerop who) +ours+ +theirs+) full)
+      (draw-gauge v c (+ x name) y half "armor" (s:mech-armor m) (if (zerop who) +ours+ +theirs+) full (armor-before v who))
       (draw-gauge v c (+ x name 10 half) y (- half 10) "heat" (floor (s:mech-heat m) 10)
                   (if (> (s:mech-heat m) 800) +theirs+ +gold+)))
     (setf row (+ y 21))
@@ -358,7 +392,8 @@
                                    (t "every tick"))
                            (- w 150)))
                  (incf row +line+)))))
-      (cond ((plusp (s:mech-down m)) (put v c x row +gold+ (format nil "OVERHEATED. Shut down for ~,1f s more, giving no orders." (/ (s:mech-down m) 30.0))))
+      (cond ((zerop (s:mech-armor m)) (put v c x row +theirs+ "DESTROYED."))
+            ((plusp (s:mech-down m)) (put v c x row +gold+ (format nil "OVERHEATED. Shut down for ~,1f s more, giving no orders." (/ (s:mech-down m) 30.0))))
             (orders (loop for order in (l:orders-list orders) repeat 4 do (show order)))))))
 
 ;;; Timeline
@@ -523,13 +558,13 @@
 (defun outcome (b)
   (case (s:fight-winner (b:bench-fight b)) (0 "YOU WIN") (1 (format nil "~a WINS" (b:rival-name b))) (t "DRAW")))
 (defun part-names (ids) (format nil "~{~a~^, ~}" (mapcar (lambda (id) (p:part-name (p:find-part id))) ids)))
-(defun enter (v room) (setf (tab v) room) (when (playing-p v) (set-playing v nil)) (ui-invalidate v))
+(defun enter (v room) (setf (tab v) room) (when (eq room :cards) (b:cards (bench v) t) (setf (dealt v) nil (leaf v) 0)) (when (playing-p v) (set-playing v nil)) (ui-invalidate v))
 (defun draw-words (v c x y w h)
   "What the rival says at the start, and what a win brings at the end."
-  (let* ((b (bench v)) (tick (b:bench-tick b)) (end (s:fight-end (b:bench-fight b))) (entry (b:bench-entry b)) (cell (cell v)))
+  (let* ((b (bench v)) (tick (b:bench-tick b)) (over (and (= tick (s:fight-end (b:bench-fight b))) (settled-p v))) (entry (b:bench-entry b)) (cell (cell v)))
     (flet ((say (text yy rgba) (let ((wide (* cell (length text)))) (canvas-fill-rect c (- (+ x (floor (- w wide) 2)) 8) (- yy 3) (+ wide 16) 22 #x100e15d8) (put v c (+ x (floor (- w wide) 2)) yy rgba text))))
       (cond ((and (< tick 100) (zerop (b:bench-seed b)) (not (b:beaten-p b))) (say (format nil "~a: \"~a\"" (la:rival-pilot entry) (la:rival-says entry)) (- (+ y h) 34) +theirs+))
-            ((and (= tick end) (b:bench-prizes b))
+            ((and over (b:bench-prizes b))
              (let* ((entry (b:bench-prized b)) (wide (min (- w 20) (* 62 cell))) (lines (wrap (part-names (b:bench-prizes b)) (- (floor wide cell) 14))) (tall (+ 116 (* +line+ (length lines)))) (bx (+ x (floor (- w wide) 2))) (by (- (+ y h) tall 12)))
                (canvas-fill-rect c bx by wide tall #x14121af0) (canvas-stroke-rect c bx by wide tall 1 +gold+)
                (put v c (+ bx 14) (+ by 12) +gold+ (format nil "~a IS BEATEN~:[~;, AND SO ARE ALL THE OTHERS~]" (la:rival-name entry) (= (length (b:bench-beaten b)) (length la:+rivals+))))
@@ -538,13 +573,13 @@
                ;; The camera must not take these clicks, so they go in front of it.
                (let ((next (button v c (+ bx 14) (- (+ by tall) 34) "Fit them" (lambda () (setf (looking v) (first (b:bench-prizes b))) (b:prizes-seen b) (enter v :garage)))))
                  (button v c next (- (+ by tall) 34) (if (= (length (b:bench-beaten b)) (length la:+rivals+)) "And now?" "Next rival") (lambda () (b:prizes-seen b) (enter v :rivals))))))
-            ((and (= tick end) (not (b:beaten-p b)) (null (b:bench-joined b)) (eql 0 (s:fight-winner (b:bench-fight b))))
+            ((and over (not (b:beaten-p b)) (null (b:bench-joined b)) (eql 0 (s:fight-winner (b:bench-fight b))))
              (let* ((wide (min (- w 20) (* 56 cell))) (tall 98) (bx (+ x (floor (- w wide) 2))) (by (- (+ y h) tall 12)))
                (canvas-fill-rect c bx by wide tall #x14121af0) (canvas-stroke-rect c bx by wide tall 1 +gold+)
                (put v c (+ bx 14) (+ by 12) +gold+ (format nil "ROUND ~d OF ~d IS YOURS" (b:rounds-won b) (b:rounds-needed b)))
                (put v c (+ bx 14) (+ by 34) +theirs+ (fit v (format nil "~a: \"~a\"" (la:rival-pilot entry) (if (= 1 (b:rounds-won b)) "Once could be luck. Do it again." "Luck does not last this long. Does it?")) (- wide 28)))
                (button v c (+ bx 14) (- (+ by tall) 34) "Once more" (lambda () (run-fight v #'b:new-start)))))
-            ((= tick end)
+            (over
              (say (outcome b) (+ y 12) (if (eql 0 (s:fight-winner (b:bench-fight b))) +gold+ +ink+))
              ;; Someone who keeps losing hears something useful.
              (when (and (>= (b:bench-losses b) 2) (not (b:beaten-p b)))
@@ -574,11 +609,12 @@
   (let* ((b (bench v)) (fight (b:bench-fight b)) (tick (b:bench-tick b))
          (pane (max 400 (floor (* w 42) 100))) (gap 12) (side (- w pane (* 3 gap))) (right (+ x side (* 2 gap))) (lx (+ x gap)))
     (setf (hits v) '())
-    (unless (eq fight (summary-of v)) (setf (summary-of v) fight (summary v) (b:report fight)))
+    (unless (eq fight (summary-of v)) (setf (summary-of v) fight (summary v) (b:report fight))
+      (let ((advice (b:advice b))) (when advice (setf (summary v) (append (subseq (summary v) 0 1) (list advice) (rest (summary v)))))))
     (watched v)
     (canvas-fill-rect c x y w h +ground+)
     (let ((bx lx))
-      (loop for (label room) in '(("Arena" :arena) ("Garage" :garage) ("Rivals" :rivals)) for room* = room
+      (loop for (label room) in '(("Arena" :arena) ("Garage" :garage) ("Rivals" :rivals) ("Cards" :cards)) for room* = room
             do (setf bx (button v c bx (+ y 7) label (let ((r room*)) (lambda () (enter v r))) :on (eq room* (tab v)))))
       (put v c (+ bx 10) (+ y 11) +dim+
            (fit v (format nil "~a  start ~d  ~d.~d s~:[~;  revised~]" (b:rival-name b) (1+ (b:bench-seed b))
@@ -586,7 +622,8 @@
     (ecase (tab v)
       (:arena (paint-arena v c lx y side h))
       (:garage (draw-garage v c lx (+ y 38) side (- h 50)))
-      (:rivals (draw-rivals v c lx (+ y 38) side (- h 50))))
+      (:rivals (draw-rivals v c lx (+ y 38) side (- h 50)))
+      (:cards (draw-cards v c lx (+ y 38) side (- h 50))))
     (let* ((lower 330) (code-h (max 120 (- h 38 lower))) (bad (or (b:bench-problem b) (let ((p (b:buildable-p b))) (and p (format nil "Your mech is ~a" p))))) (off (and bad t))
            (words (and (typing-p v) (m:completions (b:bench-text b) (b:bench-caret b) (lacks v)))) (by (+ y 38 code-h 28))
            (orders (current-orders b 0)) (steps (p:spec-steps (s:mech-spec (aref (s:frame-mechs (b:now b)) 0)))))

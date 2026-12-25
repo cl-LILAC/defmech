@@ -2,11 +2,11 @@
 ;;;; its program and some of its parts.
 (defpackage :defmech.ladder
   (:use :cl) (:local-nicknames (:p :defmech.parts) (:sp :defmech.space))
-  (:export :rival :rival-id :rival-name :rival-pilot :rival-group :rival-arena :rival-mood :rival-build :rival-prizes :rival-says :rival-yields :rival-paint :rival-hint
+  (:export :rival :rival-id :rival-name :rival-pilot :rival-group :rival-arena :rival-mood :rival-build :rival-prizes :rival-says :rival-yields :rival-paint :rival-hint :rival-text :make-card :card-p
            :+rivals+ :+groups+ :find-rival :open-p :owned :reachable))
 (in-package :defmech.ladder)
 
-(defstruct rival id name pilot group arena mood build prizes says yields)
+(defstruct rival id name pilot group arena mood build prizes says yields paint* text) ; PAINT* and TEXT are for cards
 (defun build-from (ids)
   (let ((build p:+basic+))
     (dolist (id ids build) (setf build (if (eq :chip (p:part-slot (p:find-part id))) (p:fit-chip build id) (p:fit build id))))))
@@ -21,7 +21,7 @@
     ("echo" (176 92 168) (88 200 196) (62 48 78) (130 255 250) (220 140 255)) ("eval" (30 44 38) (60 255 140) (22 30 28) (120 255 170) (90 255 150))))
 (defun rival-paint (rival)
   "RIVAL's colours, as DEFMECH.LOOK wants them."
-  (loop for key in '(:main :trim :dark :eye :flame) for colour in (rest (assoc (rival-id rival) +paints+ :test #'string=)) append (list key colour)))
+  (loop for key in '(:main :trim :dark :eye :flame) for colour in (rest (or (rival-paint* rival) (assoc (rival-id rival) +paints+ :test #'string=))) append (list key colour)))
 ;; What a rival lets slip after beating a player twice. It should point at the way
 ;; through without giving the program.
 (defparameter +hints+
@@ -80,6 +80,12 @@
      ("eval" "nobody" 3 "spine" :void ("obsidian" "macro" "memory" "sorter" "survey" "dice" "oracle" "flush" "rail" "swarm" "treads" "slab") ("obsidian")
       "NO PILOT FOUND. EVALUATING."
       "=> NIL"))))
+(defun make-card (name build text)
+  "A rival out of a file. Its place, light and colours follow from its name, so it always looks the same."
+  (let* ((n (reduce (lambda (a c) (mod (+ (* 31 a) (char-code c)) 65521)) name :initial-value 7)) (stage (nth (mod n 12) +rivals+)))
+    (make-rival :id (format nil "card/~a" name) :name (string-upcase name) :pilot "A card" :group 0 :arena (rival-arena stage) :mood (rival-mood stage)
+                :build build :prizes '() :says "" :yields "" :paint* (nth (mod (floor n 12) 12) +paints+) :text text)))
+(defun card-p (rival) (and (rival-text rival) t))
 (defun find-rival (id) (find id +rivals+ :key #'rival-id :test #'string=))
 (defun open-p (rival beaten)
   "True if a player who beat BEATEN, a list of ids, may fight RIVAL."

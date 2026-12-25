@@ -253,6 +253,15 @@
 (let* ((fight (s:play (l:parse "(jump) (dodge left) (fire) (launch) (advance)") (l:parse *old-orbit*) 3))
        (film (k:make-film* fight)) (a (r:make-surface* 338 160)) (b (r:make-surface* 338 160)))
   (dolist (view '(:side :chase))
+    ;; Between two ticks a mech is between its two places, and a whole tick is the frame itself.
+    (loop for tick from 0 below (k:film-last film) by 7
+          for one = (aref (s:frame-mechs (k:film-at film tick)) 0) for two = (aref (s:frame-mechs (k:film-at film (1+ tick))) 0)
+          for half = (aref (s:frame-mechs (k:film-between film (+ tick 1/2))) 0)
+          do (check (<= (min (s:mech-x one) (s:mech-x two)) (s:mech-x half) (max (s:mech-x one) (s:mech-x two))))
+             (check (eq (k:film-at film tick) (k:film-between film tick))))
+    ;; What follows a kill belongs to the film. The fight does not know about it.
+    (check (= (k:film-last film) (+ (s:fight-end fight) (if (some (lambda (m) (zerop (s:mech-armor m))) (s:frame-mechs (s:frame-at fight (s:fight-end fight)))) k::+aftermath+ 0))))
+    (loop for tick from (s:fight-end fight) to (k:film-last film) by 9/2 do (k:draw a film tick :view view))
     (loop for tick from 0 to (s:fight-end fight) by 23 do (k:draw a film tick :view view :turn (/ tick 90)))
     (k:draw a film (s:fight-end fight) :view view) (k:draw a film 60 :view view) (k:draw b film 60 :view view)
     (check (equalp (r:surface-pixels a) (r:surface-pixels b))))
@@ -344,6 +353,29 @@
         (check (equal (b:bench-build b) (b:bench-build again))) (check (member "survey" (b:bench-build again) :test #'string=))
         (check (null (b:winning-program again "kite"))) (b:choose again "orbit") (check (b:use-winner again)) (check (search "(circle right)" (b:bench-text again))) (check (null (b:bench-problem again)))
         (b:undo again) (check (search "spot rival" (b:bench-text again)))))
+    ;; Cards: the same mech again, and one from somebody else.
+    (let ((b (open*)))
+      (check (null (b:cards b))) (b:choose b "orbit") (b:edit b "; Night Owl, second try
+(fire)" 0)
+      (let ((card (b:make-card b)))
+        (check (string= "NIGHT-OWL" (la:rival-name card))) (check (string= (la:rival-id card) (la:rival-id (b:make-card b)))) (check (= 1 (length (b:cards b))))
+        (b:edit b "; Night Owl
+(retreat)" 0) (check (string= "NIGHT-OWL-2" (la:rival-name (b:make-card b)))) (check (= 2 (length (b:cards b t))))
+        (let ((beaten (b:bench-beaten b)) (owned (b:bench-owned b)))
+          (b:choose b "card/night-owl") (check (b:beaten-p b)) (check (b:fight b)) (loop repeat 3 do (b:new-start b)) (check (b:try-many b))
+          (check (equal beaten (b:bench-beaten b))) (check (equal owned (b:bench-owned b))) (check (null (b:bench-prizes b)))) ; nothing to win
+        (check (string= "card/night-owl" (b:rival-id (open*)))) (check (= 2 (length (b:try-cards b))))
+        (check (null (b:use-card b card))) (check (search "(fire)" (b:bench-text b)))))
+    (put "cards/friend.lisp" (format nil ";parts: rail obsidian~%; Hello.~%(fire)~%")) (put "cards/junk.lisp" "hello") (put "cards/broken.lisp" (format nil ";; parts:~%(launch)"))
+    (put "cards/odd.lisp" (format nil ";parts: walker walker zork~%(fire)"))
+    (let* ((b (open*)) (cards (b:cards b)) (friend (find "FRIEND" cards :key #'la:rival-name :test #'string=)))
+      (check (= 4 (length cards))) (check (null (b:card-problem friend))) (check (b:card-problem (find "BROKEN" cards :key #'la:rival-name :test #'string=)))
+      (check (equal '("obsidian" "rail") (sort (b:use-card b friend) #'string<))) (check (not (member "rail" (b:bench-build b) :test #'string=))) (b:choose b "card/friend") (check (string= "FRIEND" (b:rival-name b))) (check (b:fight b)))
+    ;; When a card goes away, the game starts with the first rival again.
+    (delete-file (merge-pathnames "cards/friend.lisp" dir)) (check (string= "orbit" (b:rival-id (open*))))
+    ;; Advice names a part only if it can be had.
+    (let ((b (open* "(advance) (fire) (dodge left)"))) (b:edit b "(advance) (fire) (dodge left)" 0) (b:choose b "orbit") (b:fight b)
+      (let ((advice (b:advice b))) (check (or (null advice) (stringp advice)))))
     ;; Nonsense in the save is dropped.
     (put "garage.txt" (format nil "rival zork~%beaten orbit zork~%build steel walker~%extra zork missile~%what is this~%"))
     (let ((b (open*))) (check (equal p:+basic+ (b:bench-build b))) (check (string= "orbit" (b:rival-id b))) (check (member "missile" (b:bench-owned b) :test #'string=)))

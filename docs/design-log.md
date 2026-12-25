@@ -14,6 +14,8 @@ each one. After changing a number, run `tools/bench answers` and
 | "Try them all" runs one program against every beaten rival | The game had no goal after the last win, and general programs are what clever code is good at | `try-ladder` in `src/session.lisp` and its button in `client/rooms.lisp` |
 | Beating two of three opens the next group | One rival you cannot beat never stops you | `open-p` in `src/ladder.lisp` |
 | Choosing the same rival again keeps the start | It used to jump back to start 1 | `face` in `client/rooms.lisp` |
+| Mechs can be kept as cards, which are files | After the ladder there was nobody left to beat. Now there is your older self, and anyone who sends you a file | the Cards tab: `draw-cards` in `client/rooms.lisp` |
+| Cards give no parts and no progress | They would be a way round the ladder | `finish` in `src/session.lisp` |
 | HIVE, ANVIL, MAGPIE, ECHO and EVAL aim ahead | One line of boosting and circling beat 9 of 12 | the rivals' files, before `fcbb85d` |
 | ECHO is harder than EVAL | It is optional, and softening it only helped lazy programs | its build in `src/ladder.lisp` |
 
@@ -45,8 +47,13 @@ each one. After changing a number, run `tools/bench answers` and
 | Every rival has its colours and every arena its light | You can tell at a glance whom you fight | `mood` and paint in `src/ladder.lisp` |
 | Sound is on at first, with a switch that is remembered | It says when you are hit without looking | `bench-quiet` in `src/session.lisp` |
 | The report explains range, misses and heat | Test players could not say why they lost | `report` in `src/session.lisp` |
+| After a loss the report may name one part that would have helped | Parts often decide, and nothing said so. It only names parts you have or can win now | `advice` in `src/session.lisp` |
 | A cross marks the place your cannon aims at | Players could not tell whether a prediction was any good | `draw-stage` in `client/window.lisp` |
 | The side camera steps back to keep both mechs in the picture | One was often cut off at the edge | `aim-camera` in `src/look.lisp` |
+| Playback draws about 60 pictures a second, between ticks too | At 30 it looked choppy, and the picture is cheap | the `13/1000` in `advance-clock`, `client/window.lisp` |
+| A kill plays on for 2.6 s before the verdict | The fight ended in a still picture, and winning felt like nothing | `+aftermath+` in `src/look.lisp`. The fight itself ends as before |
+| Hits push the body, shake the camera and show their cost in numbers | You could not see which shot mattered | `jolt`, `shake` in `src/look.lisp`, the numbers in `draw-stage` |
+| The camera flies in at the start | It shows the arena before the fight fills the picture | `opening` in `aim-camera` |
 
 ## What the test players struggled with
 
@@ -62,7 +69,7 @@ Three rounds of blind players on cheaper models, nine in all. They saw only the 
 - Lazy programs that won too much. See the rules above.
 - Predictions nobody could see. Hence the cross and the shell speeds.
 - Luck. Hence the longer streaks.
-- Still open: the report never suggests a different part, though parts often decide.
+- Parts that decided a fight without anyone noticing. Hence the advice, which no player has tried yet.
 
 ## Not on main
 
