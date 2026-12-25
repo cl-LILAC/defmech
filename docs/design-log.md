@@ -11,6 +11,7 @@ each one. After changing a number, run `tools/bench answers` and
 | A rival is beaten by winning 2 starts in a row, 3 in the towers and 4 in the cellar | A test player beat EVAL with a program that wins 13 of 100, by trying new starts | `+rounds+` in `src/session.lisp` |
 | 90 of 100 starts is "mastered" | A reason to improve a program that already wins | the `90`s in `client/rooms.lisp` |
 | After two losses the rival gives a hint | Beginners were stuck without knowing why | `+hints+` in `src/ladder.lisp`, shown by `draw-words` |
+| "Try them all" runs one program against every beaten rival | The game had no goal after the last win, and general programs are what clever code is good at | `try-ladder` in `src/session.lisp` and its button in `client/rooms.lisp` |
 | Beating two of three opens the next group | One rival you cannot beat never stops you | `open-p` in `src/ladder.lisp` |
 | Choosing the same rival again keeps the start | It used to jump back to start 1 | `face` in `client/rooms.lisp` |
 | HIVE, ANVIL, MAGPIE, ECHO and EVAL aim ahead | One line of boosting and circling beat 9 of 12 | the rivals' files, before `fcbb85d` |
@@ -46,6 +47,22 @@ each one. After changing a number, run `tools/bench answers` and
 | The report explains range, misses and heat | Test players could not say why they lost | `report` in `src/session.lisp` |
 | A cross marks the place your cannon aims at | Players could not tell whether a prediction was any good | `draw-stage` in `client/window.lisp` |
 | The side camera steps back to keep both mechs in the picture | One was often cut off at the edge | `aim-camera` in `src/look.lisp` |
+
+## What the test players struggled with
+
+Three rounds of blind players on cheaper models, nine in all. They saw only the game.
+
+| Round | Beginner | Programmer | Expert |
+|---|---|---|---|
+| 1 | beat none | 6 of 12 | 12 of 12 |
+| 2 | 1 (ORBIT) | 12, nine of them with one line | 9, stopped early |
+| 3 | 2 (ORBIT, HAMMER) | 12, the last by trying new starts | the last 4 |
+
+- Not knowing why they lost. The report now gives range, misses, damage, rules that never acted and why the fight ended.
+- Lazy programs that won too much. See the rules above.
+- Predictions nobody could see. Hence the cross and the shell speeds.
+- Luck. Hence the longer streaks.
+- Still open: the report never suggests a different part, though parts often decide.
 
 ## Not on main
 

@@ -93,8 +93,20 @@
           (put v c text (- row 1) (cond ((not open) +faint+) ((>= (or (b:best-of b (la:rival-id r)) 0) 90) +gold+) (beaten +mint+) (t +ink+))
                (fit v (cond ((not open) (la:rival-pilot r)) (beaten (format nil "~a. Beaten~@[, ~d of 100 starts~]. ~a" (la:rival-pilot r) (b:best-of b (la:rival-id r)) (part-names (la:rival-prizes r))))
                             (t (format nil "~a. You win ~a" (la:rival-pilot r) (part-names (la:rival-prizes r))))) width))
+          (let ((won (cdr (assoc (la:rival-id r) (b:bench-sweep b) :test #'string=))))
+            (when won
+              (let ((mark (format nil "~d of ~d" won b:+sweep+))) (put v c (- (+ x w) 14 (* cell (length mark))) (+ row 16) (if (> (* 2 won) b:+sweep+) +mint+ +theirs+) mark))))
           (when open (put v c text (+ row 16) (if beaten +faint+ +dim+) (fit v (if beaten (la:rival-yields r) (la:rival-says r)) width))))
         (incf row (if open 42 26)))
       (incf row 10))
-    (put v c left (- (+ y h) 26) +dim+ (fit v (or (kit-line (find-if (lambda (r) (and (b:open-p b r) (equal (la:rival-name r) (hot v)))) la:+rivals+)) (format nil "~d of ~d beaten. ~d mastered: one program that wins 90 of 100 starts." (length (b:bench-beaten b)) (length la:+rivals+)
-                                                   (count-if (lambda (r) (>= (or (b:best-of b (la:rival-id r)) 0) 90)) la:+rivals+))) (- w 28)))))
+    ;; The last goal: one program for all of them.
+    (let* ((beaten (length (b:bench-beaten b))) (all (length la:+rivals+)) (sweep (b:bench-sweep b)) (label "Try them all") (wide (+ 18 (* cell (length label)))) (yy (- (+ y h) 26)))
+      (when (> beaten 1)
+        (button v c (- (+ x w) wide 14) (- yy 4) label (lambda () (b:try-ladder b) (ui-invalidate v)) :off (not (b:ready-p b))))
+      (put v c left yy (if (= beaten all) +gold+ +dim+)
+           (fit v (or (kit-line (find-if (lambda (r) (and (b:open-p b r) (equal (la:rival-name r) (hot v)))) la:+rivals+))
+                      (cond (sweep (format nil "This program beats ~d of the ~d you have beaten. Your best is ~d." (b:held sweep) beaten (b:bench-whole b)))
+                            ((= beaten all) (format nil "All ~r beaten. Can one program beat them all? Best so far: ~d." all (b:bench-whole b)))
+                            (t (format nil "~d of ~d beaten, ~d mastered with 90 of 100 starts." beaten all
+                                       (count-if (lambda (r) (>= (or (b:best-of b (la:rival-id r)) 0) 90)) la:+rivals+)))))
+                (- w 42 wide))))))

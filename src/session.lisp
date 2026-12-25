@@ -4,8 +4,8 @@
                                (:p :defmech.parts) (:la :defmech.ladder) (:sp :defmech.space))
   (:export :bench :make-bench :open-bench :bench-text :bench-caret :bench-program :bench-problem
            :bench-problem-at :bench-fight :bench-tick :bench-seed :bench-beaten :bench-rival-text
-           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :best-of :bench-entry
-           :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :winning-program :use-winner
+           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
+           :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :ready-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
            :now :explain :report :save :read-text :modernise))
 (in-package :defmech.session)
@@ -17,6 +17,7 @@
   programs entry                        ; where the rivals' programs are, and the LADDER:RIVAL being fought
   (losses 0) (best '())                 ; fights lost in a row to this rival. Best results of TRY-MANY, as (id . wins)
   round                                 ; the program, the build and the starts it has won in a row, before the rival gives in
+  sweep (whole 0)                       ; TRY-LADDER's last result, and the most rivals one program has beaten
   quiet                                 ; true if the player wants no sound
   prizes prized                         ; parts won and not yet shown to the player, and who from
   rival (rival-text "") fight (tick 0 :type fixnum) (seed 0 :type fixnum)
@@ -43,7 +44,7 @@
   (when (bench-directory bench)
     (write-text (save-file bench "pilot.lisp") (bench-text bench))
     (write-text (save-file bench "garage.txt")
-                (format nil "rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%best~{ ~a~}~%~:[~;sound off~%~]" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench) (loop for (id . wins) in (bench-best bench) collect id collect wins) (bench-quiet bench)))))
+                (format nil "rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%best~{ ~a~}~%whole ~d~%~:[~;sound off~%~]" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench) (loop for (id . wins) in (bench-best bench) collect id collect wins) (bench-whole bench) (bench-quiet bench)))))
 (defun words-of (line) (remove "" (uiop:split-string line :separator '(#\Space #\Newline #\Return)) :test #'string=))
 (defun known-part (id) (find id p:+parts+ :key #'p:part-id :test #'string=))
 (defun good-build-p (ids)
@@ -59,6 +60,7 @@
           (cond ((equal key "rival") (setf rival (first ids)))
                 ((equal key "beaten") (setf (bench-beaten bench) (remove-if-not #'la:find-rival ids)))
                 ((equal key "extra") (setf (bench-extra bench) (remove-if-not #'known-part ids)))
+                ((equal key "whole") (setf (bench-whole bench) (min (length la:+rivals+) (or (parse-integer (or (first ids) "") :junk-allowed t) 0))))
                 ((equal key "best")
                  (setf (bench-best bench) (loop for (id wins) on ids by #'cddr for n = (and wins (parse-integer wins :junk-allowed t)) when (and n (<= 0 n 100) (la:find-rival id)) collect (cons id n))))
                 ((equal key "sound") (setf (bench-quiet bench) (equal ids '("off"))))
@@ -135,20 +137,20 @@ player's save, or NIL to keep nothing."
   "Fit the part or chip ID, if the player has it. Taking away a part can leave words nobody provides."
   (when (member id (bench-owned bench) :test #'string=)
     (setf (bench-build bench) (if (eq :chip (p:part-slot (p:find-part id))) (p:fit-chip (bench-build bench) id) (p:fit (bench-build bench) id))
-          (bench-score bench) nil)
+          (bench-score bench) nil (bench-sweep bench) nil)
     (check-text bench)))
 (defun ready-p (bench) (and (bench-program bench) (null (buildable-p bench))))
 
 (defun edit (bench text caret)
   (unless (string= text (bench-text bench))
     (push (cons (bench-text bench) (bench-caret bench)) (bench-past bench))
-    (setf (bench-future bench) nil (bench-text bench) text (bench-score bench) nil)
+    (setf (bench-future bench) nil (bench-text bench) text (bench-score bench) nil (bench-sweep bench) nil)
     (check-text bench))
   (setf (bench-caret bench) (max 0 (min caret (length text)))))
 (defun travel (bench from to)
   (when from
     (setf (bench-text bench) (car (first from)) (bench-caret bench) (cdr (first from))
-          (bench-past bench) (first to) (bench-future bench) (second to) (bench-score bench) nil)
+          (bench-past bench) (first to) (bench-future bench) (second to) (bench-score bench) nil (bench-sweep bench) nil)
     (check-text bench)))
 (defun undo (bench)
   (travel bench (bench-past bench)
@@ -222,6 +224,19 @@ player's save, or NIL to keep nothing."
       ;; After these come the wins and the armor of the try before this one, to compare with.
       (setf (bench-score bench) (append score (bench-scored bench)) (bench-scored bench) (list (first score) (fourth score)))
       (bench-score bench))))
+
+(defconstant +sweep+ 20 "Starts against each rival in TRY-LADDER.")
+(defun held (sweep) "How many rivals lost most of their starts." (count-if (lambda (r) (> (* 2 (cdr r)) +sweep+)) sweep))
+(defun try-ladder (bench)
+  "Send the present program and mech against every rival beaten so far. Remember (id . wins) for each."
+  (when (ready-p bench)
+    (setf (bench-sweep bench)
+          (loop for r in la:+rivals+ when (beaten-p bench (la:rival-id r))
+                collect (cons (la:rival-id r)
+                              (values (s:series (bench-program bench) (l:parse (read-text (merge-pathnames (format nil "~a.lisp" (la:rival-id r)) (bench-programs bench)))) +sweep+
+                                                :from 2000 :specs (list (p:spec-of (bench-build bench)) (p:spec-of (la:rival-build r))) :pillars (sp:arena-pillars (la:rival-arena r)))))))
+    (when (> (held (bench-sweep bench)) (bench-whole bench)) (setf (bench-whole bench) (held (bench-sweep bench))) (save bench))
+    (bench-sweep bench)))
 
 (defun now (bench) (s:frame-at (bench-fight bench) (bench-tick bench)))
 (defun seek (bench tick)

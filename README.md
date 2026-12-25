@@ -79,6 +79,8 @@ The computer decides how much your program may think: 64 steps a tick at first,
 
 Your mech looks like its parts, and so does your rival's. "Try 100 starts" says
 how good a program really is. Win 90 of them and the rival is mastered.
+"Try them all", in the list of rivals, sends one program against everyone you have
+beaten. Beating all twelve with one program is the last goal.
 
 ## The language
 
