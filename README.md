@@ -19,9 +19,8 @@ That is your first program. It loses. A small change is enough to win, and
 there is more than one that works.
 
 Twelve rivals wait, each with its own mech, arena and way of fighting. Win from
-two starts in a row with the same program and
-you get to read its program and take some of its parts. Beating two of a
-group opens the next.
+two starts in a row with the same program and you get to read its program and
+take some of its parts. Beating two of a group opens the next.
 
 ## Play
 
@@ -72,7 +71,8 @@ words your program knows. The hound radar brings `missile`, the bat radar brings
 your mech does not know yet and says what it needs.
 
 Everything has weight. Legs carry a limited load, and a mech walks faster the
-less of it is used.
+less of it is used. Bursts get shorter with weight too. Pointing at a part in the
+garage shows what it would change, and pointing at a rival shows its whole kit.
 
 The computer decides how much your program may think: 64 steps a tick at first,
 700 at most. The window shows how many it is using.
@@ -130,6 +130,7 @@ their own:
 - Pillars stop shells and missiles. A shell aimed at a missile bursts beside it.
 - Shooting and boosting make heat. At 100 the mech shuts down for two and a half
   seconds. Hits from behind do double damage.
+- Boosters recover on the ground, so nobody can jump all the time.
 
 The replay marks the order being followed, every call it came through and every
 test that let it. The manual in the game explains each word and shows its value at
