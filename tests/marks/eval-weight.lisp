@@ -1,2 +1,2 @@
-;mech: walker shade hand arc none decoy burst bat fan cell quartz solo dice
-(when (< (heat) 35) (fire right-arm)) (when (< (distance rival) 14) (fire right-arm)) (if (> (distance rival) 8) (advance) (circle left))
+;mech: walker shade hand arc none decoy kestrel-burst kestrel-owl trickle cell slate solo dice
+(fire right-arm) (if (> (distance rival) 12) (advance) (circle left))

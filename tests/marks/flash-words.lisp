@@ -1,2 +1,2 @@
-;mech: treads cage hand auto jammer none comet bat fins bank tin solo
-(retreat) (fire right-arm)
+;mech: hauler kestrel-steel buckler brandt-laser howitzer snare lumen-flicker lumen-owl brandt-fins brandt-flywheel slate lumen-squire dice
+(fire right-arm)

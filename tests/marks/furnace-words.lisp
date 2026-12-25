@@ -1,2 +1,2 @@
-;mech: treads foil buckler lance none none flicker lens flush cell brass solo sorter memory
+;mech: crab kestrel-padded kestrel-buckler brandt-ram missile jammer kick kestrel-oracle trickle bank slate squire memory
 (fire right-arm)

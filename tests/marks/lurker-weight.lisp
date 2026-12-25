@@ -1,2 +1,2 @@
-;mech: treads foil hand hand mortar none burst eye fan cell tin solo
-(fire left-shoulder) (jump) (if (> (distance rival) 31) (advance) (move (+ (bearing rival) 98)))
+;mech: brandt-treads brandt-foil hand hand kestrel-howitzer none hop brandt-eye fan cell slate solo
+(when (< (heat) 71) (fire left-shoulder)) (if (> (distance rival) 28) (advance) (move (+ (bearing rival) 106)))

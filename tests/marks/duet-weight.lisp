@@ -1,2 +1,2 @@
-;mech: treads steel hand laser mines tank flicker lens fan dynamo quartz squire memory
-(jump) (dodge right) (if (> (distance rival) 12) (advance) (circle right)) (when (< (heat) 45) (fire left-shoulder))
+;mech: hauler kestrel-slab auto brandt-laser tank beacon brandt-burst eye kestrel-bellows dynamo slate lumen-squire memory
+(fire right-arm) (when (< (distance wall) 4) (move (+ (bearing wall) 90)))

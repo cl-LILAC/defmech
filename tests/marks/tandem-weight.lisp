@@ -1,2 +1,2 @@
-;mech: walker foil hand carbine none none burst eye fan cell tin solo
-(fire right-arm) (move (+ (bearing rival) 52))
+;mech: crab foil buckler lance none none burst eye fan cell tin solo macro
+(fire right-arm) (advance)

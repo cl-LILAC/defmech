@@ -1,2 +1,2 @@
-;mech: treads foil buckler lance missile none burst lens fan cell quartz solo macro
-(advance) (if (> (distance rival) 10) (advance) (retreat)) (when (< (distance rival) 9) (fire right-arm)) (fire left-shoulder)
+;mech: strider foil buckler brandt-lance missile lumen-jammer burst lens fan cell kestrel-brass solo macro
+(if (> (distance rival) 10) (advance) (retreat)) (when (< (distance rival) 9) (fire right-arm)) (fire left-shoulder)

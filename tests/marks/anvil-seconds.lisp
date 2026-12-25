@@ -1,2 +1,2 @@
-;mech: treads steel buckler auto missile none burst hound fins cell quartz solo memory
-(if (> (distance rival) 10) (advance) (move (+ (bearing rival) 131))) (when (< (heat) 98) (fire right-arm)) (fire left-shoulder)
+;mech: treads steel buckler brandt-auto missile beacon kestrel-comet brandt-eye brandt-fins cell quartz solo memory
+(if (> (distance rival) 10) (advance) (retreat)) (when (and (< (heat) 53) (< (off-aim) 18)) (fire right-arm)) (when (< (heat) 69) (fire left-shoulder))

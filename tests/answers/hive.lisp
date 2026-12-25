@@ -1,5 +1,11 @@
-;; mech: skater shade carbine laser none missile burst hound flush dynamo abacus solo
-; Jump the swarm, and it cannot find you again. Shade plate keeps the next one from locking.
-(if (> (distance rival) 18) (move (+ (bearing rival) 35)) (circle left))
-(when (< (distance missile) 12) (jump))
-(when (and (< (off-aim) 25) (< (heat) 60)) (fire))
+;; mech: springer slab hand auto none none burst hound fan cell brass solo survey
+; Its missiles need room to turn. Stay near, and step aside when
+; they come.
+(cond
+  ((> (distance rival) 12) (move (+ (bearing rival) 50)))
+  ((< (distance rival) 12) (move (+ (bearing rival) 150)))
+  (else (circle right)))
+(when (< (distance rival) 8) (dodge left))
+(when (< (distance missile) 10) (dodge right))
+(when (and (< (off-aim) 25) (< (distance rival) 60) (< (heat) 45))
+  (fire))

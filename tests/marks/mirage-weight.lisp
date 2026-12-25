@@ -1,2 +1,2 @@
-;mech: treads shade hand carbine none none burst eye fan cell quartz solo scope
-(when (< (heat) 65) (fire right-arm)) (retreat) (when (< (distance rival) 28) (fire right-arm)) (when (< (distance rival) 10) (fire right-arm)) (fire right-arm)
+;mech: brandt-treads shade hand carbine none none kestrel-burst eye fan cell slate solo scope
+(when (< (heat) 66) (fire right-arm)) (move (+ (bearing rival) 126))
