@@ -20,9 +20,12 @@ form was in charge, change it and fight on from there.
 That is your first program. It loses. A small change is enough to win, and
 there is more than one that works.
 
-Twelve rivals wait, each with its own mech, arena and way of fighting. Win from
-two starts in a row with the same program (three or four further down) and you get to read its program and
-take some of its parts. Beating two of a group opens the next.
+Thirty-six rivals wait, in six groups of six: the yard, the docks, the range, the
+grid, the fog and the mill. Each has its own mech, arena and way of fighting, and
+each group is about one thing: two hands, hitting a place, energy, what a radar
+can be told, how a computer thinks. Win from two starts in a row with the same
+program (three or four further down) and you get to read its program and take some
+of its parts. Beating four of a group opens the next.
 
 ## Play
 
@@ -95,6 +98,12 @@ words your program knows. The hound radar brings `missile`, the bat radar brings
 `pillar` and `clear?`, the survey chip brings `spot`. The manual greys out what
 your mech does not know yet and says what it needs.
 
+There are 98 kinds of part, and three makers who build their own versions of
+many of them, 197 in all. Kestrel builds light and quick, Brandt heavy and
+hard-hitting, Lumen cool and thrifty. A maker's part is not won in a fight: it is
+what a rival gives for a mark (see below). Some weapons do a second thing: a
+torch heats what it burns, a ram shoves, a pick goes through an arm to the body.
+
 Everything has weight. Legs carry a limited load, and a mech walks faster the
 less of it is used. Bursts get shorter with weight too. Pointing at a part in the
 garage shows what it would change, and pointing at a rival shows its whole kit.
@@ -115,6 +124,10 @@ A rival you have beaten can be beaten better. "Try 100 starts" counts the words 
 your program, the weight of your mech and the seconds it needs to win. Win at least
 75 of the 100 and your best numbers are kept, with the program that set each one. The
 list of rivals shows them beside the marks to reach. Click a number to load its program.
+
+Each mark you reach gives a part from one of the makers. Point at a mark to see
+which. There is nothing to buy and nothing to repeat: a fight gives the plain
+parts, and doing it well gives the rest.
 
 ## Cards
 
