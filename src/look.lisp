@@ -227,8 +227,11 @@
         (dotimes (who 2)
           (let* ((a (aref (s:frame-mechs old) who)) (b (aref (s:frame-mechs frame) who))
                  (moved (sqrt (f (+ (expt (- (s:mech-x a) (s:mech-x b)) 2) (expt (- (s:mech-y a) (s:mech-y b)) 2))))))
+            ;; Feet move when the mech walks, and when it turns where it stands.
             (setf (aref (aref (film-phase film) who) i)
-                  (mod (+ (aref (aref (film-phase film) who) (1- i)) (* moved (/ +tau+ 5600f0))) +tau+))
+                  (mod (+ (aref (aref (film-phase film) who) (1- i)) (* moved (/ +tau+ 5600f0))
+                          (if (< moved 60f0) (* (abs (s:turn-between (s:mech-heading a) (s:mech-heading b))) (/ +pi+ 700f0)) 0f0))
+                       +tau+))
             (dolist (lane (list (film-hurt film) (film-burst film) (film-landed film)))
               (setf (aref (aref lane who) i) (min 999 (1+ (aref (aref lane who) (1- i))))))
             (loop for lane across (aref (film-shots film) who) do (setf (aref lane i) (min 999 (1+ (aref lane (1- i))))))
@@ -332,13 +335,36 @@
 (defun part-of (mech slot plain)
   "The id of MECH's part in SLOT, or PLAIN for a mech that was never built from parts."
   (let ((build (p:spec-build (s:mech-spec mech)))) (if build (p:part-shape (p:build-part build slot)) plain)))
+(defun own-of (mech slot plain)
+  "The id of the kind of part MECH has in SLOT, whoever made it. Every kind has its own shape."
+  (let ((build (p:spec-build (s:mech-spec mech)))) (if build (let ((part (p:build-part build slot))) (or (p:part-base part) (p:part-id part))) plain)))
+(defparameter *makers* '(("kestrel" 112 212 204) ("brandt" 158 96 72) ("lumen" 255 232 150)) "What each maker paints its parts.")
+(defun maker-trim (mech slot trim)
+  "TRIM, or the maker's colour over it if a maker built what MECH has in SLOT."
+  (let* ((build (p:spec-build (s:mech-spec mech))) (maker (and build (p:part-maker (p:build-part build slot)))))
+    (if maker (mapcar #'round (blend trim (rest (assoc maker *makers* :test #'string=)) 0.62f0)) trim)))
+(defun draw-crab (s fr side phase amount dx dy crouch)
+  "Six short legs under a deck. Three of them are down at any moment."
+  (dolist (sign '(-1 1))
+    (loop for x in '(-760f0 0f0 760f0) for i from 0 do
+      (let* ((swing (+ phase (if (evenp (+ i (if (plusp sign) 1 0))) +pi+ 0f0)))
+             (along (* -330f0 amount (cos swing))) (lift (* 300f0 amount (max 0f0 (sin swing)))))
+        (multiple-value-bind (hx hy hz) (at fr (* 0.7f0 x) (* sign 560f0) (- 1000f0 (* 0.4f0 crouch)))
+          (multiple-value-bind (kx ky kz) (at fr x (* sign 1250f0) (- 1500f0 (* 0.4f0 crouch)))
+            (multiple-value-bind (fx fy fz) (at fr (* 1.25f0 x) (* sign 1700f0) 0f0)
+              (let ((fx (+ fx (* dx along))) (fy (+ fy (* dy along))) (fz (+ (aref fr 2) 120f0 lift)))
+                (declare (ignorable fz))
+                (limb s fr *plate* (side-main side) hx hy hz kx ky kz 300 300 240 240)
+                (limb s fr *vents* (side-dark side) kx ky kz fx fy (+ (aref fr 2) 60f0 lift) 220 220 120 120))))))))
+  (box s fr *plate* (side-main side) -1050 1050 -620 620 (- 760 (* 0.4 crouch)) (- 1260 (* 0.4 crouch)) :in-x 220 :in-y 140))
 (defun draw-leg (s fr side sign phase amount dx dy ground crouch kind)
   "SIGN is -1 for the left leg. DX and DY point where the mech is going."
   (multiple-value-bind (hx hy hz) (at fr 0f0 (* sign 620f0) (- 1500f0 crouch))
-    (let* ((skater (equal kind "skater")) (back (or (equal kind "springer") (and (null kind) (side-back-knees side)))) (thin (if (or skater (equal kind "springer")) 0.72f0 1f0))
+    (let* ((skater (equal kind "skater")) (strider (equal kind "strider")) (back (or (equal kind "springer") strider (and (null kind) (side-back-knees side))))
+           (thin (cond ((or skater (equal kind "springer")) 0.72f0) (strider 0.62f0) (t 1f0)))
            (air (> (aref fr 2) (+ ground 60f0))) (swing (+ phase (if (plusp sign) +pi+ 0f0)))
            ;; Skates glide: a long stride and feet that stay down.
-           (along (if air -350f0 (* (if skater -900f0 -1150f0) amount (cos swing)))) (lift (cond (air 520f0) (skater (* 60f0 amount (max 0f0 (sin swing)))) (t (* 480f0 amount (max 0f0 (sin swing))))))
+           (along (if air -350f0 (* (cond (skater -900f0) (strider -1500f0) (t -1150f0)) amount (cos swing)))) (lift (cond (air 520f0) (skater (* 60f0 amount (max 0f0 (sin swing)))) (t (* 480f0 amount (max 0f0 (sin swing))))))
            (wide (if skater 330f0 130f0))
            (fx (+ hx (* dx along) (* sign wide (aref fr 6)))) (fy (+ hy (* dy along) (* sign wide (aref fr 7))))
            (fz (+ (aref fr 2) 260f0 lift))
@@ -359,13 +385,14 @@
         (cond (skater (box s foot *plate* (side-dark side) -640 900 -170 170 -160 40 :in-x 200 :in-y 40)
                       (box s foot *plain* (side-flame side) -600 860 -60 60 -260 -170 :bright t))
               (t (box s foot *plate* (side-dark side) -420 760 -330 330 -260 60 :in-x 240 :in-y 110 :shift -90)))))))
-(defun draw-treads (s fr side phase crouch)
-  "Two tracks and a deck. The plates move with PHASE."
+(defun draw-treads (s fr side phase crouch &optional hauler)
+  "Two tracks and a deck. The plates move with PHASE. A HAULER has longer, wider tracks and a bed behind."
   (dolist (sign '(-1 1))
-    (let* ((y0 (if (minusp sign) -1250 560)) (y1 (+ y0 690)))
-      (box s fr *vents* (side-dark side) -1500 1500 y0 y1 40 (- 900 (* 0.2 crouch)) :in-x 260)
-      (dotimes (i 5)
-        (let ((x (- (mod (+ (* i 580f0) (* phase 461f0)) 2900f0) 1450f0)))
+    (let* ((y0 (cond ((not hauler) (if (minusp sign) -1250 560)) ((minusp sign) -1480) (t 560))) (y1 (+ y0 (if hauler 920 690))) (long (if hauler 1900 1500)))
+      (box s fr *vents* (side-dark side) (- long) long y0 y1 40 (- 900 (* 0.2 crouch)) :in-x 260)
+      (when hauler (box s fr *hazard* '(222 170 84) -2000 -1500 (+ y0 120) (- y1 120) 380 760 :in-x 40))
+      (dotimes (i (if hauler 6 5))
+        (let ((x (- (mod (+ (* i (if hauler 620f0 580f0)) (* phase 461f0)) (if hauler 3720f0 2900f0)) (if hauler 1860f0 1450f0))))
           (box s fr *plain* (side-trim side) (- x 90) (+ x 90) (- y0 30) (+ y1 30) 20 110)))
       (box s fr *plate* (side-main side) -1250 1250 (+ y0 60) (- y1 60) 860 1040 :in-x 160 :in-y 60)))
   (box s fr *plate* (side-main side) -760 760 -640 640 620 1240 :in-x 160 :in-y 120))
@@ -384,7 +411,9 @@
   (let ((a (multiple-value-list (aim-of film tick who))))
     (if (or (zerop part) (>= tick (film-last film))) a (mapcar (lambda (a b) (toward a b part)) a (multiple-value-list (aim-of film (1+ tick) who))))))
 (defun muzzle-of (id) "How far in front of the arm the weapon ID ends."
-  (cond ((equal id "buckler") 1100f0) ((equal id "rail") 3380f0) ((equal id "scatter") 1900f0) ((equal id "carbine") 1950f0) ((equal id "lance") 2900f0) ((equal id "hand") 1260f0) (t 2560f0)))
+  (cond ((equal id "laser") 2380f0) ((equal id "pulse") 2300f0) ((equal id "siphon") 2100f0) ((equal id "arc") 2020f0) ((equal id "torch") 1960f0) ((equal id "ram") 2360f0)
+        ((equal id "pick") 3000f0) ((equal id "repeater") 2300f0) ((equal id "longbow") 3300f0) ((equal id "flak") 1750f0) ((equal id "tower") 1150f0) ((equal id "claw") 1800f0)
+        ((equal id "buckler") 1100f0) ((equal id "rail") 3380f0) ((equal id "scatter") 1900f0) ((equal id "carbine") 1950f0) ((equal id "lance") 2900f0) ((equal id "hand") 1260f0) (t 2560f0)))
 (defun draw-mech (s film tick who &optional (part 0f0) (frame (film-at film tick)))
   (let* ((m (aref (s:frame-mechs frame) who)) (aim (aim-at film tick part who)) (aim-x (- (first aim) (s:mech-x m))) (aim-y (- (second aim) (s:mech-y m))) (side (aref (film-sides film) who))
          ;; Damage shows: soot first, then plates that are gone.
@@ -401,10 +430,24 @@
          (sunk (cond (dead (expt (min 1f0 (/ (+ part (- tick (s:fight-end (film-fight film)))) 15f0)) 2))
                      (down (ease (min (/ (+ 1f0 part (- s::+shutdown+ (s:mech-down m))) 9f0) (/ (- (s:mech-down m) part) 9f0)))) (t 0f0)))
          (built (p:spec-build (s:mech-spec m))) (legs (part-of m :legs nil)) (plate (part-of m :plate "steel")) (kit (list (part-of m :left-arm "hand") (part-of m :right-arm "auto") (part-of m :left-shoulder "missile") (part-of m :right-shoulder "none")))
-         (boosters (part-of m :boosters "burst")) (radar (part-of m :radar (if (side-halo side) "oracle" "eye"))) (cooler (part-of m :cooler "fan"))
+         (boosters (own-of m :boosters "burst")) (radar (own-of m :radar (if (side-halo side) "oracle" "eye"))) (cooler (own-of m :cooler "fan"))
+         (own-legs (own-of m :legs nil)) (own-plate (own-of m :plate "steel")) (generator (own-of m :generator "cell"))
+         (owns (list (own-of m :left-arm "hand") (own-of m :right-arm "auto") (own-of m :left-shoulder "missile") (own-of m :right-shoulder "none")))
+         (glow (if limp '(40 36 44) (side-flame side)))
          (vx (f (s:mech-vx m))) (vy (f (s:mech-vy m))) (speed (sqrt (+ (* vx vx) (* vy vy))))
          (dx (if (> speed 1) (/ vx speed) 1f0)) (dy (if (> speed 1) (/ vy speed) 0f0))
-         (dash (plusp (s:mech-dash m))) (amount (cond (wrecked 0.12f0) (dash 0.25f0) (t (min 1f0 (/ speed 330f0)))))
+         (dash (plusp (s:mech-dash m)))
+         (spin (abs (s:turn-between (s:mech-heading m) (s:mech-heading (aref (s:frame-mechs (film-at film (1+ tick))) who)))))
+         (amount (cond (wrecked 0.12f0) (dash 0.25f0) (t (max (min 1f0 (/ speed 330f0)) (if (and (> spin 3) (not limp)) 0.3f0 0f0)))))
+         ;; Standing still is not standing dead: it breathes, and looks about for a rival it has lost.
+         (now (+ tick part)) (idle (if (or limp (> amount 0.2f0)) 0f0 (* 16f0 (sin (+ (* 0.11f0 now) (* 2f0 who))))))
+         (sight (aref (s:frame-seen frame) who)) (blind (and sight (not (s:sight-seen sight)) (not limp)))
+         (pool (p:spec-energy (s:mech-spec m))) (starved (and (plusp pool) (< (* 8 (s:mech-energy m)) pool) (not limp)))
+         (lit (and (not limp) (not (and starved (< (mod tick 9) 4)))))
+         ;; The one left standing lifts its guns, once the other has stopped moving.
+         (cheer (let ((end (s:fight-end (film-fight film))))
+                  (if (and (not dead) (> tick (+ end 12)) (zerop (s:mech-armor (aref (s:frame-mechs frame) (- 1 who)))))
+                      (ease (/ (- now end 12f0) 16f0)) 0f0)))
          (z (f (s:mech-z m))) (heading (radians (s:mech-heading m)))
          (crouch (cond (dead (* 860f0 sunk)) (down (* 330f0 sunk)) (dash 240f0) ((and (zerop z) (< burst 3)) 260f0)
                        ((< landed 9) (* 420f0 (expt (- 1f0 (/ landed 9f0)) 2))) (t 0f0)))
@@ -420,14 +463,15 @@
          (jolt (if (< hurt 7) (* 0.17f0 (expt (- 1f0 (/ hurt 7f0)) 2)) 0f0))
          (kicks (loop for i in '(0 1) collect (if (< (nth i since) 5) (* 60f0 (- 5 (nth i since))) 0f0)))
          (*flash* (cond ((< hurt 2) 0.45f0) ((< fired 2) 0.35f0) (t 0f0))))
-    (cond ((equal legs "treads") (draw-treads s base side phase crouch))
-          (t (draw-leg s base side -1 phase amount dx dy 0f0 crouch legs) (draw-leg s base side 1 phase amount dx dy 0f0 crouch legs)))
-    (let* ((bob (* 70f0 amount (abs (sin phase))))
+    (cond ((equal own-legs "crab") (draw-crab s base side phase (max amount 0.05f0) dx dy crouch))
+          ((equal legs "treads") (draw-treads s base side phase crouch (equal own-legs "hauler")))
+          (t (draw-leg s base side -1 phase amount dx dy 0f0 crouch own-legs) (draw-leg s base side 1 phase amount dx dy 0f0 crouch own-legs)))
+    (let* ((bob (+ idle (* 70f0 amount (abs (sin phase)))))
            (hips (joint base 0 0 (- (+ 1500 bob) crouch) :pitch (- (* -1 lean ahead) (cond (dead (* 0.72f0 sunk)) (down (* 0.3f0 sunk)) (t 0f0)) (- (* jolt (cos off))))
                              :roll (+ (* -1 lean across) (* jolt (sin off)) (if dead (* sunk (if (zerop who) 0.2f0 -0.24f0)) 0f0))))
            (torso (joint hips 0 0 240 :yaw twist)) (left (joint torso 0 -1130 560)) (right (joint torso 0 1130 560))
            ;; An empty hand hangs. A weapon points at what it would hit.
-           (arms (loop for sign in '(-1 1) for i in '(0 1) collect (joint torso (- (nth i kicks)) (* sign 1130) 560 :pitch (if (equal "hand" (nth i kit)) -0.25f0 rise)))))
+           (arms (loop for sign in '(-1 1) for i in '(0 1) collect (joint torso (- (nth i kicks)) (* sign 1130) 560 :pitch (+ (* cheer (if (= i 1) 1.05f0 0.5f0)) (if (equal "hand" (nth i kit)) -0.25f0 rise))))))
       (box s hips *vents* dark -430 430 -560 560 -260 260 :in-x 60 :in-y 120)
       ;; Chest, wide at the shoulders, with a cockpit block pushed forward.
       (cond ((equal plate "foil")       ; ribs, and little on them
@@ -436,7 +480,21 @@
             ((< wear 0.78f0) (box s torso *plate* main -620 640 -640 640 20 860 :in-x 130 :in-y -90 :shift 40))
             (t (box s torso *vents* dark -580 560 -560 560 20 820 :in-x 130 :in-y -60 :shift 40) ; the ribs show, and one plate hangs on
                (box s torso *plate* main -300 660 60 660 40 860 :in-x 130 :in-y -40 :shift 20)))
-      (box s torso *plate* trim 420 960 -340 340 180 640 :in-x 90 :in-y 90 :shift -60)
+      (box s torso *plate* (maker-trim m :plate trim) 420 960 -340 340 180 640 :in-x 90 :in-y 90 :shift -60)
+      (cond ((equal own-plate "sink")   ; ribs down both sides, to lose heat through
+             (dolist (y '(-760 660)) (dotimes (i 4) (box s torso *vents* trim (- (* i 260) 480) (- (* i 260) 380) y (+ y 100) 80 820 :in-x 0))))
+            ((equal own-plate "cage")   ; bars in front of everything
+             (dolist (y '(-560 -190 190 560)) (box s torso *plain* trim 700 760 (- y 32) (+ y 32) -40 900))
+             (dolist (z '(120 760)) (box s torso *plain* trim 700 760 -600 600 (- z 32) (+ z 32))))
+            ((equal own-plate "padded") ; thick pads where the limbs join
+             (dolist (y '(-700 700)) (box s torso *plate* trim -360 520 (- y 170) (+ y 170) 420 980 :in-x 70 :in-y 50))
+             (dolist (y '(-470 470)) (box s hips *plate* trim -300 520 (- y 190) (+ y 190) -420 200 :in-x 60 :in-y 40)))
+            ((equal own-plate "wedge")  ; a prow, and nothing behind it
+             (let ((prow (joint torso 660 0 430 :pitch (* -0.25f0 +tau+))))
+               (box s prow *plate* main -470 470 -700 700 0 900 :in-x 330 :in-y 520)))
+            ((equal own-plate "shade")  ; a hood, and paint that drinks the light
+             (box s torso *plain* '(52 50 70) -700 700 -700 700 860 960 :in-x 60 :in-y 60)
+             (box s torso *plain* '(52 50 70) 560 700 -700 700 380 860)))
       (when (equal plate "slab")        ; a second skin, front and sides
         (box s torso *plate* main 700 1120 -800 800 -120 900 :in-x 60 :in-y 160 :shift -160)
         (box s hips *plate* main 420 640 -620 -120 -760 120 :in-y 40) (box s hips *plate* main 420 640 120 620 -760 120 :in-y 40))
@@ -446,29 +504,47 @@
                  (box s torso *plate* trim -1500 -1380 -420 420 180 700 :in-y 120))
           ;; The thin plate that makes a hit from behind count double.
           (box s torso *hazard* '(214 70 60) -1030 -950 -330 330 260 640))
+      (cond ((equal generator "reactor") (box s hips *plain* glow -480 -430 -220 220 -140 180 :bright (not limp)) (box s hips *vents* dark -640 -470 -330 330 -230 250 :in-x 0 :in-y 60))
+            ((equal generator "pile") (box s hips *hazard* '(222 170 84) -720 -430 -300 300 -220 260 :in-y 30))
+            ((equal generator "bank") (dolist (y '(-300 -100 100 300)) (box s hips *plate* trim -620 -430 (- y 80) (+ y 80) -200 220 :in-x 20)))
+            ((equal generator "flywheel") (box s hips *vents* trim -640 -430 -90 90 -330 330 :in-x 0 :in-y 0) (box s hips *plain* glow -660 -640 -40 40 -40 40 :bright (not limp)))
+            ((equal generator "dynamo") (box s hips *vents* dark -650 -430 -200 200 -200 220 :in-x 30 :in-y 30))
+            ((equal generator "coil") (dolist (z '(-150 0 150)) (box s hips *plain* glow -560 -430 -230 230 (- z 35) (+ z 35) :bright (not limp)))))
       (cond ((equal boosters "comet") (box s torso *vents* dark -1560 -900 -320 320 -140 420 :in-x -40 :in-y -60))
+            ((equal boosters "afterburner") (box s torso *vents* dark -1900 -900 -210 210 -80 340 :in-x -20 :in-y -30) (box s torso *plain* trim -1960 -1900 -260 260 -130 390))
+            ((equal boosters "kick") (dolist (y '(-500 -300 -100 100 300 500)) (box s torso *vents* dark -1100 -900 (- y 70) (+ y 70) -20 120)))
+            ((equal boosters "hop") (dolist (y '(-330 330)) (box s torso *vents* dark -1080 -900 (- y 110) (+ y 110) -20 160 :in-x 20 :in-y 20)))
             ((equal boosters "flicker") (dolist (y '(-430 -150 150 430)) (box s torso *vents* dark -1180 -900 (- y 90) (+ y 90) -60 140 :in-x 20 :in-y 20)))
             (t (dolist (y '(-330 330)) (box s torso *vents* dark -1240 -900 (- y 150) (+ y 150) -40 220 :in-x 30 :in-y 30))))
       (cond ((equal cooler "fins") (dolist (y '(-420 -140 140 420)) (box s torso *vents* trim -1240 -560 (- y 35) (+ y 35) 760 1480 :in-x 160)))
-            ((equal cooler "flush") (dolist (y '(-600 600)) (box s torso *plate* trim -940 -560 (- y 150) (+ y 150) 520 1260 :in-x 60 :in-y 50))))
+            ((equal cooler "flush") (dolist (y '(-600 600)) (box s torso *plate* trim -940 -560 (- y 150) (+ y 150) 520 1260 :in-x 60 :in-y 50)))
+            ((equal cooler "frost") (dolist (y '(-560 560)) (box s torso *plate* '(206 234 244) -980 -560 (- y 170) (+ y 170) 420 1340 :in-x 70 :in-y 60))
+                                    (box s torso *plain* '(150 220 255) -800 -740 -390 390 1000 1060 :bright (not limp)))
+            ((equal cooler "bellows") (box s torso *vents* trim -1320 -560 -720 720 700 1500 :in-x 120 :in-y 100))
+            ((equal cooler "trickle") (box s torso *vents* trim -1100 -700 -35 35 760 1120 :in-x 100)))
       ;; One small light on the chest for each chip
       (loop for nil in (and built (p:build-chips built)) for i from 0
             do (box s torso *plain* (if limp '(40 36 44) (side-eye side)) 940 965 (- (* i 120) 260) (- (* i 120) 200) 220 280 :bright (not limp)))
       ;; Head
-      (let ((head (joint torso 160 0 880 :pitch (* 0.6f0 rise))))
+      (let ((head (joint torso 160 0 880 :pitch (* 0.6f0 rise) :yaw (if blind (* 0.75f0 (sin (* 0.17f0 now))) 0f0))))
         (box s head *plate* trim -300 330 -240 240 0 330 :in-x 90 :in-y 60)
-        (box s head *plain* (if limp '(40 36 44) (side-eye side)) 300 350 -190 190 110 200 :bright (not limp))
+        (box s head *plain* (if lit (side-eye side) '(40 36 44)) 300 350 -190 190 110 200 :bright lit)
         (cond ((equal radar "oracle")
                (dotimes (i 8)
                  (flet ((ring (k) (let ((a (* k (/ +tau+ 8f0)))) (multiple-value-list (at head (- (* 620f0 (cos a)) 60f0) (* 620f0 (sin a)) (+ 430f0 (* -120f0 (cos a))))))))
                    (destructuring-bind (ax ay az) (ring i) (destructuring-bind (bx by bz) (ring (1+ i))
                      (limb s head *plain* (side-main side) ax ay az bx by bz 150 150))))))
+              ((equal radar "lens") (box s head *plain* dark 300 980 -80 80 210 370) (box s head *plain* (if limp '(40 36 44) (side-eye side)) 980 1010 -60 60 230 350 :bright (not limp)))
+              ((equal radar "owl") (dolist (y '(-210 210)) (box s head *plate* main 240 340 (- y 180) (+ y 180) 300 660 :in-y 30)
+                                                           (box s head *plain* (if limp '(40 36 44) (side-eye side)) 340 360 (- y 90) (+ y 90) 400 580 :bright (not limp))))
+              ((equal radar "spider") (dolist (y '(-250 250)) (dolist (x '(-200 180)) (box s head *plain* dark (- x 26) (+ x 26) (- y 26) (+ y 26) 300 (if (plusp x) 560 700)))))
               ((equal radar "hound") (dolist (y '(-250 250)) (box s head *plate* main -240 60 (- y 60) (+ y 60) 220 820 :in-x 110 :in-y 30 :shift -60)))
               ((equal radar "bat") (dolist (y '(-1 1)) (box s head *vents* main -60 60 (if (plusp y) 200 -860) (if (plusp y) 860 -200) 180 700 :in-y 160)))
               (t (box s head *plain* dark -260 -200 190 230 200 900) (box s head *plain* dark -260 -200 -230 -190 200 640))))
       ;; Shoulders, and what sits on them. The numbers are for the left one, and the right is its mirror.
       (let ((big (cond ((equal plate "slab") 130) ((equal plate "foil") -130) (t 0))))
-        (loop for sign in '(-1 1) for mount in '(2 3) for sh in (list left right) for load = (nth mount kit)
+        (loop for sign in '(-1 1) for mount in '(2 3) for sh in (list left right) for load = (nth mount kit) for own = (nth mount owns)
+              for tr = (maker-trim m (if (= mount 2) :left-shoulder :right-shoulder) trim) for eye = (side-eye side) for off = '(70 60 70)
               for weapon = (p:spec-mount (s:mech-spec m) mount) for ready = (>= (nth mount since) (if weapon (max 10 (- (p:weapon-rest weapon) 20)) 999)) do
           (flet ((sbox (texture colour x0 x1 y0 y1 z0 z1 &rest keys)
                    (if (minusp sign) (apply #'box s sh texture colour x0 x1 y0 y1 z0 z1 keys) (apply #'box s sh texture colour x0 x1 (- y1) (- y0) z0 z1 keys))))
@@ -476,16 +552,55 @@
                 (sbox *plate* main (- -440 big) (+ 440 big) (- -420 big) 260 -180 (+ 380 big) :in-x 130 :in-y 60)
                 (sbox *vents* dark -300 300 -250 260 -160 240 :in-x 40 :in-y 40)) ; only the joint is left
             (cond ((or (equal load "none") (nth mount gone)))
+                  ((member own '("decoy" "beacon") :test #'equal) ; a mast with a lamp that blinks
+                   (let* ((top (if (equal own "beacon") 1560 1180)) (on (and (not limp) (< (mod tick (if (equal own "beacon") 14 24)) 7))))
+                     (sbox *plate* tr -300 300 -280 160 380 580 :in-x 40 :in-y 40)
+                     (sbox *plain* dark -40 40 -100 -20 580 top)
+                     (sbox *plain* (if on '(255 214 120) off) -100 100 -160 40 top (+ top 170) :bright on)))
+                  ((equal own "jammer")      ; a comb of rods
+                   (sbox *plate* tr -380 380 -300 180 380 600 :in-x 40 :in-y 40)
+                   (dolist (x '(-260 0 260)) (sbox *plain* dark (- x 30) (+ x 30) -90 -30 600 (+ 1180 (* 60 (mod (+ tick (floor x 26)) 3))))))
+                  ((equal own "dish")        ; a dish that looks ahead
+                   (sbox *plate* tr -260 260 -260 140 380 700 :in-x 60 :in-y 60)
+                   (sbox *plate* main 140 280 -560 440 640 1420 :in-y 190 :shift 190)
+                   (sbox *plain* (if limp off eye) 330 480 -100 -20 960 1040 :bright (not limp)))
+                  ((member own '("tank" "battery") :test #'equal) ; energy you can see: the stripe is how much is left
+                   (let* ((full (max 1 (p:spec-energy (s:mech-spec m)))) (have (/ (f (s:mech-energy m)) full)) (cells (equal own "battery")))
+                     (if cells
+                         (dolist (x '(-390 -130 130 390)) (sbox *plate* tr (- x 110) (+ x 110) -300 180 380 900 :in-x 20 :in-y 40))
+                         (sbox *plate* tr -520 520 -330 210 380 860 :in-x 110 :in-y 90))
+                     (sbox *plain* glow -420 (+ -420 (* 840 have)) -100 -20 (if cells 900 860) (if cells 930 890) :bright (not limp))))
+                  ((equal own "radiator")    ; tall fins
+                   (dolist (y '(-300 -150 0 150)) (sbox *vents* tr -420 420 (- y 32) (+ y 32) 380 1280 :in-x 130)))
+                  ((equal own "plating")     ; a second plate, bolted on
+                   (sbox *plate* main -560 560 -560 300 380 660 :in-x 100 :in-y 60)
+                   (sbox *plate* tr -460 460 -600 -500 -160 520 :in-x 40))
+                  ((equal own "volley")      ; six tubes in two rows
+                   (sbox *plate* tr -480 600 -440 320 380 1000 :in-x 30 :in-y 30)
+                   (dolist (y '(-300 -60 180)) (dolist (z '(560 830)) (sbox *plain* (if ready eye off) 585 620 (- y 90) (+ y 90) (- z 90) (+ z 90) :bright ready))))
+                  ((equal own "seeker")      ; one slim tube
+                   (sbox *plate* tr -500 780 -220 100 380 700 :in-x 30 :in-y 30)
+                   (sbox *plain* (if ready eye off) 780 810 -160 40 450 640 :bright ready))
+                  ((equal own "howitzer")    ; a long thick tube that looks at the sky
+                   (sbox *plate* tr -440 380 -400 240 380 680 :in-x 40 :in-y 40)
+                   (sbox *vents* dark -320 320 -340 180 680 (if (< (nth mount since) 6) 1500 1860) :in-x 40 :in-y 40)
+                   (sbox *plain* (if ready eye off) -190 190 -210 50 (if (< (nth mount since) 6) 1500 1860) (if (< (nth mount since) 6) 1520 1880) :bright ready))
+                  ((equal own "cluster")     ; three short tubes
+                   (sbox *plate* tr -440 440 -360 200 380 640 :in-x 40 :in-y 40)
+                   (dolist (x '(-270 0 270)) (sbox *vents* dark (- x 105) (+ x 105) -190 30 640 (if (< (nth mount since) 6) 980 1160))))
+                  ((equal own "snare")       ; a reel of wire
+                   (dotimes (i 2) (sbox *vents* tr (- -860 (* i 10)) -200 -320 180 (+ 380 (* i 300)) (+ 620 (* i 300)) :in-x 80 :in-y 80))
+                   (sbox *plain* (if limp off eye) -560 -500 -380 240 620 680 :bright (not limp)))
                   ((equal load "swarm")
-                   (sbox *plate* trim -480 560 -420 300 380 1120 :in-x 40 :in-y 30)
+                   (sbox *plate* tr -480 560 -420 300 380 1120 :in-x 40 :in-y 30)
                    (dolist (y '(-240 120)) (dolist (z '(570 900)) (sbox *plain* (if ready (side-eye side) '(70 60 70)) 540 580 (- y 110) (+ y 110) (- z 110) (+ z 110) :bright ready))))
                   ((equal load "mines")     ; a drum, hanging out behind
                    (dotimes (i 3) (sbox *hazard* '(222 170 84) (- -900 (* i 10)) -200 -320 180 (+ 380 (* i 210)) (+ 540 (* i 210)) :in-x 60 :in-y 60)))
                   ((equal load "mortar")    ; a fat tube that looks at the sky
-                   (sbox *plate* trim -380 320 -360 200 380 620 :in-x 40 :in-y 40)
+                   (sbox *plate* tr -380 320 -360 200 380 620 :in-x 40 :in-y 40)
                    (sbox *vents* dark (- -260 (if (< (nth mount since) 5) 0 0)) 260 -300 140 620 (if (< (nth mount since) 6) 1180 1420) :in-x 50 :in-y 50)
                    (sbox *plain* (if ready (side-eye side) '(70 60 70)) -150 150 -190 30 (if (< (nth mount since) 6) 1180 1420) (if (< (nth mount since) 6) 1200 1440) :bright ready))
-                  (t (sbox *plate* trim -420 640 -330 210 380 880 :in-x 40 :in-y 30)
+                  (t (sbox *plate* tr -420 640 -330 210 380 880 :in-x 40 :in-y 30)
                      (sbox *hazard* (if ready (side-eye side) '(70 60 70)) 640 670 -270 150 450 820 :bright ready)))))
         (multiple-value-bind (ax ay az) (at left -300f0 (- -424f0 big) 330f0)
           (multiple-value-bind (bx by bz) (at left 300f0 (- -424f0 big) 330f0)
@@ -496,46 +611,96 @@
                   (corner s cx cy cz 63.9f0 63.9f0 200f0 190f0 190f0) (corner s ex ey ez 0f0 63.9f0 200f0 190f0 190f0))
                 (when (and (zerop who) (< wear 0.55f0)) (polygon s *lambda* :bias 60000)))))))
       ;; Arms, and what they hold. The numbers are for the right one.
-      (loop for sign in '(-1 1) for mount in '(0 1) for arm in arms for gun = (nth mount kit) for fired = (nth mount since) do
+      (loop for sign in '(-1 1) for mount in '(0 1) for arm in arms for gun = (nth mount kit) for fired = (nth mount since) for own = (nth mount owns)
+            for tr = (maker-trim m (if (zerop mount) :left-arm :right-arm) trim) for hot = (and (not limp) (< fired 12)) do
         (flet ((abox (texture colour x0 x1 y0 y1 z0 z1 &rest keys)
                  (if (plusp sign) (apply #'box s arm texture colour x0 x1 y0 y1 z0 z1 keys) (apply #'box s arm texture colour x0 x1 (- y1) (- y0) z0 z1 keys))))
           (abox *vents* dark -260 (if (nth mount gone) 260 520) -110 330 -560 -120 :in-x 60 :in-y 60)
           (cond ((nth mount gone))        ; only the stump is left
+                ((equal own "laser")       ; a slim emitter with a lens
+                 (abox *plate* tr 420 1300 -40 260 -500 -170 :in-y 40)
+                 (abox *vents* dark 1300 2300 30 190 -420 -250)
+                 (abox *plain* glow 2300 2380 50 170 -400 -270 :bright (not limp)))
+                ((equal own "pulse")       ; a fat emitter, and three rings that light when it fires
+                 (abox *plate* tr 420 1200 -100 320 -560 -130 :in-y 40)
+                 (abox *plain* dark 1200 2300 0 220 -450 -230)
+                 (dolist (x '(1400 1750 2100)) (abox *plain* (if hot glow tr) x (+ x 110) -50 270 -500 -180 :bright hot)))
+                ((equal own "siphon")      ; a fork with something bright between the prongs
+                 (abox *plate* tr 420 1100 -40 260 -480 -180 :in-y 30)
+                 (abox *plain* dark 1100 2100 -20 50 -360 -300) (abox *plain* dark 1100 2100 170 240 -360 -300)
+                 (abox *plain* glow 1850 2100 50 170 -350 -310 :bright (not limp)))
+                ((equal own "arc")         ; two prongs with bright tips
+                 (abox *plate* tr 420 1150 -60 280 -500 -160 :in-y 40)
+                 (abox *plain* dark 1150 1900 -70 10 -380 -300) (abox *plain* dark 1150 1900 210 290 -380 -300)
+                 (abox *plain* glow 1900 2020 -90 30 -400 -280 :bright (not limp)) (abox *plain* glow 1900 2020 190 310 -400 -280 :bright (not limp)))
+                ((equal own "torch")       ; a can of fuel under a short nozzle, and a pilot light
+                 (abox *plate* tr 420 1300 -60 280 -500 -170 :in-y 40)
+                 (abox *hazard* '(222 170 84) 520 1150 -20 240 -840 -520 :in-x 60 :in-y 40)
+                 (abox *vents* dark 1300 1900 20 200 -430 -250 :in-x -40 :in-y -30)
+                 (abox *plain* (if limp '(40 36 44) '(255 170 70)) 1900 1960 70 150 -380 -300 :bright (not limp)))
+                ((equal own "ram")         ; a thick barrel that ends in a block
+                 (abox *plate* tr 420 1300 -120 340 -580 -120 :in-y 40)
+                 (abox *plain* dark 1300 2000 -20 240 -470 -230)
+                 (abox *plate* tr (if (< fired 4) 1800 2000) (if (< fired 4) 2160 2360) -110 330 -560 -140 :in-x 30 :in-y 30))
+                ((equal own "pick")        ; one long needle
+                 (abox *plate* tr 420 1200 -60 280 -520 -150 :in-y 40)
+                 (abox *plain* dark 1200 3000 70 150 -390 -310)
+                 (abox *plain* glow 1200 (if (< fired 10) 2950 1500) 95 125 -300 -280 :bright (not limp)))
+                ((equal own "repeater")    ; three barrels over a drum
+                 (abox *plate* tr 420 1250 -100 320 -560 -130 :in-y 40)
+                 (abox *vents* dark 640 1180 -60 280 -840 -560 :in-x 60 :in-y 50)
+                 (dolist (y '(-10 110 230)) (abox *plain* dark 1250 2300 (- y 45) (+ y 45) (if (= y 110) -330 -440) (if (= y 110) -240 -350))))
+                ((equal own "longbow")     ; a very long, very thin barrel
+                 (abox *plate* tr 420 1000 -20 240 -460 -200 :in-y 30)
+                 (abox *plain* dark 1000 3300 75 145 -365 -295)
+                 (abox *plain* tr 3130 3300 45 175 -395 -265))
+                ((equal own "flak")        ; four short mouths
+                 (abox *plate* tr 420 1450 -140 360 -640 -110 :in-y 40)
+                 (dolist (y '(-20 240)) (dolist (z '(-520 -260)) (abox *plain* dark 1450 1750 (- y 85) (+ y 85) (- z 85) (+ z 85)))))
+                ((equal own "tower")       ; a shield as tall as the mech
+                 (abox *plate* tr 380 900 -40 260 -520 -170 :in-y 40)
+                 (abox *plate* main 900 1120 -660 520 -1560 780 :in-x 0 :in-y 110)
+                 (abox *hazard* tr 1120 1150 -420 280 -1040 -100))
+                ((equal own "claw")        ; three fingers that snap forward
+                 (abox *plate* tr 420 1150 -60 280 -520 -150 :in-y 40)
+                 (let ((out (if (< fired 5) (* 240f0 (- 5f0 fired)) 0f0)))
+                   (dolist (y '(-30 110 250)) (abox *plain* tr 1150 (+ 1650 out) (- y 42) (+ y 42) -400 -300)
+                                              (abox *plain* glow (+ 1650 out) (+ 1800 out) (- y 30) (+ y 30) -470 -330 :bright (not limp)))))
                 ((equal gun "buckler")     ; a slab held out in front, as tall as the chest
-                 (abox *plate* trim 380 900 -40 260 -520 -170 :in-y 40)
+                 (abox *plate* tr 380 900 -40 260 -520 -170 :in-y 40)
                  (abox *plate* main 900 1080 -520 420 -1150 420 :in-x 0 :in-y 90)
                  (abox *hazard* (side-trim side) 1080 1110 -300 200 -700 -40))
                 ((equal gun "hand")         ; a forearm and a fist
-                 (abox *plate* trim 380 980 -40 260 -520 -170 :in-y 40)
+                 (abox *plate* tr 380 980 -40 260 -520 -170 :in-y 40)
                  (abox *vents* dark 980 1260 -10 230 -480 -210 :in-x 40 :in-y 30))
                 ((equal gun "scatter")      ; short, wide, three mouths
-                 (abox *plate* trim 420 1500 -140 360 -620 -130 :in-y 40)
+                 (abox *plate* tr 420 1500 -140 360 -620 -130 :in-y 40)
                  (dolist (y '(-60 110 280)) (abox *plain* dark 1500 1820 (- y 65) (+ y 65) -460 -290)))
                 ((equal gun "rail")         ; two long rails with a glow between them
-                 (abox *plate* trim 420 1100 -60 280 -540 -140 :in-y 40)
+                 (abox *plate* tr 420 1100 -60 280 -540 -140 :in-y 40)
                  (abox *plain* dark 1100 3300 20 200 -300 -210) (abox *plain* dark 1100 3300 20 200 -500 -410)
                  (abox *plain* (if limp '(40 36 44) (side-flame side)) 1100 (if (< fired 12) 3200 2300) 80 140 -400 -310 :bright (not limp)))
                 ((equal gun "carbine")      ; slim, with a short barrel
-                 (abox *plate* trim 420 1080 -20 240 -470 -190 :in-y 30)
+                 (abox *plate* tr 420 1080 -20 240 -470 -190 :in-y 30)
                  (abox *plain* dark 1080 1900 60 160 -380 -290))
                 ((equal gun "lance")        ; a spike that jumps forward
-                 (abox *plate* trim 420 1200 -60 280 -520 -150 :in-y 40)
+                 (abox *plate* tr 420 1200 -60 280 -520 -150 :in-y 40)
                  (let ((out (if (< fired 5) (* 420f0 (- 5f0 fired)) 0f0)))
                    (abox *plain* (side-trim side) 1200 (+ 2300 out) 60 160 -390 -280)
                    (abox *plain* (if limp '(40 36 44) (side-flame side)) (+ 2300 out) (+ 2900 out) 85 135 -360 -310 :bright (not limp))))
-                (t (abox *plate* trim 420 1250 -60 280 -500 -170 :in-x 0 :in-y 40)
+                (t (abox *plate* tr 420 1250 -60 280 -500 -170 :in-x 0 :in-y 40)
                    (abox *plain* dark 1250 2350 40 180 -410 -270)
-                   (abox *vents* trim 2200 2480 0 220 -450 -230)))))
-      (list :muzzles (list (multiple-value-list (at (first arms) (muzzle-of (nth 0 kit)) -110f0 -340f0)) (multiple-value-list (at (second arms) (muzzle-of (nth 1 kit)) 110f0 -340f0))
+                   (abox *vents* tr 2200 2480 0 220 -450 -230)))))
+      (list :muzzles (list (multiple-value-list (at (first arms) (muzzle-of (nth 0 owns)) -110f0 -340f0)) (multiple-value-list (at (second arms) (muzzle-of (nth 1 owns)) 110f0 -340f0))
                            (multiple-value-list (at left 700f0 -60f0 700f0)) (multiple-value-list (at right 700f0 60f0 700f0)))
-            :since since :kit kit
+            :since since :kit kit :owns owns
             :stumps (append (loop for i in '(0 1) for arm in arms when (nth i gone) collect (multiple-value-list (at arm 260f0 (if (zerop i) -110f0 110f0) -340f0)))
                             (loop for i in '(2 3) for sh in (list left right) when (nth i gone) collect (multiple-value-list (at sh 0f0 0f0 300f0)))
                             (and wrecked (not dead) (list (multiple-value-list (at hips 0f0 0f0 -300f0)))))
             :left (multiple-value-list (at torso -1240f0 -330f0 60f0)) :right (multiple-value-list (at torso -1240f0 330f0 60f0))
             :back (list (- (aref torso 3)) (- (aref torso 4))) :chest (multiple-value-list (at torso 0f0 0f0 500f0))
             :fired fired :dash dash :rising (and (not dead) (plusp z) (plusp (s:mech-vz m))) :limp limp :dead dead :side side
-            :armor (s:mech-armor m)))))
+            :armor (s:mech-armor m) :heat (/ (f (s:mech-heat m)) 1000f0) :main (side-main side)))))
 
 ;;; The place
 (defparameter *skyline*
@@ -765,6 +930,33 @@
             (loop for age from 0 to 24 by 3
                   do (puff s x y (+ z 200f0) (if (getf p :dead) 1900f0 1100f0) (+ age part (mod tick 3)) 28 (+ (* 3 (- (floor tick 3) (floor age 3))) who)
                            (if steam '(216 206 214) '(58 46 56))))))))
+    ;; Where each mech believes its rival is, when that is not where the rival is: a mark on the ground in its own colour.
+    (dotimes (who 2)
+      (let ((sight (aref (s:frame-seen frame) who)) (foe (aref (s:frame-mechs frame) (- 1 who))) (p (nth who parts)))
+        (when (and sight p (not (getf p :limp)) (plusp (s:mech-armor foe))
+                   (> (+ (abs (- (s:sight-x sight) (s:mech-x foe))) (abs (- (s:sight-y sight) (s:mech-y foe)))) 1800))
+          (destructuring-bind (r g b) (side-eye (getf p :side))
+            (let ((x (f (s:sight-x sight))) (y (f (s:sight-y sight))) (k (if (s:sight-seen sight) 0.7f0 (+ 0.3f0 (* 0.2f0 (sin (* 0.4f0 (+ tick part))))))))
+              (flat s *shade* x y 1500f0 1500f0 (* 0.05f0 (+ tick part)) 30f0 (* k r) (* k g) (* k b) :mode :add :bias 45000)
+              (streak s *ribbon* x y 60f0 x y 1700f0 120f0 30f0 (* k r) (* k g) (* k b)))))))
+    ;; A mech close to shutting down glows.
+    (loop for p in parts do
+      (let ((k (/ (- (getf p :heat) 0.7f0) 0.3f0)))
+        (when (and (plusp k) (not (getf p :limp)))
+          (destructuring-bind (x y z) (getf p :chest)
+            (sprite s *glow* x y z (* 3000f0 (min 1f0 k)) (* 255f0 (min 1f0 k)) (* 96f0 (min 1f0 k)) (* 30f0 (min 1f0 k)))))))
+    ;; What is shot off flies off, turning, and bounces once.
+    (loop for back from 0 to 34 for past = (- tick back) while (>= past 0) for age = (+ back part) do
+      (dolist (e (s:frame-events (film-at film past)))
+        (when (and (eq :lost (s:event-kind e)) (member (s:event-place e) '(0 1 2 3)))
+          (let* ((who (s:event-who e)) (m (aref (s:frame-mechs (film-at film past)) who)) (h (radians (s:mech-heading m)))
+                 (sign (if (evenp (s:event-place e)) -1f0 1f0)) (out (+ 1200f0 (* age (+ 150f0 (* 90f0 (unit past 41)))))) (along (* age (- (* 120f0 (unit past 42)) 90f0)))
+                 (x (+ (s:mech-x m) (- (* along (cos h)) (* sign out (sin h))))) (y (+ (s:mech-y m) (* along (sin h)) (* sign out (cos h))))
+                 (up (+ 2000f0 (s:mech-z m) (* age 150f0) (* -11f0 age age)))
+                 (z (if (plusp up) up (max 120f0 (- (* 60f0 (- age 22f0)) (* 6f0 (expt (- age 22f0) 2)))))))
+            (box s (joint (frame x y z (+ h (* 0.3f0 age))) 0 0 0 :pitch (* 0.45f0 age) :roll (* 0.2f0 age))
+                 *plate* (mapcar (lambda (c) (round (* 0.8 c))) (getf (nth who parts) :main)) -420 420 -220 220 -200 200 :in-x 60 :in-y 40)
+            (when (and (< 1 age 20) (evenp (floor age))) (puff s x y z 700f0 (* 0.5f0 age) 12 (+ past who) '(80 70 78)))))))
     ;; A mech near its end throws sparks now and then.
     (loop for p in parts for who from 0 do
       (when (and (< (getf p :armor) 25) (not (getf p :dead)))
@@ -810,11 +1002,48 @@
                   (box s fr *plain* '(214 70 60) 420 700 -110 110 -110 110 :in-y 60))
                 (sprite s *glow* (- x (* 0.6f0 dx)) (- y (* 0.6f0 dy)) (- z (* 0.6f0 dz)) (+ 1900f0 (* 500f0 (unit tick 1))) (f r) (f g) (f b))))
               (t
-                ;; A new shell has no trail yet. It must not seem to come from behind the gun.
-                (let ((back (min 1.5f0 (* 0.9f0 (+ part (- 44 (s:shot-life shot)))))))
-                  (when (plusp back)
-                    (streak s *ribbon* (- x (* back dx)) (- y (* back dy)) (- z (* back dz)) x y z 60f0 380f0 (f r) (f g) (f b))
-                    (sprite s *glow* x y z 900f0 255f0 236f0 200f0)))))))))
+               (let* ((weapon (s:shot-weapon shot)) (owner (s:shot-owner shot)) (age (+ part (- (p:weapon-life weapon) (s:shot-life shot))))
+                      (spec (s:mech-spec (aref (s:frame-mechs frame) owner)))
+                      (from (let ((mount (position weapon (p:spec-mounts spec)))) (and mount (nth mount (getf (nth owner parts) :muzzles))))))
+                 (cond
+                   ;; A beam is all there at once: from the gun to wherever it has got to.
+                   ((and from (>= (p:weapon-speed weapon) 10000))
+                    (destructuring-bind (mx my mz) from
+                      (let ((thin (plusp (p:weapon-drain weapon))) (k (max 0.25f0 (- 1f0 (* 0.2f0 age)))))
+                        (streak s *ribbon* mx my mz x y z (if thin 260f0 420f0) (if thin 260f0 420f0) (* k r) (* k g) (* k b))
+                        (unless thin (streak s *ribbon* mx my mz x y z 120f0 120f0 (* k 255f0) (* k 250f0) (* k 235f0)))
+                        (sprite s *glow* mx my mz 1500f0 (f r) (f g) (f b))
+                        (sprite s *glow* x y z (if thin 900f0 1500f0) 255f0 244f0 220f0)
+                        (pool s x y z 5000f0 (* 0.4f0 r) (* 0.4f0 g) (* 0.4f0 b)))))
+                   ;; Lightning never takes the same way twice.
+                   ((and from (plusp (p:weapon-drain weapon)))
+                    (destructuring-bind (mx my mz) from
+                      (let ((px mx) (py my) (pz mz) (n 5))
+                        (loop for i from 1 to n do
+                          (let* ((k (/ i (f n))) (wild (if (= i n) 0f0 620f0))
+                                 (qx (+ mx (* k (- x mx)) (* wild (- (unit tick i 31) 0.5f0)))) (qy (+ my (* k (- y my)) (* wild (- (unit tick i 32) 0.5f0))))
+                                 (qz (max 80f0 (+ mz (* k (- z mz)) (* wild (- (unit tick i 33) 0.5f0))))))
+                            (streak s *ribbon* px py pz qx qy qz 330f0 330f0 150f0 190f0 255f0)
+                            (streak s *ribbon* px py pz qx qy qz 110f0 110f0 255f0 255f0 255f0)
+                            (setf px qx py qy pz qz)))
+                        (sprite s *glow* x y z (+ 900f0 (* 500f0 (unit tick 34))) 190f0 220f0 255f0)
+                        (pool s x y z 5200f0 50f0 70f0 110f0))))
+                   ;; Flame swells and reddens as it goes, and leaves smoke.
+                   ((plusp (p:weapon-burn weapon))
+                    (let ((size (+ 700f0 (* 520f0 age))) (k (min 1f0 (/ age 6f0))))
+                      (sprite s *glow* x y (+ z (* 60f0 age)) (* 1.7f0 size) 255f0 (- 150f0 (* 70f0 k)) 40f0)
+                      (sprite s *glow* x y z (* 0.8f0 size) 255f0 (- 236f0 (* 90f0 k)) (- 150f0 (* 110f0 k)))
+                      (when (> age 3f0) (puff s x y (+ z 300f0) 1300f0 (- age 3f0) 8 (+ tick (s:shot-life shot)) '(70 58 62)))
+                      (pool s x y z 4200f0 110f0 60f0 20f0)))
+                   (t
+                    ;; A new shell has no trail yet. It must not seem to come from behind the gun.
+                    (let ((back (min (if (p:weapon-pierce weapon) 2.2f0 1.5f0) (* 0.9f0 (+ part (- (p:weapon-life weapon) 1 (s:shot-life shot))))))
+                          (fat (if (plusp (p:weapon-push weapon)) 2f0 1f0)))
+                      (when (plusp back)
+                        (if (p:weapon-pierce weapon)
+                            (streak s *ribbon* (- x (* back dx)) (- y (* back dy)) (- z (* back dz)) x y z 40f0 200f0 235f0 250f0 255f0)
+                            (streak s *ribbon* (- x (* back dx)) (- y (* back dy)) (- z (* back dz)) x y z (* fat 60f0) (* fat 380f0) (f r) (f g) (f b)))
+                        (sprite s *glow* x y z (* fat 900f0) 255f0 236f0 200f0))))))))))))
     ;; Engines, muzzles
     (loop for p in parts for who from 0 for side = (getf p :side) do
       (destructuring-bind (r g b) (side-flame side)
@@ -830,16 +1059,19 @@
         (loop for (x y z) in (getf p :stumps) for k from 0 do
           (when (and (not (getf p :dead)) (< (mod (+ tick (* 5 k) (* 3 who)) 7) 2))
             (sprite s *glow* x y z (if (evenp tick) 520f0 340f0) 255f0 190f0 90f0)))
-        (loop for since in (getf p :since) for id in (getf p :kit) for (x y z) in (getf p :muzzles) do
-          (when (and (< since 2) (not (member id '("mines" "lance" "buckler" "hand" "none") :test #'equal)))
-            (sprite s *burst* x y z (- 1500f0 (* 500f0 since)) 255f0 176f0 84f0)
+        (loop for since in (getf p :since) for id in (getf p :owns) for (x y z) in (getf p :muzzles) do
+          (when (and (< since 2) (not (member id '("mines" "snare" "lance" "claw" "buckler" "tower" "hand" "none" "decoy" "beacon" "jammer" "dish" "tank" "battery" "radiator" "plating") :test #'equal)))
+            ;; Light and lightning leave the gun without a bang.
+            (unless (member id '("laser" "pulse" "siphon" "arc" "torch") :test #'equal) (sprite s *burst* x y z (- 1500f0 (* 500f0 since)) 255f0 176f0 84f0))
             (sprite s *glow* x y z 1900f0 (f r) (f g) (f b))
             (pool s x y z 6000f0 130f0 82f0 36f0)))))
     ;; Empty cases drop from the gun.
     (dotimes (who 2)
       (loop for past from (max 0 (- tick 15)) to tick for age = (+ part (- tick past)) do
         (dolist (e (s:frame-events (film-at film past)))
-          (when (and (eq :fire (s:event-kind e)) (eql who (s:event-who e)) (not (eq :stab (p:weapon-kind (p:spec-mount (s:mech-spec (aref (s:frame-mechs (film-at film past)) who)) (s:event-mount e))))))
+          (when (and (eq :fire (s:event-kind e)) (eql who (s:event-who e))
+                     (let ((w (p:spec-mount (s:mech-spec (aref (s:frame-mechs (film-at film past)) who)) (s:event-mount e)))) ; only a gun that throws metal drops cases
+                       (not (or (eq :stab (p:weapon-kind w)) (>= (p:weapon-speed w) 10000) (plusp (p:weapon-drain w)) (plusp (p:weapon-burn w))))))
             (let* ((m (aref (s:frame-mechs (film-at film past)) who)) (h (radians (s:mech-heading m))) (out (* (if (eql 0 (s:event-mount e)) -1 1) (+ 1500f0 (* age (+ 60f0 (* 50f0 (unit past 1))))))) (along (+ 300f0 (* age (- (* 60f0 (unit past 2)) 50f0))))
                    (x (+ (s:mech-x m) (- (* along (cos h)) (* out (sin h))))) (y (+ (s:mech-y m) (* along (sin h)) (* out (cos h)))) (z (+ (s:mech-z m) 2100f0 (* age 95f0) (* -14f0 age age))))
               (when (plusp z) (box s (joint (frame x y z h) 0 0 0 :pitch (* age 0.8f0)) *plain* '(236 188 96) -130 130 -55 55 -55 55 :bright t)))))))

@@ -22,7 +22,8 @@
         (:second (and (getf facts :co) (format nil "~d steps, 30 times a second, takes ~d energy a second" (getf facts :co) (getf facts :draw))))
         (:boosters (format nil "~,1f s of burst, ~,1f heat, ~d energy, ready again in ~,1f s" (/ (p:spec-dash spec) 30.0) (/ (p:spec-dash-heat spec) 10.0) (floor (p:spec-dash-energy spec) 100) (/ (p:spec-dash-rest spec) 30.0)))
         (:cooler (format nil "cools by ~d a second" (* 3 (p:spec-cooling spec))))
-        (:radar (format nil "~d m, ~d degrees each side~[, exact~:;~:*, off by up to ~d% beyond ~d m~]~@[, takes ~d energy a second~]" (getf facts :range) (getf facts :arc) (getf facts :noise) (getf facts :clear) (getf facts :draw)))
+        (:radar (format nil "~d m, ~d degrees each side, ~a" (getf facts :range) (getf facts :arc)
+                        (if (zerop (getf facts :noise 0)) "exact" (format nil "off by up to ~d% beyond ~d m" (getf facts :noise) (getf facts :clear)))))
         (:chip nil)
         (:computer (format nil "~d steps, ~d time~:p a second, keeps ~d value~:p, ~d chip~:p~@[, takes ~d energy a second~]" (p:spec-steps spec) (floor 30 (p:spec-every spec)) (p:spec-memory spec) (getf facts :sockets) (getf facts :draw)))))))
 (defun draw-mech-portrait (v c x y w h)
@@ -112,6 +113,10 @@
                                ((mark-for (p:part-id part) from) (format nil "~a gives one for the mark of ~a." (la:rival-name from) (mark-for (p:part-id part) from)))
                                (t (format nil "~a has one. Win it." (la:rival-name from))))
                          +theirs+))
+        ;; There is one of each part. Fitting it on one side takes it off the other.
+        (let ((other (find-if (lambda (s) (and (not (eq s slot)) (eq (p:slot-kind s) (p:slot-kind slot)) (string= (p:part-id part) (p:part-id (p:build-part build s))))) p:+slots+)))
+          (when (and has other (not (eq slot :chip)) (not (member (p:part-id part) '("hand" "none") :test #'string=)))
+            (say (format nil "You have one, and it is on your ~(~a~). Fitting it here takes it off there." (substitute #\Space #\- (string other))) +gold+)))
         (when (and has (eq :chip (p:part-slot part)) (not (member (p:part-id part) build :test #'string=)) (= (length (p:build-chips build)) (p:sockets build)))
           (say "Every socket is full. Take a chip out, or fit a larger computer." +theirs+))))))
 
@@ -164,7 +169,13 @@
       (put v c left row (if open +ours+ +faint+) (string-upcase group))
       (when (some (lambda (r) (b:beaten-p b (la:rival-id r))) members)
         (loop for title in '("words" "weight" "seconds") for k from 3 downto 1 do (put v c (- (+ x w) 14 (* k 10 cell) (- (* 1 cell))) row +faint+ title)))
-      (unless open (put v c text row +faint+ (format nil "Beat two rivals of ~(~a~) to come in here." (nth (1- number) la:+groups+))))
+      ;; What the group is about, or how to get in.
+      (put v c text row +faint+
+           (fit v (if open
+                      (nth number '("Moving, aiming and keeping cool." "Two hands and two shoulders." "Where a hit lands." "Energy: making it, holding it, spending it."
+                                    "What a radar sees, and what it can be told." "How a computer thinks."))
+                      (format nil "Beat four rivals of ~(~a~) to come in here." (nth (1- number) la:+groups+)))
+                (- width (* 32 cell))))
       (incf row 22)
       (dolist (r members)
         (let* ((beaten (b:beaten-p b (la:rival-id r))) (now (string= (la:rival-id r) (b:rival-id b))) (r r)
@@ -186,7 +197,7 @@
       (put v c left yy (if (= beaten all) +gold+ +dim+)
            (fit v (or (kit-line (find-if (lambda (r) (and (b:open-p b r) (equal (la:rival-name r) (hot v)))) la:+rivals+))
                       (and (stringp (hot v)) (find #\. (hot v)) (hot v))
-                      (cond (sweep (format nil "This program beats ~d of the ~d you have beaten. Your best is ~d." (b:held sweep) beaten (b:bench-whole b)))
+                      (cond (sweep (format nil "This program beats ~d of the ~d you have beaten (11 of 20 starts counts). The most any one program of yours has beaten is ~d." (b:held sweep) beaten (b:bench-whole b)))
                             ((= beaten all) (format nil "One program beats ~d of ~d at most. ~d of ~d marks reached." (b:bench-whole b) all (b:marks-reached b) (* 3 all)))
                             (t (format nil "~d of ~d beaten, ~d with 90 of 100 starts. ~d of ~d marks reached." beaten all
                                        (count-if (lambda (r) (>= (or (b:best-of b (la:rival-id r)) 0) 90)) la:+rivals+) (b:marks-reached b) (* 3 all)))))
