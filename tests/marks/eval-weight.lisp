@@ -1,2 +1,2 @@
-;mech: skater foil mines flicker hound glass sorter memory
-(when (and (< (heat) 55) (< (off-aim) 10)) (fire right-arm)) (when (< (distance missile) 16) (jump)) (if (> (distance rival) 14) (advance) (move (+ (bearing rival) 30)))
+;mech: springer turtle buckler carbine none mines flicker bat fan cell tin solo scope
+(jump) (move (+ (bearing rival) 110)) (when (< (heat) 75) (fire right-arm)) (advance) (when (< (distance rival) 16) (fire right-arm))

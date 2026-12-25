@@ -1,2 +1,2 @@
-;mech: treads foil
-(fire right-arm) (when (and (< (heat) 55) (< (off-aim) 30)) (fire right-arm)) (retreat) (if (> (distance rival) 29) (advance) (circle left)) (dodge left)
+;mech: skater foil hand lance none none burst eye fan cell tin solo
+(fire right-arm) (if (> (distance rival) 12) (advance) (move (+ (bearing rival) 60)))

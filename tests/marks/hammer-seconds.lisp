@@ -1,2 +1,2 @@
-;mech: skater turtle scatter flicker hound memory
-(when (< (distance rival) 20) (fire right-arm)) (if (> (distance rival) 14) (advance) (circle left))
+;mech: treads foil buckler lance missile none flicker eye fins cell tin solo
+(fire left-shoulder) (when (and (< (heat) 35) (< (off-aim) 3)) (fire right-arm)) (if (> (distance rival) 10) (advance) (retreat))

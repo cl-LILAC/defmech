@@ -1,2 +1,2 @@
-;mech: treads scatter mines flicker bat brass survey macro
-(when (< (heat) 53) (fire left-shoulder)) (move (+ (bearing rival) 30)) (when (and (< (heat) 81) (< (off-aim) 30)) (fire right-arm))
+;mech: walker foil rail carbine mortar none flicker oracle fins cell brass solo
+(when (< (heat) 61) (fire left-shoulder)) (when (and (< (heat) 65) (< (off-aim) 20)) (fire right-arm)) (when (< (heat) 67) (fire right-arm)) (if (> (distance rival) 20) (advance) (circle right))

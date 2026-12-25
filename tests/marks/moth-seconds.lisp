@@ -1,2 +1,2 @@
-;mech: turtle mines flicker fins
-(if (> (distance rival) 20) (advance) (retreat)) (move (+ (bearing rival) 46)) (when (< (heat) 45) (fire left-shoulder)) (when (and (< (heat) 57) (< (off-aim) 10)) (fire right-arm)) (when (and (< (heat) 85) (< (off-aim) 30)) (fire right-arm))
+;mech: skater foil hand lance none mines burst oracle fan cell tin solo
+(move (+ (bearing rival) 44)) (fire right-arm)

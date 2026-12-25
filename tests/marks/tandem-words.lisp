@@ -1,2 +1,2 @@
-;mech: skater steel lance scatter none none burst eye fins cell tin solo survey
-(circle right) (fire right-arm)
+;mech: springer foil buckler lance none none burst eye fan cell brass solo macro sorter
+(fire right-arm) (advance)

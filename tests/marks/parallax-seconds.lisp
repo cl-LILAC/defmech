@@ -1,2 +1,2 @@
-;mech: treads turtle rail missile oracle flush memory
-(when (< (heat) 65) (fire right-arm)) (fire left-shoulder) (if (> (distance rival) 14) (advance) (circle left))
+;mech: walker foil buckler lance missile none flicker eye fins cell glass solo sorter
+(fire left-shoulder) (move (+ (bearing rival) 32)) (boost rival) (when (and (< (heat) 53) (< (off-aim) 13)) (fire right-arm))
