@@ -1,2 +1,2 @@
-;parts: springer turtle missile
-(fire) (fire) (launch) (circle right)
+;mech: springer turtle missile
+(fire right-arm) (fire right-arm) (fire left-shoulder) (circle right)

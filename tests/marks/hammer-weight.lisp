@@ -1,2 +1,2 @@
-;parts: springer foil
-(fire) (retreat)
+;mech: springer foil
+(fire right-arm) (retreat)

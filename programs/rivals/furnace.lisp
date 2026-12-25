@@ -10,4 +10,4 @@
 
 ; Nose to nose, and never stop.
 (when (and (< (off-aim) 28) (< (heat) 88))
-  (fire))
+  (fire right-arm))

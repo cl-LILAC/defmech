@@ -13,7 +13,7 @@
    (move (+ (bearing rival) side side (- (roll 60) 30))))
   (else (circle side)))
 
-(when (< (distance rival) 24) (fire rack))      ; oops, dropped one
+(when (< (distance rival) 24) (fire left-shoulder)) ; oops, dropped one
 (when (= (roll 60) 1) (dodge side))
 
 ; Aim where they are, or where they will be. Roll for it.
@@ -22,4 +22,4 @@
         (/ (* (min 11 (speed rival)) (distance rival)) 81)))
 
 (when (and (< (off-aim) 25) (< (heat) 75))
-  (fire cannon (if (= (roll 6) 1) rival (ahead-of-them))))
+  (fire right-arm (if (= (roll 6) 1) rival (ahead-of-them))))

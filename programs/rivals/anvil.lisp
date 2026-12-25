@@ -16,8 +16,8 @@
   ((> (off-aim) 22) (move (+ (bearing rival) 40)))
   (else (circle left)))
 
-(steady 50 (fire cannon (where-it-goes)))
-(steady 50 (launch))
+(steady 50 (fire right-arm (where-it-goes)))
+(steady 50 (fire left-shoulder))
 
 ; Nobody leans on me for long.
 (when (and (< (distance rival) 9) (< (heat) 60))

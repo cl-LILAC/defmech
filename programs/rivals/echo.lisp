@@ -35,5 +35,5 @@
 (when (> (heat) 80) (vent))
 
 (when (and (clear? rival) (< (off-aim) 25))
-  (when (< (heat) 65) (launch))
-  (when (< (heat) 75) (fire cannon (ahead-of-it))))
+  (when (< (heat) 65) (fire left-shoulder))
+  (when (< (heat) 75) (fire right-arm (ahead-of-it))))

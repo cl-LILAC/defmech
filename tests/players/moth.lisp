@@ -1,4 +1,4 @@
-;parts: walker steel rail none burst bat fins brass survey memory
+;mech: walker steel rail none burst bat fins brass survey memory
 (state side right)
 (state hp 100)
 (state flip 0)
@@ -11,4 +11,4 @@
       ((< (distance rival) 24) (retreat))
       ((> (distance rival) 34) (advance))
       (else (move (+ (bearing rival) side))))
-(when (and (< (off-aim) 25) (clear? rival) (< (heat) 70)) (fire))
+(when (and (< (off-aim) 25) (clear? rival) (< (heat) 70)) (fire right-arm))

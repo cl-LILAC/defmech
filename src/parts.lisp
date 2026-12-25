@@ -3,9 +3,9 @@
 (defpackage :defmech.parts
   (:use :cl)
   (:export :fact :part :part-id :part-slot :part-name :part-weight :part-text :part-words :part-facts :find-part :parts-for
-           :+parts+ :+slots+ :+basic+ :build-part :build-chips :fit :fit-chip :weight-of :load-of :problem-with
+           :+parts+ :+slots+ :+mounts+ :slot-kind :mount-name :+basic+ :build-part :build-chips :fit :fit-chip :weight-of :load-of :problem-with
            :spec :make-spec :spec-of :spec-armor :spec-speed :spec-even-p :spec-turn :spec-jump :spec-glide
-           :spec-dash :spec-dash-heat :spec-dash-rest :spec-cooling :spec-vent :spec-rear :spec-steps :spec-gun :spec-rack :spec-build
+           :spec-dash :spec-dash-heat :spec-dash-rest :spec-cooling :spec-vent :spec-rear :spec-steps :spec-mounts :spec-mount :spec-build
            :weapon :make-weapon :weapon-kind :weapon-speed :weapon-life :weapon-rest :weapon-heat :weapon-damage
            :weapon-count :weapon-spread :weapon-turn
            :givers :missing :sockets))
@@ -22,11 +22,16 @@
   (turn 18 :type fixnum) (jump 520 :type fixnum) (glide 8 :type fixnum)
   (dash 10 :type fixnum) (dash-heat 90 :type fixnum) (dash-rest 45 :type fixnum)
   (cooling 5 :type fixnum) vent (rear 2 :type fixnum) (steps 256 :type fixnum)
-  (gun (make-weapon)) (rack (make-weapon :kind :missile :speed 1050 :life 130 :rest 120 :heat 180 :damage 12 :turn 26))
+  ;; What hangs on the left arm, the right arm, the left shoulder and the right shoulder.
+  (mounts (vector nil (make-weapon) (make-weapon :kind :missile :speed 1050 :life 130 :rest 120 :heat 180 :damage 12 :turn 26) nil) :type simple-vector)
   build)
+(defun spec-mount (spec i) (svref (spec-mounts spec) i))
 
 (defstruct part id slot name (weight 0) text words facts)
-(defparameter +slots+ '(:legs :plate :cannon :rack :boosters :radar :cooler :computer))
+(defparameter +slots+ '(:legs :plate :left-arm :right-arm :left-shoulder :right-shoulder :boosters :radar :cooler :generator :computer :second))
+(defparameter +mounts+ '(:left-arm :right-arm :left-shoulder :right-shoulder) "The places that carry weapons, in the order a spec keeps them.")
+(defun slot-kind (slot) "What sort of part SLOT takes." (case slot ((:left-arm :right-arm) :arm) ((:left-shoulder :right-shoulder) :shoulder) (t slot)))
+(defun mount-name (slot) "SLOT as a program writes it." (string-downcase slot))
 (defparameter +parts+
   (mapcar
    (lambda (e) (destructuring-bind (slot id name weight text words &rest facts) e
@@ -43,18 +48,25 @@
      (:plate "steel" "Steel plate" 18 "The usual." () :armor 100)
      (:plate "slab" "Slab plate" 42 "Forty points more, and you will feel every one of them in the legs." () :armor 140)
      (:plate "turtle" "Turtle plate" 32 "Twenty points more, and the back is as thick as the front, so hits from behind count once." () :armor 120 :rear 1)
-     (:cannon "auto" "Autocannon" 10 "Three shells a second. Each takes 3 armor." ("cannon"))
-     (:cannon "scatter" "Scatter cannon" 13 "Six pellets of 2 armor at once. They fan out, and die after 20 metres." ("cannon")
+     (:arm "hand" "Empty hand" 0 "Nothing in this hand. Nothing to carry, either." ())
+     (:arm "auto" "Autocannon" 10 "Three shells a second. Each takes 3 armor." ())
+     (:arm "carbine" "Carbine" 6 "Four light shells a second of 2 armor each. Cool and easy to carry, and made for the other hand." ()
+      :speed 2500 :life 30 :rest 8 :heat 36 :damage 2)
+     (:arm "scatter" "Scatter cannon" 13 "Six pellets of 2 armor at once. They fan out, and die after 20 metres." ()
       :speed 2400 :life 8 :rest 26 :heat 165 :damage 2 :count 6 :spread 230)
-     (:cannon "rail" "Rail cannon" 25 "One shell every 2.5 seconds. It takes 13 armor and flies twice as fast." ("cannon")
+     (:arm "rail" "Rail cannon" 25 "One shell every 2.5 seconds. It takes 13 armor and flies twice as fast." ()
       :speed 5400 :life 26 :rest 75 :heat 300 :damage 13)
-     (:rack "none" "Empty rack" 0 "Nothing on the shoulder. Nothing to carry, either." ())
-     (:rack "missile" "Missile rack" 10 "One missile every 4 seconds. It follows your rival and takes 12 armor." ("rack")
+     (:arm "lance" "Lance" 9 "A spike on a piston. It only reaches 6 metres, and takes 20 armor when it does." ()
+      :kind :stab :speed 2000 :life 3 :rest 40 :heat 110 :damage 20)
+     (:shoulder "none" "Empty shoulder" 0 "Nothing on this shoulder. Nothing to carry, either." ())
+     (:shoulder "missile" "Missile rack" 10 "One missile every 4 seconds. It follows your rival and takes 12 armor." ()
       :kind :missile :speed 1050 :life 130 :rest 120 :heat 180 :damage 12 :turn 26)
-     (:rack "swarm" "Swarm rack" 15 "Four small missiles every 6 seconds. They turn sharply and take 4 armor each." ("rack")
+     (:shoulder "swarm" "Swarm rack" 15 "Four small missiles every 6 seconds. They turn sharply and take 4 armor each." ()
       :kind :missile :speed 950 :life 110 :rest 180 :heat 230 :damage 4 :count 4 :spread 420 :turn 42)
-     (:rack "mines" "Mine rack" 9 "Drops a mine where you stand, one every 3 seconds. It takes 15 armor from whoever walks on it." ("rack")
+     (:shoulder "mines" "Mine rack" 9 "Drops a mine where you stand, one every 3 seconds. It takes 15 armor from whoever walks on it." ()
       :kind :mine :speed 0 :life 900 :rest 90 :heat 60 :damage 15)
+     (:shoulder "mortar" "Mortar" 14 "Lobs a bomb any way, over pillars. It lands 1.5 seconds later and takes 14 armor within 4 metres." ()
+      :kind :bomb :speed 700 :life 45 :rest 90 :heat 150 :damage 14 :spread 4000)
      (:boosters "burst" "Burst boosters" 6 "A burst every 1.5 seconds. Each heats you by 16." ("boost" "up" "boosters") :dash-heat 165)
      (:boosters "flicker" "Flicker boosters" 8 "Short bursts, twice as often and with less heat." ("boost" "up" "boosters")
       :dash 6 :dash-heat 100 :dash-rest 24)
@@ -67,6 +79,8 @@
      (:cooler "fan" "Fan cooler" 5 "Cools by 15 a second." ())
      (:cooler "fins" "Fin cooler" 15 "Cools by 21 a second. Heavy, but it never needs asking." () :cooling 7)
      (:cooler "flush" "Flush cooler" 9 "Cools like a fan, and can throw off 40 heat at once every 10 seconds." ("vent" "cooler") :vent 400)
+     (:generator "cell" "Cell generator" 0 "Plenty for a plain mech." ())
+     (:second "solo" "No second computer" 0 "One computer does all the thinking." ())
      (:computer "tin" "Tin computer" 8 "64 steps a tick, and room for one chip. A step is one word or number your program looks at." () :steps 64 :sockets 1)
      (:computer "brass" "Brass computer" 11 "140 steps and two chips." () :steps 140 :sockets 2)
      (:computer "glass" "Glass computer" 15 "300 steps and three chips." () :steps 300 :sockets 3)
@@ -77,23 +91,30 @@
      (:chip "dice" "Dice chip" 1 "A clock to do things in turn, and a die to be hard to predict." ("clock" "roll"))
      (:chip "macro" "Macro chip" 1 "Lets you add forms of your own to the language, such as an order that waits until it can hit." ("macro")))))
 (defun find-part (id) (or (find id +parts+ :key #'part-id :test #'string=) (error "No part called ~a" id)))
-(defun parts-for (slot) (remove slot +parts+ :key #'part-slot :test-not #'eq))
+(defun parts-for (slot) "The parts that fit SLOT." (remove (slot-kind slot) +parts+ :key #'part-slot :test-not #'eq))
 (defun fact (part key &optional default) (getf (part-facts part) key default))
 
 ;;; A build is a list of ids: one for each slot in order, then the chips.
-(defparameter +basic+ '("walker" "steel" "auto" "none" "burst" "eye" "fan" "tin"))
+(defparameter +basic+ '("walker" "steel" "hand" "auto" "none" "none" "burst" "eye" "fan" "cell" "tin" "solo"))
 (defun same-id (a b) (string= a b))
 (defun build-part (build slot) (find-part (nth (position slot +slots+) build)))
 (defun build-chips (build) (nthcdr (length +slots+) build))
 (defun sockets (build) (fact (build-part build :computer) :sockets 1))
-(defun fit (build id)
-  "BUILD with the part ID in its slot. A smaller computer drops the chips it cannot hold."
-  (let* ((part (find-part id)) (new (copy-list build)))
-    (setf (nth (position (part-slot part) +slots+) new) id)
+(defun fit (build id &optional slot)
+  "BUILD with the part ID in SLOT, or in the slot it belongs to. With no SLOT, something for an
+arm goes to the right arm and something for a shoulder to the left one. A smaller computer
+drops the chips it cannot hold."
+  (let* ((part (find-part id)) (new (copy-list build))
+         (slot (or slot (case (part-slot part) (:arm :right-arm) (:shoulder :left-shoulder) (t (part-slot part))))))
+    (unless (eq (part-slot part) (slot-kind slot)) (error "~a does not go on the ~(~a~)." (part-name part) slot))
+    ;; There is one of each part. Fitting it in a second place moves it, and what was here goes there.
+    (let ((other (find-if (lambda (s) (and (not (eq s slot)) (eq (slot-kind s) (slot-kind slot)) (same-id id (nth (position s +slots+) build)))) +mounts+)))
+      (when (and other (not (member id '("hand" "none") :test #'string=))) (setf (nth (position other +slots+) new) (nth (position slot +slots+) build))))
+    (setf (nth (position slot +slots+) new) id)
     (subseq new 0 (min (length new) (+ (length +slots+) (sockets new))))))
 (defun fit-chip (build id)
   "BUILD with the chip ID added, or taken out if it was there. Return BUILD itself if there is no room."
-  (cond ((member id (build-chips build) :test #'same-id) (remove id build :test #'same-id))
+  (cond ((member id (build-chips build) :test #'same-id) (append (subseq build 0 (length +slots+)) (remove id (build-chips build) :test #'same-id)))
         ((< (length (build-chips build)) (sockets build)) (append build (list id)))
         (t build)))
 (defun weight-of (build) (reduce #'+ build :key (lambda (id) (part-weight (find-part id)))))
@@ -104,7 +125,7 @@
     (when (plusp over) (format nil "~d too heavy for ~a." over (string-downcase (part-name (build-part build :legs)))))))
 
 (defun weapon-of (part)
-  (unless (string= "none" (part-id part))
+  (unless (member (part-id part) '("none" "hand") :test #'string=)
     (apply #'make-weapon (part-facts part))))
 (defun spec-of (build)
   "What BUILD can do. Half a load walks at full speed, an empty mech faster and a full one slower."
@@ -114,7 +135,7 @@
                :even-p (get-fact :legs :even-p nil) :turn (get-fact :legs :turn 18) :jump (get-fact :legs :jump 520) :glide (get-fact :legs :glide 8)
                :dash (get-fact :boosters :dash 10) :dash-heat (get-fact :boosters :dash-heat 90) :dash-rest (get-fact :boosters :dash-rest 45)
                :cooling (get-fact :cooler :cooling 5) :vent (get-fact :cooler :vent nil) :steps (get-fact :computer :steps 64)
-               :gun (weapon-of (build-part build :cannon)) :rack (weapon-of (build-part build :rack)))))
+               :mounts (map 'simple-vector (lambda (slot) (weapon-of (build-part build slot))) +mounts+))))
 
 ;;; Words
 (defun givers (word)
@@ -122,7 +143,9 @@
   (remove-if-not (lambda (p) (member word (part-words p) :test #'string-equal)) +parts+))
 (defun missing (word build)
   "What to say if BUILD has no part for WORD, or NIL if it can be used."
-  (let ((givers (givers word)))
+  (let ((givers (givers word)) (mount (find word +mounts+ :key #'mount-name :test #'string-equal)))
+    (when (and mount (null (weapon-of (build-part build mount))))
+      (return-from missing (format nil "the ~a is empty. Fit something there in the garage." (substitute #\Space #\- (mount-name mount)))))
     (unless (or (null givers) (some (lambda (p) (member (part-id p) build :test #'same-id)) givers))
       (format nil "~a needs ~:[the~;a~] ~a." (string-downcase word) (rest givers)
               (if (rest givers)

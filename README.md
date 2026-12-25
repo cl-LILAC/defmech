@@ -66,8 +66,13 @@ with the new version. Your program is kept.
 
 ## Parts
 
-A mech has legs, plate, a cannon, a rack, boosters, a radar, a cooler and a
-computer with room for chips. Parts decide more than numbers: they decide which
+A mech has legs, plate, two arms, two shoulders, boosters, a radar, a cooler and a
+computer with room for chips. Each arm and each shoulder can carry a weapon, and
+your program names them: `left-arm`, `right-arm`, `left-shoulder`, `right-shoulder`.
+There is one of each part, so two guns means two different guns. A plain `(fire)`
+shoots everything that is ready, and `(fire left-arm)` only what that hand holds.
+
+Parts decide more than numbers: they decide which
 words your program knows. The hound radar brings `missile`, the bat radar brings
 `pillar` and `clear?`, the survey chip brings `spot`. The manual greys out what
 your mech does not know yet and says what it needs.
@@ -82,7 +87,7 @@ The computer decides how much your program may think: 64 steps a tick at first,
 Your mech looks like its parts, and so does your rival's. "Try 100 starts" says
 how good a program really is. Win 90 of them and the rival is mastered.
 "Try them all", in the list of rivals, sends one program against everyone you have
-beaten. Beating all twelve with one program is the last goal.
+beaten. Beating all of them with one program is the last goal.
 
 ![The last blow, and what is left](docs/pictures/kill.png)
 
@@ -95,8 +100,8 @@ list of rivals shows them beside the marks to reach. Click a number to load its 
 
 ## Cards
 
-A card is a file with one mech on it: its parts on the first line, then its
-program. "Make a card" keeps your present mech, so you can fight your older self
+A card is a file with one mech on it: its parts on the first line, after `;mech:`,
+then its program. "Make a card" keeps your present mech, so you can fight your older self
 later. Put someone else's card in `~/.local/share/defmech/cards/` and it turns up
 in the Cards tab, ready to fight. Its program goes through the same reader as yours
 and can do nothing but give orders to a mech. Cards win you no parts.
@@ -132,16 +137,16 @@ Your own `define` replaces the library's. Some things that need no word of
 their own:
 
 ```lisp
-(when missile (fire cannon missile))            ; shoot missiles down
+(when missile (fire right-arm missile))         ; shoot missiles down
 (move (beyond pillar rival 4))                  ; hide from the rival
 (move (spot rival back 8))                      ; get behind it
-(fire cannon (spot rival (course rival) 3))     ; aim where it is going
+(fire right-arm (spot rival (course rival) 3))  ; aim where it is going
 (move (least (lambda (p) (distance p rival))    ; cover nearest to it
              pillars))
 ```
 
-- Each part takes one order a tick: legs, turning, boosters, cannon, rack and
-  cooler. A later order replaces an earlier one for the same part.
+- Each part takes one order a tick: legs, turning, boosters, each arm, each
+  shoulder and the cooler. A later order replaces an earlier one for the same part.
 - When the steps for a tick run out, the program stops thinking and
   keeps the orders it has given. Defining a function is free, calling it is not.
 - Nothing is remembered from one tick to the next, except what you name with

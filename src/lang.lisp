@@ -7,7 +7,7 @@
   (:export :parse :pilot-error :pilot-error-text :pilot-error-start
            :program :program-source :program-nodes
            :node :node-kind :node-op :prim-op :node-start :node-end :node-parent :node-id :node-args
-           :run :value :orders :orders-move :orders-turn :orders-boost :orders-cannon :orders-rack :orders-vent
+           :run :value :orders :orders-move :orders-turn :orders-boost :orders-fire :orders-vent
            :orders-list :orders-steps :orders-stalled :orders-puzzle
            :order :order-op :order-node :order-chain :order-toward
            :+budget+ :+vocabulary+ :+things+ :word-kind :word-part :definition :needs :program-names :program-states
@@ -19,8 +19,8 @@
 (defconstant +deepest+ 32)
 
 (defparameter +things+
-  #("me" "rival" "missile" "missiles" "wall" "pillar" "pillars" "cannon" "rack" "boosters"
-    "mine" "mines" "cooler")
+  #("me" "rival" "missile" "missiles" "wall" "pillar" "pillars" "left-arm" "right-arm" "left-shoulder" "right-shoulder"
+    "boosters" "mine" "mines" "cooler")
   "Readings in the order RUN expects them.")
 ;; Word, kind, the part that provides it, least and most arguments. NIL means any number.
 (defparameter +vocabulary+
@@ -34,7 +34,8 @@
     ("move" :order "legs" 1 1) ("turn" :order "legs" 1 1)
     ("ahead" :side "legs") ("left" :side "legs") ("right" :side "legs") ("back" :side "legs")
     ("boost" :order "boosters" 1 1) ("up" :side "boosters") ("boosters" :thing "boosters")
-    ("fire" :order "weapons" 0 2) ("cannon" :thing "weapons") ("rack" :thing "weapons")
+    ("fire" :order "weapons" 0 2) ("left-arm" :thing "weapons") ("right-arm" :thing "weapons")
+    ("left-shoulder" :thing "weapons") ("right-shoulder" :thing "weapons")
     ("if" :form "computer" 2 3) ("when" :form "computer" 2 nil) ("unless" :form "computer" 2 nil)
     ("cond" :form "computer" 1 nil) ("else" :form "computer") ("do" :form "computer" 1 nil)
     ("and" :form "computer" 1 nil) ("or" :form "computer" 1 nil) ("not" :sum "computer" 1 1)
@@ -276,7 +277,7 @@ this mech cannot use it, or NIL."
                              (decf inside)))
                           ((and known (eq :form (second known)))
                            (unless (fourth known) (fail start "~a stands alone, without parentheses.~@[ To shoot with it, write (fire ~a).~]" (string-downcase word)
-                                 (find (string-downcase word) '("cannon" "rack") :test #'string=)))
+                                 (find (string-downcase word) '("left-arm" "right-arm" "left-shoulder" "right-shoulder") :test #'string=)))
                            (check-count start (string-downcase word) count (fourth known) (fifth known))
                            (form (string-downcase word) raw args parent scope))
                           ((fn-p value)
@@ -295,7 +296,7 @@ this mech cannot use it, or NIL."
                           (own (children (new :call :call raw parent) items scope))
                           ((and known (member (second known) '(:thing :side)))
                            (fail start "~a stands alone, without parentheses.~@[ To shoot with it, write (fire ~a).~]" (string-downcase word)
-                                 (find (string-downcase word) '("cannon" "rack") :test #'string=)))
+                                 (find (string-downcase word) '("left-arm" "right-arm" "left-shoulder" "right-shoulder") :test #'string=)))
                           (t (fail (raw-start (first items)) "This mech does not know the word ~a." word))))))))))
       (let ((raws (raw-forms text)) (defined '()))
         (unless raws (fail 0 "The program is empty, so the mech will stand still."))
@@ -388,9 +389,12 @@ this mech cannot use it, or NIL."
 
 ;;; Orders. Each part takes one a tick. A later order replaces an earlier one.
 (defstruct order (op :move :type symbol) node chain toward) ; TOWARD is degrees from the nose, a thing or :UP
-(defstruct orders move turn boost cannon rack vent (steps 0 :type fixnum) stalled puzzle)
+(defstruct orders move turn boost (fire (make-array 4 :initial-element nil) :type simple-vector) ; one for each mount
+  vent (steps 0 :type fixnum) stalled puzzle)
 (defun orders-list (o)
-  (remove nil (list (orders-move o) (orders-turn o) (orders-boost o) (orders-cannon o) (orders-rack o) (orders-vent o))))
+  "Every order given, once. A plain (fire) is one order, however many weapons obey it."
+  (remove-duplicates (remove nil (append (list (orders-move o) (orders-turn o) (orders-boost o)) (coerce (orders-fire o) 'list) (list (orders-vent o)))) :from-end t))
+(defparameter +mount-names+ '(:left-arm :right-arm :left-shoulder :right-shoulder))
 
 (defun run (program things &key (budget +budget+) memory (clock 0) (luck 0))
   "Evaluate PROGRAM. THINGS holds a value for each of +THINGS+. Running out of steps
@@ -494,12 +498,14 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                  (:turn (let ((o (give op (toward a node nil) node))) (when o (setf (orders-turn out) o) t)))
                  (:boost (let ((o (give op (toward a node t) node))) (when o (setf (orders-boost out) o) t)))
                  (:fire
-                  (let ((at (if (rest values) (toward b node nil) (svref things 1)))
-                        (name (if values (and (thing-p a) (thing-name a)) :cannon)))
-                    (case name
-                      (:cannon (let ((o (give op at node))) (when o (setf (orders-cannon out) o) t)))
-                      (:rack (let ((o (give op at node))) (when o (setf (orders-rack out) o) t)))
-                      (t (when a (puzzled node "needs a weapon, like cannon")))))))))
+                  (if (null values)
+                      ;; Everything that can shoot, at the rival.
+                      (let ((o (give op (svref things 1) node))) (when o (fill (orders-fire out) o) t))
+                      (let ((at (if (rest values) (toward b node nil) (svref things 1)))
+                            (mount (and (thing-p a) (position (thing-name a) +mount-names+))))
+                        (if mount
+                            (let ((o (give op at node))) (when o (setf (svref (orders-fire out) mount) o) t))
+                            (when a (puzzled node "needs a weapon, like right-arm")))))))))
            (ev (n env)
              (when (>= steps budget)
                (setf (orders-stalled out) n)

@@ -24,10 +24,10 @@
   (else                       (circle side)))
 
 (cond
-  (missile (fire cannon (least distance missiles)))
-  (t (sure (when (< (heat) 70) (fire cannon (lead))))))
+  (missile (fire right-arm (least distance missiles)))
+  (t (sure (when (< (heat) 70) (fire right-arm (lead))))))
 
-(sure (when (< (heat) 60) (launch)))
+(sure (when (< (heat) 60) (fire left-shoulder)))
 (when (find (lambda (m) (< (distance m) 9)) missiles)
   (dodge side))
 (when (> (heat) 75) (vent))

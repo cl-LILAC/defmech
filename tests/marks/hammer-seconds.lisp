@@ -1,2 +1,2 @@
-;parts: skater turtle scatter flicker hound memory
-(when (< (distance rival) 20) (fire)) (if (> (distance rival) 14) (advance) (circle left))
+;mech: skater turtle scatter flicker hound memory
+(when (< (distance rival) 20) (fire right-arm)) (if (> (distance rival) 14) (advance) (circle left))

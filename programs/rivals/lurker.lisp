@@ -7,7 +7,7 @@
 (define hot (> (heat) 45))
 
 (cond
-  ((or hot (not (ready? rack))) (move (hiding-place)))
+  ((or hot (not (ready? left-shoulder))) (move (hiding-place)))
   ((clear? rival) (circle right))
   (else (move (+ (bearing rival) 55))))
 
@@ -15,5 +15,5 @@
 (when (< (distance rival) 8) (dodge right))
 
 (when (and (clear? rival) (< (off-aim) 25))
-  (launch)
-  (when (< (heat) 70) (fire)))
+  (fire left-shoulder)
+  (when (< (heat) 70) (fire right-arm)))

@@ -1,2 +1,2 @@
-;parts: missile flicker bat fins glass memory
-(dodge left) (launch)
+;mech: missile flicker bat fins glass memory
+(dodge left) (fire)

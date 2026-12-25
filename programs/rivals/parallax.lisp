@@ -28,4 +28,4 @@
   (boost (+ (bearing rival) 120)))
 
 (when (and (< (off-aim) 28) (< (heat) 70))
-  (fire cannon (lead)))
+  (fire right-arm (lead)))

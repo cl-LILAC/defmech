@@ -15,7 +15,7 @@
 
 (when (find near? missiles) (dodge right))
 
-(when (and (< (off-aim) 28) (< (heat) 60)) (launch))
+(when (and (< (off-aim) 28) (< (heat) 60)) (fire left-shoulder))
 
 (when (and (< (off-aim) 25) (< (heat) 65))
-  (fire cannon (ahead-of-it)))
+  (fire right-arm (ahead-of-it)))
