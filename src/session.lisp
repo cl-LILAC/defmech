@@ -276,7 +276,7 @@ player's save, or NIL to keep nothing."
   "Go back to the program and parts that beat this rival."
   (multiple-value-bind (text build) (winning-program bench)
     (when text (setf (bench-build bench) build) (edit bench text 0) (check-text bench) t)))
-(defparameter +rounds+ #(2 2 2 2 3 4) "Starts one program has to win in a row to beat a rival, for each group. Fewer could be luck.")
+(defparameter +rounds+ #(2 2 2 2 2 3 4) "Starts one program has to win in a row to beat a rival, for each group. Fewer could be luck.")
 (defun rounds-needed (bench) (aref +rounds+ (la:rival-group (bench-entry bench))))
 (defun rounds-won (bench) (length (third (bench-round bench))))
 (defun count-round (bench fight)

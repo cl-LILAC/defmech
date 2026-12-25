@@ -45,7 +45,7 @@ Each stage lands on `main` when `./check --all` passes, and adds its group of ri
 - [x] 0. Tools that judge parts: `tools/bench usage` says how much each part helps, and against whom
 - [x] 1. Mounts: two arms and two shoulders. Three new rivals in a group called the docks (carbine, lance, mortar)
 - [x] 2. Damage by place, and targeting. Three new rivals in a group called the range (scope, cage, buckler)
-- [ ] 3. Power
+- [x] 3. Power: one energy pool. Three new rivals in a group called the grid (laser, bank, arc, tank, dynamo, reactor)
 - [ ] 4. Sensing
 - [ ] 5. Computers
 - [ ] 6. Makers and variants, and the ladder at 36 rivals

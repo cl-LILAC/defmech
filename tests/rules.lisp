@@ -184,6 +184,21 @@
 ;; When time runs out, lost limbs count as hurt.
 (check (= 0 (s:hurt (aref (s:frame-mechs (s::first-frame 1)) 0))))
 
+;; Energy: one pool that the generator fills, slower the more kit hangs on it.
+(flet ((spec (&rest ids) (p:spec-of (la::build-from ids))))
+  (check (= 10000 (p:spec-energy (spec)))) (check (= 25000 (p:spec-energy (spec "bank")))) (check (= 18000 (p:spec-energy (spec "tank"))))
+  (check (= 46 (p:spec-charge (spec)))) (check (< (p:spec-charge (spec "oracle" "obsidian")) (p:spec-charge (spec "oracle")) (p:spec-charge (spec)) (p:spec-charge (spec "dynamo"))))
+  (check (plusp (p:spec-charge (spec "bank" "oracle" "obsidian" "flush")))))
+(check (equal "100" (value "(energy)"))) (check (equal "100" (value "(energy rival)")))
+(let* ((f (place-fight '("rail") '() "(fire right-arm)" "(turn rival)")) (shots (loop for fr across (s:fight-frames f) sum (count-if (lambda (e) (and (eq :fire (s:event-kind e)) (eql 0 (s:event-who e)))) (s:frame-events fr)))))
+  ;; A rail takes 30 a shot and a cell makes 14 a second: three quick shots, then one every 2.2 seconds or so.
+  (check (< (s:mech-energy (aref (s:frame-mechs (s:frame-at f 2)) 0)) 7100))
+  (check (<= shots (floor (s:fight-end f) 55))) (check (> shots 5))
+  (check (loop for fr across (s:fight-frames f) always (<= 0 (s:mech-energy (aref (s:frame-mechs fr) 0)) 10000))))
+(let ((f (place-fight '("arc") '("rail") "(advance) (fire right-arm)" "(turn rival) (fire right-arm)")))
+  ;; Lightning takes the energy of what it hits.
+  (check (some (lambda (fr) (< (s:mech-energy (aref (s:frame-mechs fr) 1)) 1500)) (s:fight-frames f))))
+
 ;; What the new parts do in a fight.
 (defun parts-fight (mine theirs ours-text theirs-text &key (seed 1) (arena "flat"))
   (s:play (l:parse ours-text) (l:parse theirs-text) seed :pillars (sp:arena-pillars arena)
@@ -331,7 +346,7 @@
 ;;; The ladder. Every rival runs cleanly, nobody wins by standing there, and each has an
 ;;; answer made only of parts a player can have by then.
 (let ((starter (l:parse (file "first-steps"))) (basic (p:spec-of p:+basic+)))
-  (check (= 18 (length la:+rivals+)))
+  (check (= 21 (length la:+rivals+)))
   (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id p:+parts+) :test #'string=))) ; everything can be won
   (dolist (r la:+rivals+)
     (check (null (p:problem-with (la:rival-build r)))) (check (sp:arena-pillars "yard")) (check (listp (sp:arena-pillars (la:rival-arena r))))

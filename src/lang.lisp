@@ -29,7 +29,7 @@
     ("mine" :thing "radar") ("mines" :thing "radar")
     ("distance" :measure "radar" 1 2) ("bearing" :measure "radar" 1 2) ("height" :measure "radar" 0 1)
     ("speed" :measure "radar" 0 1) ("course" :measure "radar" 0 1) ("clear?" :measure "radar" 1 2)
-    ("heat" :measure "core" 0 1) ("armor" :measure "core" 0 1) ("ready?" :measure "core" 1 1)
+    ("heat" :measure "core" 0 1) ("armor" :measure "core" 0 1) ("energy" :measure "core" 0 1) ("ready?" :measure "core" 1 1)
     ("vent" :order "cooler" 0 0) ("cooler" :thing "cooler")
     ("move" :order "legs" 1 1) ("turn" :order "legs" 1 1)
     ("ahead" :side "legs") ("left" :side "legs") ("right" :side "legs") ("back" :side "legs")
@@ -475,7 +475,7 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                         (:distance (floor (len (- (thing-x b) (thing-x a)) (- (thing-y b) (thing-y a))) 1000))
                         (:bearing (degrees-of (bearing-units a b)))
                         (:clear? (not (blocked-p (svref things 6) (thing-x a) (thing-y a) (thing-x b) (thing-y b) a b)))))))
-                 ((:height :speed :course :heat :armor)
+                 ((:height :speed :course :heat :armor :energy)
                   ;; A place on your own mech can say how much of it is left.
                   (let ((a (cond ((null values) me) ((and (eq op :armor) (thing-p a) (thing-part-p a) (thing-armor a)) a) (t (place a node)))))
                     (when a
@@ -484,7 +484,7 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                         (:speed (floor (* 30 (len (thing-vx a) (thing-vy a))) 1000))
                         (:course (if (and (zerop (thing-vx a)) (zerop (thing-vy a))) 0
                                      (degrees-of (turn-between (thing-heading a) (angle-to (thing-vx a) (thing-vy a))))))
-                        (:heat (thing-heat a)) (:armor (thing-armor a))))))
+                        (:heat (thing-heat a)) (:armor (thing-armor a)) (:energy (thing-energy a))))))
                  (:ready? (if (and (thing-p a) (thing-part-p a)) (thing-ready a) (puzzled node "needs a part, like cannon")))
                  (:part
                   ;; A place on a mech, as a thing to aim at. Nothing, once it is shot off.

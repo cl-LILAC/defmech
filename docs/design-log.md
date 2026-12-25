@@ -56,6 +56,12 @@ each one. After changing a number, run `tools/bench answers` and
 | A shield covers the front on its side and a little past the middle | Geometry alone let too much past it | the `600`s in `place-hit` |
 | Three rivals in a group called the range: SCALPEL shoots weapons off, CALTROP wrecks legs, BULWARK hides behind a shield | Prizes: scope, cage, buckler | `src/ladder.lisp` |
 | No simple test-player program should beat more than 13 of 18 (was 8 of 12) | `backing-off` beats 13: slab, missiles and retreating got stronger. To look at again when power and sensing arrive | `AGENTS.md` |
+| One energy pool. The generator fills it; radars, computers and the flush cooler slow that down; bursts, vents, missiles, the rail, the lance and beams take some for each use | The user chose one live pool over budgets. Guns that throw metal take nothing, so the first mech plays as before | `+power+` and `spec-of` in `src/parts.lisp`, `act` and `cool` in `src/sim.lisp` |
+| Without enough energy an order does nothing, and `ready?` says so | A program should be able to ask before it relies on something | `mount-thing` in `src/sim.lisp` |
+| A laser is a very fast shell, not a new kind of shot | It lands on places, is stopped by pillars and is drawn like every other shot, for free | `"laser"` in `src/parts.lisp` |
+| The arc thrower takes energy from what it hits | A weapon with a side effect, as agreed in the design talk | `weapon-drain`, `land-hit` |
+| A shoulder can carry a spare tank and no weapon | Shoulders as places for kit make more builds than shoulders for missiles only | `"tank"` in `src/parts.lisp` |
+| Three rivals in a group called the grid: FLASH spends everything at once, LEECH drinks your energy, TURBINE never runs dry | Prizes: laser and bank, arc and tank, dynamo and reactor | `src/ladder.lisp` |
 
 ## Language
 

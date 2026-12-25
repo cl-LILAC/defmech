@@ -61,6 +61,9 @@
      (("heat") "(heat)  (heat rival)"
       "From 0 to 100. At 100 a mech shuts down for 2.5 seconds and cannot turn. A fan cools it by 15 a second."
       "(when (< (heat) 70) (fire right-arm))" "(heat)" "me")
+     (("energy") "(energy)  (energy rival)"
+      "What the generator holds. Bursts, vents, missiles and beams take some, or do not happen. It comes back slower the more radar and computer you carry."
+      "(when (> (energy) 40) (fire right-arm))" "(energy)" "me")
      (("armor") "(armor)  (armor rival)"
       "What is left of the body. A steel plate starts at 100, and the fight is over at 0. Hits on the body from behind take double."
       "(when (< (armor) (armor rival)) (retreat))" "(armor)" "me")
@@ -189,7 +192,7 @@
 (defparameter +shelves+
   '(("things" "me" "rival" "wall" "pillar" "pillars")
     ("" "missile" "missiles" "mine" "mines")
-    ("radar" "distance" "bearing" "height" "speed" "course" "clear?") ("core" "heat" "armor" "ready?" "vent" "cooler")
+    ("radar" "distance" "bearing" "height" "speed" "course" "clear?") ("core" "heat" "armor" "energy" "ready?" "vent" "cooler")
     ("" "legs" "body")
     ("legs" "move" "turn" "ahead" "left" "right" "back") ("boosters" "boost" "up" "boosters")
     ("weapons" "fire" "left-arm" "right-arm")

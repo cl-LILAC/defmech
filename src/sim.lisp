@@ -2,7 +2,7 @@
 ;;;; 4096. Everything is an integer, so a replay agrees on every machine.
 (defpackage :defmech.sim
   (:use :cl :defmech.space) (:local-nicknames (:l :defmech.lang) (:p :defmech.parts))
-  (:export :mech :mech-x :mech-y :mech-z :mech-vx :mech-vy :mech-vz :mech-heading :mech-armor :mech-heat :mech-down :mech-dash :mech-spec :mech-vent :mech-rests :mech-limbs :limb :hurt :clone
+  (:export :mech :mech-x :mech-y :mech-z :mech-vx :mech-vy :mech-vz :mech-heading :mech-armor :mech-heat :mech-down :mech-dash :mech-spec :mech-vent :mech-rests :mech-limbs :mech-energy :limb :hurt :clone
            :shot :shot-x :shot-y :shot-z :shot-dx :shot-dy :shot-dz :shot-life :shot-kind :shot-owner :shot-cause :shot-weapon
            :frame :frame-tick :frame-mechs :frame-shots :frame-orders :frame-events :frame-pillars :frame-memory
            :event :event-kind :event-who :event-amount :event-cause :event-rear :event-weapon :event-mount :event-place
@@ -33,13 +33,14 @@
   (dash 0 :type fixnum) (dash-angle 0 :type fixnum)
   (rests (make-array 4 :element-type 'fixnum :initial-contents '(0 0 60 60)) :type (simple-array fixnum (4))) ; ticks until each mount can fire again
   (legs 0 :type fixnum) (vent 0 :type fixnum) ; cooldowns
+  (energy 10000 :type fixnum)                 ; in hundredths
   ;; What is left of the left arm, right arm, left shoulder, right shoulder and legs. ARMOR is the body's.
   (limbs (make-array 5 :element-type 'fixnum :initial-contents '(30 30 30 30 50)) :type (simple-array fixnum (5))))
 (defun clone (mech) "A copy of MECH that shares nothing that changes."
   (let ((new (copy-mech mech))) (setf (mech-rests new) (copy-seq (mech-rests mech)) (mech-limbs new) (copy-seq (mech-limbs mech))) new))
 (defun limb (mech i) (aref (mech-limbs mech) i))
 (defun fresh-mech (spec &rest keys) "A mech with SPEC that nothing has happened to yet."
-  (apply #'make-mech :spec spec :armor (p:spec-armor spec) :limbs (coerce (p:spec-limbs spec) '(simple-array fixnum (5))) keys))
+  (apply #'make-mech :spec spec :armor (p:spec-armor spec) :energy (p:spec-energy spec) :limbs (coerce (p:spec-limbs spec) '(simple-array fixnum (5))) keys))
 (defun hurt (mech) "How much armor MECH has lost, anywhere."
   (+ (- (p:spec-armor (mech-spec mech)) (mech-armor mech)) (loop for i below 5 sum (- (svref (p:spec-limbs (mech-spec mech)) i) (limb mech i)))))
 (defstruct shot kind owner cause (weapon (p:spec-mount +plain+ 1)) (x 0 :type fixnum) (y 0 :type fixnum) (z 0 :type fixnum)
@@ -74,12 +75,13 @@
 ;;; What a pilot can see
 (defun as-thing (mech name)
   (make-thing :name name :x (mech-x mech) :y (mech-y mech) :z (mech-z mech) :heading (mech-heading mech)
-              :vx (mech-vx mech) :vy (mech-vy mech) :heat (floor (mech-heat mech) 10) :armor (mech-armor mech) :middle +chest+
+              :vx (mech-vx mech) :vy (mech-vy mech) :heat (floor (mech-heat mech) 10) :armor (mech-armor mech) :middle +chest+ :energy (floor (mech-energy mech) 100)
               :places (vector (limb mech 0) (limb mech 1) (limb mech 2) (limb mech 3) (limb mech 4) (mech-armor mech))))
 (defun part-thing (name ready &optional armor) (make-thing :name name :part-p t :ready ready :armor armor))
 (defun mount-thing (mech i)
   "An arm or a shoulder. It is ready if it holds a weapon that has rested, and has not been shot off."
-  (part-thing (nth i p:+mounts+) (and (p:spec-mount (mech-spec mech) i) (plusp (limb mech i)) (zerop (aref (mech-rests mech) i))) (limb mech i)))
+  (let ((weapon (p:spec-mount (mech-spec mech) i)))
+    (part-thing (nth i p:+mounts+) (and weapon (plusp (limb mech i)) (zerop (aref (mech-rests mech) i)) (>= (mech-energy mech) (* 100 (p:weapon-energy weapon)))) (limb mech i))))
 (defun away (thing mech) (len (- (thing-x thing) (mech-x mech)) (- (thing-y thing) (mech-y mech))))
 (defun things (frame who)
   "What WHO can name, in the order of DEFMECH.LANG:+THINGS+."
@@ -102,9 +104,9 @@
                 (make-thing :name :wall :x (truncate (* +arena+ (mech-x me)) d) :y (truncate (* +arena+ (mech-y me)) d)))
             (first pillars) pillars
             (mount-thing me 0) (mount-thing me 1) (mount-thing me 2) (mount-thing me 3)
-            (part-thing :boosters (and (zerop (mech-legs me)) (zerop (mech-z me)) (plusp (limb me 4))))
+            (part-thing :boosters (and (zerop (mech-legs me)) (zerop (mech-z me)) (plusp (limb me 4)) (>= (mech-energy me) (p:spec-dash-energy (mech-spec me)))))
             (first mines) mines
-            (part-thing :cooler (and (p:spec-vent (mech-spec me)) (zerop (mech-vent me))))
+            (part-thing :cooler (and (p:spec-vent (mech-spec me)) (zerop (mech-vent me)) (>= (mech-energy me) (p:spec-vent-energy (mech-spec me)))))
             (part-thing :legs (plusp (limb me 4)) (limb me 4)) (part-thing :body t (mech-armor me)))))
 (defun think (frame who program)
   "What PROGRAM wants at this moment, its last value and what it would remember."
@@ -267,6 +269,7 @@ side finds an arm before it finds the body. A shield takes what comes from the f
     (if (= place 5)
         (setf (mech-armor foe) (max 0 (- (mech-armor foe) amount)))
         (setf amount (min amount (limb foe place)) (aref (mech-limbs foe) place) (- (limb foe place) amount)))
+    (setf (mech-energy foe) (max 0 (- (mech-energy foe) (* 100 (p:weapon-drain (shot-weapon shot))))))
     (push (make-event :kind (if (member (shot-kind shot) '(:shell :stab)) :hit :blast) :who who :amount amount
                       :cause (shot-cause shot) :rear rear :weapon (shot-kind shot) :place place)
           (frame-events frame))
@@ -275,10 +278,13 @@ side finds an arm before it finds the body. A shield takes what comes from the f
 
 (defun act (frame who orders)
   (let* ((me (aref (frame-mechs frame) who)) (spec (mech-spec me)) (boost (l:orders-boost orders)))
-    (when (and (l:orders-vent orders) (p:spec-vent spec) (zerop (mech-vent me)))
+    (when (and (l:orders-vent orders) (p:spec-vent spec) (zerop (mech-vent me)) (>= (mech-energy me) (p:spec-vent-energy spec)))
+      (decf (mech-energy me) (p:spec-vent-energy spec))
       (setf (mech-vent me) 300 (mech-heat me) (max 0 (- (mech-heat me) (p:spec-vent spec))))
       (push (make-event :kind :vent :who who :cause (l:orders-vent orders)) (frame-events frame)))
-    (when (and boost (zerop (mech-legs me)) (zerop (mech-z me)) (plusp (limb me 4))) ; wrecked legs cannot burst or jump
+    (when (and boost (zerop (mech-legs me)) (zerop (mech-z me)) (plusp (limb me 4)) ; wrecked legs cannot burst or jump
+               (>= (mech-energy me) (p:spec-dash-energy spec)))
+      (decf (mech-energy me) (p:spec-dash-energy spec))
       (setf (mech-legs me) (p:spec-dash-rest spec))
       (incf (mech-heat me) (p:spec-dash-heat spec))
       (let ((up (eq :up (l:order-toward boost))))
@@ -289,7 +295,8 @@ side finds an arm before it finds the body. A shield takes what comes from the f
     ;; The right arm first, as it was when there was only one cannon.
     (dolist (i '(1 0 2 3))
       (let ((weapon (p:spec-mount spec i)) (order (svref (l:orders-fire orders) i)))
-        (when (and weapon order (plusp (limb me i)) (zerop (aref (mech-rests me) i)))
+        (when (and weapon order (plusp (limb me i)) (zerop (aref (mech-rests me) i)) (>= (mech-energy me) (* 100 (p:weapon-energy weapon))))
+          (decf (mech-energy me) (* 100 (p:weapon-energy weapon)))
           (setf (aref (mech-rests me) i) (p:weapon-rest weapon)) (incf (mech-heat me) (p:weapon-heat weapon))
           (shoot frame who weapon order i))))))
 
@@ -320,6 +327,7 @@ side finds an arm before it finds the body. A shield takes what comes from the f
   (let ((me (aref (frame-mechs frame) who)))
     (macrolet ((tick (place) `(setf ,place (max 0 (1- ,place)))))
       (tick (mech-vent me)) (dotimes (i 4) (tick (aref (mech-rests me) i)))
+      (setf (mech-energy me) (min (p:spec-energy (mech-spec me)) (+ (mech-energy me) (p:spec-charge (mech-spec me)))))
       (when (zerop (mech-z me)) (tick (mech-legs me))) ; boosters recover on the ground
       (cond ((plusp (mech-down me))
              (setf (mech-heat me) (max 0 (- (mech-heat me) 9)))

@@ -5,7 +5,7 @@
   (:export :fact :part :part-id :part-slot :part-name :part-weight :part-text :part-words :part-facts :find-part :parts-for
            :+parts+ :+slots+ :+mounts+ :slot-kind :mount-name :+basic+ :build-part :build-chips :fit :fit-chip :weight-of :load-of :problem-with
            :spec :make-spec :spec-of :spec-armor :spec-speed :spec-even-p :spec-turn :spec-jump :spec-glide
-           :spec-dash :spec-dash-heat :spec-dash-rest :spec-cooling :spec-vent :spec-rear :spec-steps :spec-mounts :spec-mount :spec-limbs :spec-guards :spec-build :+places+
+           :spec-dash :spec-dash-heat :spec-dash-rest :spec-cooling :spec-vent :spec-rear :spec-steps :spec-mounts :spec-mount :spec-limbs :spec-guards :spec-energy :spec-charge :spec-dash-energy :spec-vent-energy :weapon-energy :weapon-drain :spec-build :+places+
            :weapon :make-weapon :weapon-kind :weapon-speed :weapon-life :weapon-rest :weapon-heat :weapon-damage
            :weapon-count :weapon-spread :weapon-turn
            :givers :missing :sockets))
@@ -14,7 +14,9 @@
 (defstruct weapon
   (kind :shell :type symbol) (speed 2700 :type fixnum) (life 45 :type fixnum) (rest 10 :type fixnum) (heat 75 :type fixnum)
   (damage 3 :type fixnum) (count 1 :type fixnum) (spread 0 :type fixnum) ; how far COUNT shots fan out
-  (turn 0 :type fixnum))                                                 ; how sharply it can steer
+  (turn 0 :type fixnum)                                                  ; how sharply it can steer
+  (energy 0 :type fixnum) (drain 0 :type fixnum)                         ; what a shot takes from you, and from whoever it hits
+  (pool 0 :type fixnum))
 ;; The plain values are the first mech the game ever had. Tests use them.
 (defstruct spec
   (armor 100 :type fixnum) (speed 100 :type fixnum) ; percent
@@ -26,6 +28,8 @@
   (mounts (vector nil (make-weapon) (make-weapon :kind :missile :speed 1050 :life 130 :rest 120 :heat 180 :damage 12 :turn 26) nil) :type simple-vector)
   ;; Armor of the left arm, right arm, left shoulder, right shoulder and legs. The body's is ARMOR.
   (limbs (vector 30 30 30 30 50) :type simple-vector)
+  ;; Energy, in hundredths: how much the mech holds, what comes back each tick, and what a burst and a vent take.
+  (energy 10000 :type fixnum) (charge 46 :type fixnum) (dash-energy 0 :type fixnum) (vent-energy 0 :type fixnum)
   (guards (vector nil nil) :type simple-vector) ; true for an arm that holds a shield
   build)
 (defun spec-mount (spec i) (svref (spec-mounts spec) i))
@@ -36,10 +40,16 @@
 (defparameter +places+ '(:left-arm :right-arm :left-shoulder :right-shoulder :legs :body) "Where a hit can land. The first four are the mounts.")
 (defun slot-kind (slot) "What sort of part SLOT takes." (case slot ((:left-arm :right-arm) :arm) ((:left-shoulder :right-shoulder) :shoulder) (t slot)))
 (defun mount-name (slot) "SLOT as a program writes it." (string-downcase slot))
+(defparameter +power+
+  '(("rail" :energy 30) ("lance" :energy 8) ("missile" :energy 6) ("swarm" :energy 10) ("mines" :energy 2) ("mortar" :energy 6)
+    ("burst" :energy 10) ("flicker" :energy 6) ("comet" :energy 18) ("flush" :energy 15 :draw 1)
+    ("hound" :draw 1) ("bat" :draw 1) ("oracle" :draw 3) ("brass" :draw 1) ("glass" :draw 2) ("obsidian" :draw 3))
+  "What a part takes from the generator. ENERGY is for each use: a shot, a burst, a vent. DRAW is every second, used or not.
+Guns that only throw metal take nothing.")
 (defparameter +parts+
   (mapcar
    (lambda (e) (destructuring-bind (slot id name weight text words &rest facts) e
-                 (make-part :slot slot :id id :name name :weight weight :text text :words words :facts facts)))
+                 (make-part :slot slot :id id :name name :weight weight :text text :words words :facts (append facts (rest (assoc id +power+ :test #'string=))))))
    '((:legs "walker" "Walker legs" 0 "Two honest legs. No surprises." ()
       :load 100)
      (:legs "skater" "Skater legs" 0 "Quick on their feet and quick to turn, but they carry less." ()
@@ -64,6 +74,10 @@
      (:arm "lance" "Lance" 9 "A spike on a piston. It only reaches 6 metres, and takes 20 armor when it does." ()
       :kind :stab :speed 2000 :life 3 :rest 40 :heat 110 :damage 20)
      (:arm "buckler" "Buckler" 12 "A shield with 60 armor. Shots from the front on its side land on it and not on you." () :guard 60)
+     (:arm "laser" "Laser" 11 "A beam of 3 armor, three times a second, that arrives at once. Each takes 10 energy and hardly any heat." ()
+      :speed 16000 :life 4 :rest 10 :heat 20 :damage 3 :energy 10)
+     (:arm "arc" "Arc thrower" 8 "Lightning for 16 metres. It takes 3 armor and 12 energy from what it hits." ()
+      :speed 2700 :life 6 :rest 14 :heat 50 :damage 3 :energy 4 :drain 12)
      (:shoulder "none" "Empty shoulder" 0 "Nothing on this shoulder. Nothing to carry, either." ())
      (:shoulder "missile" "Missile rack" 10 "One missile every 4 seconds. It follows your rival and takes 12 armor." ()
       :kind :missile :speed 1050 :life 130 :rest 120 :heat 180 :damage 12 :turn 26)
@@ -71,6 +85,7 @@
       :kind :missile :speed 950 :life 110 :rest 180 :heat 230 :damage 4 :count 4 :spread 420 :turn 42)
      (:shoulder "mines" "Mine rack" 9 "Drops a mine where you stand, one every 3 seconds. It takes 15 armor from whoever walks on it." ()
       :kind :mine :speed 0 :life 900 :rest 90 :heat 60 :damage 15)
+     (:shoulder "tank" "Spare tank" 6 "No weapon: 80 more energy to hold." () :pool 80)
      (:shoulder "mortar" "Mortar" 14 "Lobs a bomb any way, over pillars. It lands 1.5 seconds later and takes 14 armor within 4 metres." ()
       :kind :bomb :speed 700 :life 45 :rest 90 :heat 150 :damage 14 :spread 4000)
      (:boosters "burst" "Burst boosters" 6 "A burst every 1.5 seconds. Each heats you by 16." ("boost" "up" "boosters") :dash-heat 165)
@@ -85,7 +100,10 @@
      (:cooler "fan" "Fan cooler" 5 "Cools by 15 a second." ())
      (:cooler "fins" "Fin cooler" 15 "Cools by 21 a second. Heavy, but it never needs asking." () :cooling 7)
      (:cooler "flush" "Flush cooler" 9 "Cools like a fan, and can throw off 40 heat at once every 10 seconds." ("vent" "cooler") :vent 400)
-     (:generator "cell" "Cell generator" 0 "Plenty for a plain mech." ())
+     (:generator "cell" "Cell generator" 0 "Holds 100 energy and makes 14 a second. Plenty for a plain mech." () :pool 100 :output 14)
+     (:generator "dynamo" "Dynamo" 12 "Holds 100 energy and makes 24 a second." () :pool 100 :output 24)
+     (:generator "bank" "Bank generator" 7 "Holds 250 energy and makes only 9 a second. A long first minute." () :pool 250 :output 9)
+     (:generator "reactor" "Reactor" 24 "Holds 160 energy and makes 34 a second. You will carry little else." () :pool 160 :output 34)
      (:second "solo" "No second computer" 0 "One computer does all the thinking." ())
      (:computer "tin" "Tin computer" 8 "64 steps a tick, and room for one chip. A step is one word or number your program looks at." () :steps 64 :sockets 1)
      (:computer "brass" "Brass computer" 11 "140 steps and two chips." () :steps 140 :sockets 2)
@@ -132,7 +150,7 @@ drops the chips it cannot hold."
     (when (plusp over) (format nil "~d too heavy for ~a." over (string-downcase (part-name (build-part build :legs)))))))
 
 (defun weapon-of (part)
-  (when (fact part :damage) (apply #'make-weapon (part-facts part))))
+  (when (fact part :damage) (apply #'make-weapon :allow-other-keys t (part-facts part))))
 (defun spec-of (build)
   "What BUILD can do. Half a load walks at full speed, an empty mech faster and a full one slower."
   (flet ((get-fact (slot key default) (fact (build-part build slot) key default)))
@@ -144,6 +162,10 @@ drops the chips it cannot hold."
                :mounts (map 'simple-vector (lambda (slot) (weapon-of (build-part build slot))) +mounts+)
                :limbs (let* ((armor (get-fact :plate :armor 100)) (share (get-fact :plate :limbs 100)) (limb (floor (* armor 30 share) 10000)))
                         (vector (+ limb (get-fact :left-arm :guard 0)) (+ limb (get-fact :right-arm :guard 0)) limb limb (floor (* armor 50 share) 10000)))
+               ;; A second is 30 ticks, and energy is kept in hundredths. Whatever is fitted, a little always comes back.
+               :energy (* 100 (+ (get-fact :generator :pool 100) (get-fact :left-shoulder :pool 0) (get-fact :right-shoulder :pool 0)))
+               :charge (max 7 (floor (* 100 (- (get-fact :generator :output 14) (loop for slot in +slots+ sum (get-fact slot :draw 0)))) 30))
+               :dash-energy (* 100 (get-fact :boosters :energy 0)) :vent-energy (* 100 (get-fact :cooler :energy 0))
                :guards (vector (and (get-fact :left-arm :guard nil) t) (and (get-fact :right-arm :guard nil) t)))))
 
 ;;; Words

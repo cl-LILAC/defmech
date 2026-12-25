@@ -389,6 +389,10 @@
          (known (or (zerop who) (revealed-p v))) (full (p:spec-armor (s:mech-spec m))))
     (put v c x y (if (zerop who) +ours+ +theirs+) (if (zerop who) "YOU" (let ((name (b:rival-name b))) (subseq name 0 (min 8 (length name))))))
     (let* ((name (* 9 (cell v))) (half (floor (- w name) 2)))
+      ;; Energy is the thin line under the heat.
+      (let* ((left (+ x name 10 half (* 6 (cell v)))) (wide (- half 10 (* 10 (cell v)))) (full (max 1 (p:spec-energy (s:mech-spec m)))))
+        (canvas-fill-rect c left (+ y 15) wide 3 +well+)
+        (canvas-fill-rect c left (+ y 15) (floor (* wide (s:mech-energy m)) full) 3 (if (< (* 5 (s:mech-energy m)) full) +theirs+ #x6ad0ffff)))
       (draw-gauge v c (+ x name) y half "armor" (s:mech-armor m) (if (zerop who) +ours+ +theirs+) full (armor-before v who))
       ;; Under the armor: left arm, right arm, left shoulder, right shoulder and legs. Bright is whole, gold is hurt, dark is gone.
       (let* ((left (+ x name (* 6 (cell v)))) (wide (- half (* 10 (cell v)))) (step (floor wide 5)) (limbs (p:spec-limbs (s:mech-spec m))))

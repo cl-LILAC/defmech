@@ -78,6 +78,10 @@ nothing. What is shot off stops working, wrecked legs only crawl, and the fight 
 when the body is gone. With the scope chip a program can aim: `(fire right-arm (part
 rival legs))`. When time runs out, whoever was hurt less wins.
 
+Energy is one pool. The generator fills it, and every radar and computer you fit
+slows that down. Bursts, vents, missiles and beams take some, and do not happen
+without it; guns that throw metal take none. A program can ask with `(energy)`.
+
 Parts decide more than numbers: they decide which
 words your program knows. The hound radar brings `missile`, the bat radar brings
 `pillar` and `clear?`, the survey chip brings `spot`. The manual greys out what

@@ -5,7 +5,7 @@
   (:export :+arena+ :+full-circle+ :+unit+ :sine :cosine :angle-to :turn-between :clamp :len
            :units :degrees-of :bearing-units
            :thing :thing-p :make-thing :thing-name :thing-x :thing-y :thing-z :thing-heading :thing-vx :thing-vy
-           :thing-heat :thing-armor :thing-middle :thing-part-p :thing-ready :thing-places :+place-at+
+           :thing-heat :thing-armor :thing-energy :thing-middle :thing-part-p :thing-ready :thing-places :+place-at+
            :+pillars+ :+arenas+ :arena-pillars :+pillar-radius+ :+pillar-height+ :blocked-p))
 (in-package :defmech.space)
 
@@ -44,7 +44,7 @@
   (name :spot :type symbol)
   (x 0 :type fixnum) (y 0 :type fixnum) (z 0 :type fixnum) (heading 0 :type fixnum)
   (vx 0 :type fixnum) (vy 0 :type fixnum)
-  heat armor                            ; only mechs have these
+  heat armor energy                     ; only mechs have these
   (middle 1800 :type fixnum) ; where to aim, above Z
   part-p ready
   places)                               ; a mech's armor in each place, in the order of +PLACE-AT+
