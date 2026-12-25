@@ -12,10 +12,12 @@
 (cond
   ((> (distance rival) 26) (move (+ (bearing rival) 40)))
   ((< (distance rival) 14) (move (+ (bearing rival) 140)))
+  ; Out of my sights? Then I come and get you.
+  ((> (off-aim) 22) (move (+ (bearing rival) 40)))
   (else (circle left)))
 
-(steady 90 (fire cannon (where-it-goes)))
-(steady 70 (launch))
+(steady 50 (fire cannon (where-it-goes)))
+(steady 50 (launch))
 
 ; Nobody leans on me for long.
 (when (and (< (distance rival) 9) (< (heat) 60))
