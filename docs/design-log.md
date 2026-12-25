@@ -25,6 +25,7 @@ each one. After changing a number, run `tools/bench answers` and
 | Boosters recover only on the ground | Springer legs could stay in the air for good | `cool` in `src/sim.lisp` |
 | `spot` keeps the height of what it is measured from | Aiming ahead passed under a jumping mech | `:spot` in `src/lang.lisp` |
 | Turtle plate gives 120 armor and weighs 32 | Nobody used it | `src/parts.lisp` |
+| Treads carry 135, not 175 | Weight stopped mattering with them, and every strong build used them | `:load` in `src/parts.lisp` |
 | Rail: 13 damage, 30 heat, weight 25 | It carried simple programs through the late rivals | `src/parts.lisp` |
 | Missiles turn less sharply (26, swarm 42) | They could hardly be dodged | `:turn` in `src/parts.lisp` |
 
@@ -43,6 +44,7 @@ each one. After changing a number, run `tools/bench answers` and
 | Every rival has its colours and every arena its light | You can tell at a glance whom you fight | `mood` and paint in `src/ladder.lisp` |
 | Sound is on at first, with a switch that is remembered | It says when you are hit without looking | `bench-quiet` in `src/session.lisp` |
 | The report explains range, misses and heat | Test players could not say why they lost | `report` in `src/session.lisp` |
+| A cross marks the place your cannon aims at | Players could not tell whether a prediction was any good | `draw-stage` in `client/window.lisp` |
 | The side camera steps back to keep both mechs in the picture | One was often cut off at the edge | `aim-camera` in `src/look.lisp` |
 
 ## Not on main

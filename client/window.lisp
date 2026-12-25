@@ -299,6 +299,13 @@
                             (ty (max (+ y 4) (min (- (+ y h) 20) (- sy 18)))))
                        (canvas-fill-rect c (- tx 4) (1- ty) (+ wide 8) 18 #x100e15c0)
                        (put v c tx ty rgba text))))))
+        ;; A cross where the cannon aims, if that is a place and not a thing. It shows whether a prediction is any good.
+        (let* ((orders (current-orders b 0)) (order (and orders (l:orders-cannon orders))) (to (and order (l:order-toward order))))
+          (when (and (sp:thing-p to) (eq :spot (sp:thing-name to)))
+            (multiple-value-bind (px py) (place (sp:thing-x to) (sp:thing-y to) (+ (sp:thing-z to) (sp:thing-middle to)))
+              (when px
+                (loop for (x y w h) in '((-12 -1 8 2) (5 -1 8 2) (-1 -12 2 8) (-1 5 2 8)) do
+                  (canvas-fill-rect c (+ px x -1) (+ py y -1) (+ w 2) (+ h 2) #x0b0a0fff) (canvas-fill-rect c (+ px x) (+ py y) w h +gold+))))))
         ;; The open page of the manual is also shown in the arena.
         (let* ((entry (and (guide-p v) (m:lookup (word v)))) (about (and entry (m:entry-about entry) (ask v (m:entry-about entry)))))
           (when about

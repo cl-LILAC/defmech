@@ -6,7 +6,7 @@
 (defun part-numbers (part)
   "What PART does, in the units the manual uses."
   (let* ((spec (p:spec-of (if (eq :chip (p:part-slot part)) p:+basic+ (p:fit p:+basic+ (p:part-id part))))) (facts (p:part-facts part)))
-    (flet ((weapon (w) (format nil "~d armor~@[ x ~d~] every ~,1f s, ~,1f heat" (p:weapon-damage w) (and (> (p:weapon-count w) 1) (p:weapon-count w)) (/ (p:weapon-rest w) 30.0) (/ (p:weapon-heat w) 10.0))))
+    (flet ((weapon (w) (format nil "~d armor~@[ x ~d~] every ~,1f s, ~,1f heat~[~:;, flies at ~:*~d m a second~]" (p:weapon-damage w) (and (> (p:weapon-count w) 1) (p:weapon-count w)) (/ (p:weapon-rest w) 30.0) (/ (p:weapon-heat w) 10.0) (round (* 30 (p:weapon-speed w)) 1000))))
       (ecase (p:part-slot part)
         (:legs (format nil "carries ~d, walks at ~d% with half a load, turns ~d degrees a second" (getf facts :load) (getf facts :speed 100) (round (* 30 360 (p:spec-turn spec)) 4096)))
         (:plate (format nil "~d armor" (p:spec-armor spec)))
@@ -43,7 +43,7 @@
         (let ((at first-button)) (dolist (part (p:parts-for slot)) (setf at (part-button at part))))
         (incf row 31)))
     ;; What it all adds up to
-    (let* ((weight (p:weight-of tried)) (load (p:load-of tried)) (spec (p:spec-of tried)) (now (p:spec-of build)) (bad (> weight load)) (bar (- w 28 (* 30 cell))))
+    (let* ((weight (p:weight-of tried)) (load (p:load-of tried)) (spec (p:spec-of tried)) (now (p:spec-of build)) (bad (> weight load)) (bar (- w 28 (* 35 cell))))
       (incf row 8)
       (put v c left row +dim+ "WEIGHT")
       (canvas-fill-rect c first-button (+ row 4) bar 9 +well+)
@@ -63,7 +63,7 @@
         (say (format nil "~a, weight ~d" (p:part-name part) (p:part-weight part)) +gold+)
         (say (p:part-text part) +ink+)
         (let ((n (part-numbers part))) (when n (say n +dim+)))
-        (when (p:part-words part) (say (format nil "Gives the words ~{~a~^ ~}" (p:part-words part)) +mint+))
+        (when (p:part-words part) (say (format nil "Gives the word~p ~{~a~^ ~}" (length (p:part-words part)) (p:part-words part)) +mint+))
         (unless has (say (if (la:open-p from (b:bench-beaten b)) (format nil "~a has one. Win it." (la:rival-name from)) "Someone further down the ladder has one.") +theirs+))
         (when (and has (eq :chip (p:part-slot part)) (not (member (p:part-id part) build :test #'string=)) (= (length (p:build-chips build)) (p:sockets build)))
           (say "Every socket is full. Take a chip out, or fit a larger computer." +theirs+))))))

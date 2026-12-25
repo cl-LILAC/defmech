@@ -38,7 +38,7 @@
      (:legs "springer" "Springer legs" 0 "They jump half as high again, and can steer in the air." ()
       :load 92 :speed 98 :jump 660 :glide 40)
      (:legs "treads" "Treads" 0 "They carry almost anything, and go backwards as fast as forwards. They hardly leave the ground." ()
-      :load 175 :speed 88 :turn 15 :jump 300 :even-p t)
+      :load 135 :speed 88 :turn 15 :jump 300 :even-p t)
      (:plate "foil" "Foil plate" 8 "Thin and light." () :armor 75)
      (:plate "steel" "Steel plate" 18 "The usual." () :armor 100)
      (:plate "slab" "Slab plate" 42 "Forty points more, and you will feel every one of them in the legs." () :armor 140)
