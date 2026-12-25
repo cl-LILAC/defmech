@@ -18,8 +18,9 @@
 - `./defmech` runs the game in its own SBCL process. `./play-live` loads it into
   the running desktop, where it shares the main thread and heap. Never load it
   there with ASDF: the desktop would rebuild itself.
-- Run `./check` before merging. Run `./check --live` after touching `play-live`
-  or how the window opens.
+- Run `./check --all` before merging. It takes about ten seconds.
+- `tests/players/` holds programs that test players won with. Run `tools/bench gauntlet`
+  on them after a change to parts or rivals: none should beat more than 8 of 12.
 - `tools/bench` measures programs against each other, tells a fight in words and
   makes pictures. `tools/bench golden save` before a change to the look, then
   `tools/bench golden check`, shows what moved.

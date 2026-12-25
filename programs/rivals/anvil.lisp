@@ -11,3 +11,7 @@
 
 (steady 90 (fire))
 (steady 70 (launch))
+
+; Nobody leans on me for long.
+(when (and (< (distance rival) 9) (< (heat) 60))
+  (boost (+ (bearing rival) 110)))

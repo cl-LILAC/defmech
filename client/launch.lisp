@@ -1,4 +1,7 @@
 (require :asdf)
+(when (uiop:getenvp "DEFMECH_SMOKE") (load "tests/brief.lisp"))
+;; Stopping the sound player breaks its pipe. A script would die of that.
+(sb-sys:enable-interrupt sb-unix:sigpipe :ignore)
 (flet ((system (variable file)
          (asdf:load-asd (truename (merge-pathnames file (uiop:ensure-directory-pathname (uiop:getenv variable)))))))
   (system "GLISP_DIR" "glisp.asd")

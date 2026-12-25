@@ -18,8 +18,9 @@ form was in charge, change it and fight on from there.
 That is your first program. It loses. A small change is enough to win, and
 there is more than one that works.
 
-Twelve rivals wait, each with its own mech, arena and way of fighting. Beat one
-and you get to read its program and take some of its parts. Beating two of a
+Twelve rivals wait, each with its own mech, arena and way of fighting. Win from
+two starts in a row with the same program and
+you get to read its program and take some of its parts. Beating two of a
 group opens the next.
 
 ## Play
@@ -49,6 +50,7 @@ with the new version. Your program is kept.
 | Left, Right | Step one tick. Add Shift for a second |
 | `[` `]` | Previous or next time you were hurt |
 | E | Edit the form behind the current move |
+| S | Sound on or off |
 | C | Change camera: side, chase, map. Drag the arena to swing round |
 | F1 or M | Open the manual |
 | Enter | Fight. Add Shift to fight on from here |
@@ -74,6 +76,9 @@ less of it is used.
 
 The computer decides how much your program may think: 64 steps a tick at first,
 700 at most. The window shows how many it is using.
+
+Your mech looks like its parts, and so does your rival's. "Try 100 starts" says
+how good a program really is. Win 90 of them and the rival is mastered.
 
 ## The language
 

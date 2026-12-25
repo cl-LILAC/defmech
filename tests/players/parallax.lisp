@@ -1,0 +1,10 @@
+;parts: skater steel auto missile burst bat fins brass survey sorter
+(define (cool?) (< (heat) 70))
+(define (cover) (beyond (least distance pillars) rival 4))
+(cond ((< (distance wall) 5) (move (+ (bearing wall) 110)))
+      ((< (distance rival) 18) (retreat))
+      ((and (not (ready? rack)) (clear? rival)) (move (cover)))
+      (else (circle right)))
+(when (and (< (off-aim) 25) (clear? rival))
+  (when (cool?) (launch))
+  (when (< (heat) 55) (fire)))

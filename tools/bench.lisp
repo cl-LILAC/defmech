@@ -1,8 +1,9 @@
 ;;;; Measure and look at fights without a window.
+(load "tests/brief.lisp")
 (load "tests/load.lisp")
 (load "tools/png.lisp")
 (defpackage :defmech.bench (:use :cl)
-  (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:b :defmech.session) (:r :defmech.raster) (:k :defmech.look) (:p :defmech.parts) (:la :defmech.ladder)))
+  (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:b :defmech.session) (:r :defmech.raster) (:k :defmech.look) (:p :defmech.parts) (:la :defmech.ladder) (:n :defmech.sound)))
 (in-package :defmech.bench)
 
 (defparameter *help* "tools/bench COMMAND ...
@@ -19,6 +20,10 @@ B if B is a rival, unless ARENA is set in the environment.
   story A B START                what happened, in words, second by second
   sheet A B START VIEW [TICK..]  pictures on one page (VIEW: side or chase).
                                  With no ticks, the first of each kind of moment
+  sounds                         every sound: length, loudness and a picture of its pitches
+  listen A B START               a fight's sound as build/bench/fight.wav, and its loudness
+  parts                          every part on a mech, and every rival, close up
+  arenas [VIEW] [TICK]           every rival in its own arena
   strip A B START VIEW FROM STEP [COUNT]   the same, at regular steps
   golden save                    remember a standard set of pictures
   golden check                   compare them with the present look
@@ -42,7 +47,7 @@ Pictures go to build/bench/.
 (defun play (a b seed) (s:play (fighter-program a) (fighter-program b) seed :specs (list (fighter-spec a) (fighter-spec b)) :pillars (pillars-for b)))
 (defun wins (a b count) (values (s:series (fighter-program a) (fighter-program b) count :from 1000 :specs (list (fighter-spec a) (fighter-spec b)) :pillars (pillars-for b))))
 
-(defconstant +workers+ 8)
+(defconstant +workers+ 14)
 (defun spread (count fn)
   "Call FN on 0 to COUNT - 1 in several threads and return a vector of results."
   (let ((out (make-array count)) (next 0) (lock (sb-thread:make-mutex)))
@@ -110,7 +115,7 @@ Pictures go to build/bench/.
 (defun answer (path)
   "A fighter from a file whose first line names its parts, like ;; parts: missile hound."
   (let* ((text (b:read-text path)) (line (subseq text 0 (position #\Newline text))))
-    (fighter (format nil "~a@~{~a~^,~}" (namestring path) (remove "" (uiop:split-string (subseq line (length ";; parts:"))) :test #'string=)))))
+    (fighter (format nil "~a@~{~a~^,~}" (namestring path) (remove "" (uiop:split-string (subseq line (1+ (position #\: line)))) :test #'string=)))))
 (defun answers-command (&optional (count "200"))
   (let ((count (parse-integer count)) (paths (sort (directory "tests/answers/*.lisp") #'string< :key #'namestring)))
     (loop for line across (spread (length paths)
@@ -198,17 +203,57 @@ Pictures go to build/bench/.
   (loop for kind in '(:fire :dodge :jump :launch :blast :hit :overheat :cover :intercept)
         for at = (loop for f across (s:fight-frames fight) when (find kind (s:frame-events f) :key #'s:event-kind) return (s:frame-tick f))
         when at collect (cons (+ at (case kind (:jump 12) (:overheat 30) (:launch 9) (t 3))) kind)))
-(defun sheet (fight view ticks name)
-  (let* ((film (k:make-film* fight)) (found (if ticks (mapcar #'list ticks) (append (moments fight) (list (list (s:fight-end fight)))))) (*print-case* :downcase))
+(defun film (fight foe) (if (fighter-rival foe) (k:make-film* fight :mood (la:rival-mood (fighter-rival foe)) :paint (la:rival-paint (fighter-rival foe))) (k:make-film* fight)))
+(defun sheet (fight foe view ticks name)
+  (let* ((film (film fight foe)) (found (if ticks (mapcar #'list ticks) (append (moments fight) (list (list (s:fight-end fight)))))) (*print-case* :downcase))
     (loop for (tick . kind) in found for i from 0
           do (format t "picture ~d (row ~d, ~:[left~;right~]): tick ~d, ~,1f s~@[, ~a~]~%" (1+ i) (1+ (floor i 2)) (oddp i) tick (/ tick 30.0) kind))
     (page (format nil "build/bench/~a.png" name) (map 'list #'identity (spread (length found) (lambda (i) (picture film (car (nth i found)) view)))))))
 (defun view (name) (intern (string-upcase name) :keyword))
 (defun sheet-command (a b start view &rest ticks)
-  (sheet (play (fighter a) (fighter b) (parse-integer start)) (view view) (mapcar #'parse-integer ticks) "sheet"))
+  (sheet (play (fighter a) (fighter b) (parse-integer start)) (fighter b) (view view) (mapcar #'parse-integer ticks) "sheet"))
 (defun strip-command (a b start view from step &optional (count "8"))
-  (sheet (play (fighter a) (fighter b) (parse-integer start)) (view view)
+  (sheet (play (fighter a) (fighter b) (parse-integer start)) (fighter b) (view view)
          (loop repeat (parse-integer count) for tick from (parse-integer from) by (parse-integer step) collect tick) "strip"))
+(defun pitches (wave w h)
+  "A picture of WAVE: time goes right, pitch goes up, from 60 to 11000 Hz."
+  (let ((out (make-array (* w h) :initial-element 0)) (size 512))
+    (dotimes (x w out)
+      (let ((from (floor (* x (max 1 (- (length wave) size))) w)))
+        (dotimes (y h)
+          (let* ((hz (* 60 (expt (/ 11000 60.0) (/ (- h 1 y) (float h))))) (c 0.0) (s 0.0))
+            (loop for i from 0 below size by 1 for at = (+ from i) while (< at (length wave))
+                  do (let ((a (/ (* 6.2832 hz i) n:+rate+)) (v (* (aref wave at) (- 0.5 (* 0.5 (cos (/ (* 6.2832 i) size))))))) (incf c (* v (cos a))) (incf s (* v (sin a)))))
+            (let ((k (max 0 (min 255 (round (* 42 (+ 5 (log (+ 1e-4 (/ (sqrt (+ (* c c) (* s s))) 64))))))))))
+              (setf (aref out (+ x (* w y))) (logior (ash k 16) (ash (floor (* k k) 255) 8) (floor k 3))))))))))
+(defun loudness (wave &optional (from 0) (to (length wave))) (sqrt (/ (loop for i from from below to sum (expt (aref wave i) 2)) (max 1 (- to from)))))
+(defun sounds-command ()
+  (loop for (name . wave) in (n:sounds) do (format t "~10a ~4,2f s  peak ~4,2f  mean ~5,3f~%" name (/ (length wave) n:+rate+ 1.0) (reduce #'max wave :key #'abs) (loudness wave)))
+  (page "build/bench/sounds.png" (loop for (nil . wave) in (n:sounds) collect (pitches wave 120 80)) :columns 6 :w 120 :h 80))
+(defun listen-command (a b start)
+  (let* ((foe (fighter b)) (fight (play (fighter a) foe (parse-integer start))) (mixer (n:make-mixer* (film fight foe) 0 1)) (blocks (time (loop until (n:mixer-done-p mixer) collect (n:mix mixer)))))
+    (with-open-file (o "build/bench/fight.wav" :direction :output :if-exists :supersede :element-type '(unsigned-byte 8))
+      (flet ((int (n v) (dotimes (i n) (write-byte (ldb (byte 8 (* 8 i)) v) o))) (tag (text) (map nil (lambda (c) (write-byte (char-code c) o)) text)))
+        (let ((size (* 2 (reduce #'+ blocks :key #'length))))
+          (tag "RIFF") (int 4 (+ 36 size)) (tag "WAVEfmt ") (int 4 16) (int 2 1) (int 2 2) (int 4 n:+rate+) (int 4 (* 4 n:+rate+)) (int 2 4) (int 2 16) (tag "data") (int 4 size)
+          (dolist (b blocks) (write-sequence (n:octets b) o)))))
+    (format t "~a~%Loudness each half second: ~{~a~}~%Loudest sample ~,2f~%" (truename "build/bench/fight.wav")
+            (loop while blocks collect (let ((l (loop repeat 15 while blocks maximize (loudness (pop blocks))))) (char " .:-=+*#%@" (min 9 (floor (* 24 l))))))
+            (reduce #'max (loop with m = (n:make-mixer* (film fight foe) 0 1) until (n:mixer-done-p m) collect (reduce #'max (n:mix m) :key #'abs))))))
+(defun portrait-of (film turn)
+  (let ((k::*hull* (make-array 24 :element-type 'single-float :initial-element 0f0)) (s (r:make-surface* 160 150)))
+    (k:portrait s film :turn turn) (map 'vector (lambda (p) (logand p #xffffff)) (r:surface-pixels s))))
+(defun parts-command ()
+  (let ((parts (remove :chip p:+parts+ :key #'p:part-slot)))
+    (page "build/bench/parts.png" (loop for part in parts collect (portrait-of (k:portrait-film (p:fit p:+basic+ (p:part-id part))) (if (member (p:part-slot part) '(:boosters :cooler)) 2.4 0)))
+          :columns 7 :w 160 :h 150)
+    (format t "~{~a ~}~%" (mapcar #'p:part-id parts))
+    (page "build/bench/rivals.png" (loop for r in la:+rivals+ collect (portrait-of (k:portrait-film (la:rival-build r) :mood (la:rival-mood r)) 0)) :columns 4 :w 160 :h 150)))
+(defun arenas-command (&optional (view "side") (tick "260"))
+  (let ((tick (parse-integer tick)))
+    (page "build/bench/arenas.png" (coerce (spread (length la:+rivals+) (lambda (i) (let* ((r (nth i la:+rivals+)) (foe (fighter (la:rival-id r))) (us (answer (format nil "tests/answers/~a.lisp" (la:rival-id r)))))
+                                                    (picture (film (play us foe 3) foe) tick (view view))))) 'list))
+    (format t "In reading order: ~{~a ~}~%" (mapcar #'la:rival-id la:+rivals+))))
 (defun golden-pictures ()
   (let* ((busy "(cond ((> (off-aim) 40) (dodge left)) ((< (distance missile) 15) (jump)) (else (circle right))) (when missile (fire cannon missile)) (unless missile (fire)) (launch)")
          (film (k:make-film* (s:play (l:parse busy) (fighter-program (fighter "orbit")) 7))) (end (s:fight-end (k:film-fight film))))

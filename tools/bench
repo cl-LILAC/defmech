@@ -3,4 +3,6 @@
 set -eu
 cd "$(dirname "$(realpath "$0")")/.."
 mkdir -p build/bench
+# Only one process at a time compiles.
+flock build/compile.lock sbcl --noinform --no-userinit --no-sysinit --script tests/load.lisp > /dev/null 2>&1 || true
 exec sbcl --noinform --dynamic-space-size 1800 --no-userinit --no-sysinit --script tools/bench.lisp "$@"

@@ -1,6 +1,7 @@
 ;;;; Start the game the way a player does, as a window on another desktop, then
 ;;;; close it. The host is a headless compositor.
 (require :asdf)
+(load "tests/brief.lisp")
 (dolist (entry '(("GLISP_DIR" "glisp.asd") ("GENERIX_DIR" "generix.asd")))
   (asdf:load-asd (truename (merge-pathnames (second entry) (uiop:ensure-directory-pathname (uiop:getenv (first entry)))))))
 (asdf:load-system "generix/base")

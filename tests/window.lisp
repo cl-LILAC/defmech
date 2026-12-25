@@ -26,6 +26,16 @@
         (let ((grown (- (generix.test-helpers:settled-heap-bytes) bytes)))
           (format t "2048 idle steps: ~d bytes, ~d frames~%" grown (- (wm:engine-frame-count engine) frames))
           (assert (and (zerop grown) (= frames (wm:engine-frame-count engine))))))
+      ;; Sound plays while the replay moves, and only then. A file stands in for the speaker.
+      (let ((heard "build/heard.raw") (was *speaker*))
+        (setf *speaker* (list "sh" "-c" "exec cat > build/heard.raw"))
+        (uiop:delete-file-if-exists heard) (go-to v 100) (toggle-play v) (loop repeat 40 do (pump 1) (sleep 0.02))
+        (assert *band*) (let ((band *band*)) (key #\Space) (pump 2) (assert (null *band*)) (loop repeat 100 until (band-done band) do (sleep 0.01)) (assert (band-done band)))
+        (with-open-file (o heard :element-type '(unsigned-byte 8)) (assert (> (file-length o) 48000)) (assert (loop repeat 20000 thereis (/= 0 (read-byte o)))))
+        ;; The end rings out by itself, and the switch is remembered.
+        (go-to v (- (s:fight-end (b:bench-fight b)) 5)) (toggle-play v) (loop repeat 20 do (pump 1) (sleep 0.02)) (assert (not (playing-p v))) (assert (or (null *band*) (not (band-stopped *band*))))
+        (press "Sound") (assert (b:bench-quiet b)) (go-to v 100) (toggle-play v) (pump 3) (assert (null *band*)) (key #\s) (pump 3) (assert *band*) (key #\Space) (pump 2) (assert (null *band*))
+        (setf *speaker* was))
       ;; Jump from a moment to its cause, change it, fight on.
       (go-to v 600) (key #\e) (assert (typing-p v)) (shot "cause")
       ;; Editing opens the manual at the word under the caret.
@@ -64,7 +74,7 @@
         (press "Camera") (press "Camera") (shot "map-pillars") (press "Camera")
         (b:edit b text 0) (setf (typing-p v) nil))
       (press "Fight") (press "Try 100 starts") (assert (b:bench-score b)) (key #\Space)
-      (loop until (b:beaten-p b) repeat 10 do (press "New start"))
+      (loop until (b:beaten-p b) repeat 15 do (press "New start"))
       (assert (b:beaten-p b)) (key #\Space) (assert (not (over-p v))) (key #xff57) (assert (over-p v)) (shot "won")
       ;; The prizes, the garage and the next rival.
       (assert (b:bench-prizes b)) (press "Fit them") (assert (eq :garage (tab v)))

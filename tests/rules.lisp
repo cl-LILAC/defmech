@@ -1,3 +1,4 @@
+(load "tests/brief.lisp")
 (load "tests/load.lisp")
 (defpackage :defmech.tests (:use :cl)
   (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:x :defmech.text) (:b :defmech.session)
@@ -280,6 +281,24 @@
                                   for o = (aref (s:frame-orders f) 1) do (when o (check (null (l:orders-puzzle o))) (check (null (l:orders-stalled o)))))))))
 (check (la:open-p (la:find-rival "kite") '())) (check (not (la:open-p (la:find-rival "moth") '("orbit")))) (check (la:open-p (la:find-rival "moth") '("orbit" "kite")))
 
+;;; One bracket too many is caught while typing. Functions that give functions still work.
+(flet ((ok (text) (handler-case (progn (l:parse text) t) (l:pilot-error () nil))))
+  (check (not (ok "((cond ((> (heat) 5) (fire)) (else (move rival))))")))
+  (check (not (ok "((when (> (heat) 5) (fire)))"))) (check (not (ok "((let ((x 1)) (move x)))")))
+  (check (not (ok "(define (go) (move rival)) ((go))"))) (check (not (ok "((+ 1 2))")))
+  (check (ok "((if (> (heat) 5) advance retreat))")) (check (ok "((lambda (x) (move x)) left)"))
+  (check (ok "(define (pick) (if (> (heat) 5) advance retreat)) ((pick))")) (check (ok "((let ((f advance)) f))")))
+;;; Missing inputs are explained with an example.
+(flet ((said (text) (handler-case (progn (l:parse text) nil) (l:pilot-error (e) (l:pilot-error-text e)))))
+  (check (string= "ready? needs 1 input, like (ready? boosters)." (said "(ready?)")))
+  (check (search "like (distance rival)." (said "(distance)")))
+  (loop for (word . rest) in l:+vocabulary+ for least = (third rest)
+        when (and least (plusp least) (not (member word '("macro" "state" "define") :test #'string=))) do (check (search (format nil "(~a " word) (said (format nil "(~a)" word))))))
+(dolist (r la:+rivals+) (check (<= 20 (length (la:rival-hint r)) 100)))
+;;; Every pellet that can hit is counted as a shot.
+(dolist (r la:+rivals+)
+  (let ((f (s:play (l:parse "(fire) (circle right)") (l:parse "(advance) (fire)") 2 :specs (list (p:spec-of (p:fit p:+basic+ "scatter")) (p:spec-of (la:rival-build r))))))
+    (let ((text (first (b:report f)))) (check (<= (parse-integer text :junk-allowed t) (parse-integer text :start (+ 8 (search "of your " text)) :junk-allowed t))))))
 ;;; Bench
 (let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))) (programs (merge-pathnames "programs/rivals/" (uiop:getcwd))))
   (flet ((fresh () (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))
@@ -288,16 +307,16 @@
     (fresh)
     (let ((b (open* (file "first-steps"))))
       (check (eql 1 (s:fight-winner (b:bench-fight b)))) (check (not (b:beaten-p b))) (check (equal p:+basic+ (b:bench-build b)))
-      (check (<= 2 (length (b:report (b:bench-fight b))) 4))
+      (check (<= 2 (length (b:report (b:bench-fight b))) 7))
       (check (b:next-hit b 1)) (check (plusp (b:bench-tick b)))
       (b:edit b "(oops" 5) (check (b:bench-problem b)) (check (null (b:fight b))) (check (b:stale-p b))
       (b:undo b) (check (null (b:bench-problem b))) (b:redo b) (check (b:bench-problem b)) (b:undo b)
       (b:refit b "missile") (check (equal p:+basic+ (b:bench-build b)))   ; not won yet
       (b:edit b "(cond ((> (distance rival) 12) (advance)) (else (circle right))) (when (< (off-aim) 25) (fire))" 0)
       (b:seek b 40) (b:fight-on b) (check (eql 40 (b:bench-joined b))) (check (not (b:beaten-p b)))
-      (loop until (b:beaten-p b) repeat 9 do (b:new-start b))
+      (b:new-start b) (check (not (b:beaten-p b))) (b:fight b) (check (<= (b:rounds-won b) 1)) (loop until (b:beaten-p b) repeat 15 do (b:new-start b))
       (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey") (b:bench-prizes b) :test #'string=)))
-      (check (= 100 (reduce #'+ (b:try-many b))))
+      (check (= 100 (reduce #'+ (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
       ;; A new part, a new word, and what happens when it goes.
       (check (null (b:rebuilt-p b))) (b:refit b "skater") (check (b:rebuilt-p b)) (check (null (b:fight-on b))) (check (b:fight b)) (check (b:bench-prizes b)) (b:prizes-seen b) (check (null (b:bench-prizes b)))
       (b:edit b "(move (spot rival back 8)) (fire)" 0) (check (b:bench-problem b)) (b:refit b "survey") (check (null (b:bench-problem b)))

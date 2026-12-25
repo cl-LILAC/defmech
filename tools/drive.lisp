@@ -41,7 +41,7 @@ quit            close, as a player would
                     (let ((h (or (find rest (labels-now) :key (lambda (h) (car (fifth h))) :test #'string=)
                                  (find rest (labels-now) :key (lambda (h) (car (fifth h))) :test #'string-equal))))
                       (if h (progn (pointer (+ 5 (first h)) (+ 5 (second h))) (pump 0.1) (state))
-                          (format t "Nothing here is called ~s. Try look.~%" rest))))
+                          (format t "~s cannot be pressed now, or is not here. Try look.~%" rest))))
                    ((string= word "click") (with-input-from-string (in rest) (pointer (parse-integer (princ-to-string (read in))) (parse-integer (princ-to-string (read in))))) (pump 0.1) (state))
                    ((string= word "look")
                     (setf *said* '())

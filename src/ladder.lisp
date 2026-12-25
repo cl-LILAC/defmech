@@ -2,7 +2,7 @@
 ;;;; its program and some of its parts.
 (defpackage :defmech.ladder
   (:use :cl) (:local-nicknames (:p :defmech.parts) (:sp :defmech.space))
-  (:export :rival :rival-id :rival-name :rival-pilot :rival-group :rival-arena :rival-mood :rival-build :rival-prizes :rival-says :rival-yields
+  (:export :rival :rival-id :rival-name :rival-pilot :rival-group :rival-arena :rival-mood :rival-build :rival-prizes :rival-says :rival-yields :rival-paint :rival-hint
            :+rivals+ :+groups+ :find-rival :open-p :owned :reachable))
 (in-package :defmech.ladder)
 
@@ -11,6 +11,33 @@
   (let ((build p:+basic+))
     (dolist (id ids build) (setf build (if (eq :chip (p:part-slot (p:find-part id))) (p:fit-chip build id) (p:fit build id))))))
 (defparameter +groups+ '("The yard" "The works" "The towers" "The cellar"))
+;; Colours: body, trim, frame, eye, flame.
+(defparameter +paints+
+  '(("orbit" (232 92 54) (96 84 92) (66 58 66) (255 214 90) (255 150 70)) ("hammer" (214 168 58) (70 66 70) (58 54 58) (255 96 70) (255 190 80))
+    ("kite" (226 226 230) (214 74 78) (78 84 98) (110 200 255) (140 190 255)) ("moth" (118 150 138) (222 214 180) (54 62 66) (255 240 150) (170 255 200))
+    ("lurker" (84 104 76) (52 58 52) (44 50 46) (200 255 120) (190 230 120)) ("furnace" (120 52 44) (232 140 52) (48 40 42) (255 170 60) (255 120 40))
+    ("parallax" (72 110 178) (232 232 220) (52 58 76) (255 120 120) (130 200 255)) ("hive" (240 186 60) (44 40 44) (62 54 48) (255 90 60) (255 210 90))
+    ("anvil" (112 118 128) (74 78 86) (52 54 60) (255 230 140) (255 170 90)) ("magpie" (52 54 74) (236 236 240) (40 42 56) (120 255 230) (120 230 220))
+    ("echo" (176 92 168) (88 200 196) (62 48 78) (130 255 250) (220 140 255)) ("eval" (30 44 38) (60 255 140) (22 30 28) (120 255 170) (90 255 150))))
+(defun rival-paint (rival)
+  "RIVAL's colours, as DEFMECH.LOOK wants them."
+  (loop for key in '(:main :trim :dark :eye :flame) for colour in (rest (assoc (rival-id rival) +paints+ :test #'string=)) append (list key colour)))
+;; What a rival lets slip after beating a player twice. It should point at the way
+;; through without giving the program.
+(defparameter +hints+
+  '(("orbit" "You go left, I go left, and nobody can aim. One of us could turn round.")
+    ("hammer" "My pellets give up after twenty metres. I would be sad if you knew that.")
+    ("kite" "I walk back as fast as you walk forward. Good thing you never use those boosters.")
+    ("moth" "Missiles I can hear coming. Little shells, not so much.")
+    ("lurker" "I only look out when my missile is ready. Please do not be standing there.")
+    ("furnace" "Come closer, stay in front of me. Never move sideways. That is how I like it.")
+    ("parallax" "I can only aim along a line. Turning corners would be cheating.")
+    ("hive" "My missiles need room to turn. Stand back a little, would you?")
+    ("anvil" "I send one missile at a time, and I never step aside for yours. That is the whole plan.")
+    ("magpie" "The shinies stay where I dropped them. You keep walking there. Why?")
+    ("echo" "I only change my mind when it hurts a lot at once. Little hurts I do not write down.")
+    ("eval" "LONG RANGE MODEL: LOADED. SHORT RANGE MODEL: RUN AWAY.")))
+(defun rival-hint (rival) (second (assoc (rival-id rival) +hints+ :test #'string=)))
 ;; Mood is the light in the arena. SAYS is before the fight and YIELDS after losing.
 (defparameter +rivals+
   (mapcar
@@ -32,7 +59,7 @@
      ("lurker" "Tamsin" 1 "grove" :fog ("bat" "brass" "survey" "sorter" "missile") ("bat" "sorter")
       "I am not here."
       "All right. I was here.")
-     ("furnace" "Ruk" 1 "gate" :ember ("slab" "fins" "scatter" "brass") ("slab" "fins" "flush")
+     ("furnace" "Ruk" 1 "gate" :ember ("slab" "fins" "brass") ("slab" "fins" "flush")
       "You will melt before I do."
       "Hm. Warm in here.")
      ("parallax" "Odile" 2 "spine" :noon ("rail" "brass" "memory" "survey") ("rail" "memory")

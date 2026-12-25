@@ -2,7 +2,7 @@
 (defpackage :defmech.generix
   (:use :cl :generix.protocol :generix.ui :generix.theme :generix.canvas)
   (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:x :defmech.text) (:b :defmech.session)
-                    (:p :defmech.parts) (:la :defmech.ladder) (:r :defmech.raster) (:k :defmech.look) (:m :defmech.manual)
+                    (:p :defmech.parts) (:la :defmech.ladder) (:r :defmech.raster) (:k :defmech.look) (:n :defmech.sound) (:m :defmech.manual)
                     (:win :generix.windows) (:session :generix.session) (:wm :generix.tier1))
   (:export :open-defmech :moving-p))
 (in-package :defmech.generix)
@@ -32,6 +32,8 @@
    (reading :initform 0 :accessor reading) (over :initform nil :accessor over) ; scroll of the rival's program, and where the pointer is
    (word :initform "distance" :accessor word)   ; the manual's open page
    (camera :initform :side :accessor camera) (turn :initform 0f0 :accessor turn)
+   (reporting :initform nil :accessor reporting)
+   (pose :initform nil :accessor pose) (pose-turn :initform 0f0 :accessor pose-turn) ; the mech in the garage, a film and its angle
    (film :initform nil :accessor film)
    (picture :initform nil :accessor picture) (stage :initform nil :accessor stage) ; Lisp pixels and their canvas
    (shown :initform nil :accessor shown)        ; what PICTURE holds
@@ -245,20 +247,18 @@
 (defun release-stage (v)
   (when (stage v) (destroy-rgba-canvas (stage v)))
   (setf (stage v) nil (picture v) nil (shown v) nil))
-(defun develop (v w h)
-  "Bring PICTURE and STAGE up to date. Typing and hovering do not redraw them."
-  (let* ((b (bench v)) (fight (b:bench-fight b)) (tick (b:bench-tick b)) (p (picture v)))
+(defun develop (v w h now draw)
+  "Bring PICTURE and STAGE up to date by calling DRAW, unless they already show NOW. Typing and hovering do not redraw them."
+  (let ((p (picture v)))
     (unless (and p (= w (r:surface-w p)) (= h (r:surface-h p)))
       (release-stage v)
       (setf p (setf (picture v) (r:make-surface* w h)) (stage v) (make-rgba-canvas w h)))
-    (unless (and (film v) (eq fight (k:film-fight (film v)))) (setf (film v) (k:make-film* fight) (shown v) nil))
-    (let ((now (shown v)))
-      (unless (and now (eql tick (first now)) (eq (camera v) (second now)) (eql (turn v) (third now)))
-        (k:draw p (film v) tick :view (camera v) :turn (turn v))
-        (let ((pixels (r:surface-pixels p)) (sap (canvas-sap (stage v))))
-          (declare (type (simple-array (unsigned-byte 32) (*)) pixels) (type sb-sys:system-area-pointer sap))
-          (dotimes (i (* w h)) (setf (sb-sys:sap-ref-32 sap (* 4 i)) (aref pixels i))))
-        (setf (shown v) (list tick (camera v) (turn v)))))))
+    (unless (equal now (shown v))
+      (funcall draw p)
+      (let ((pixels (r:surface-pixels p)) (sap (canvas-sap (stage v))))
+        (declare (type (simple-array (unsigned-byte 32) (*)) pixels) (type sb-sys:system-area-pointer sap))
+        (dotimes (i (* w h)) (setf (sb-sys:sap-ref-32 sap (* 4 i)) (aref pixels i))))
+      (setf (shown v) now))))
 ;; The Generix that ./defmech is pinned to has no canvas blit. Its canvas is plain memory.
 (defun enlarge (v c x y w h zoom)
   (let ((blit (find-symbol "CANVAS-BLIT-BGRA-CANVAS" :generix.canvas)) (p (picture v)))
@@ -273,10 +273,16 @@
             (loop for col of-type (integer 0 16384) from 0 below (min w (- cw x)) do
               (setf (sb-sys:sap-ref-32 sap (* 4 (+ x col (* cw (+ y row)))))
                     (aref pixels (+ (floor col zoom) (* pw (floor row zoom)))))))))))
+(defun film-of (v)
+  "The film of the fight on screen."
+  (let* ((b (bench v)) (fight (b:bench-fight b)) (r (b:bench-entry b)))
+    (unless (and (film v) (eq fight (k:film-fight (film v)))) (setf (film v) (k:make-film* fight :mood (la:rival-mood r) :paint (la:rival-paint r)) (shown v) nil))
+    (film v)))
 (defun draw-stage (v c x y w h)
   (let* ((zoom (max 2 (ceiling h 240))) (pw (ceiling w zoom)) (ph (ceiling h zoom))
          (b (bench v)) (frame (b:now b)) (mechs (s:frame-mechs frame)) (fight (b:bench-fight b)) (tick (b:bench-tick b)))
-    (develop v pw ph)
+    (film-of v)
+    (develop v pw ph (list :fight tick (camera v) (turn v)) (lambda (p) (k:draw p (film v) tick :view (camera v) :turn (turn v))))
     (with-widget-clip (c x y w h)
       (enlarge v c x y w h zoom)
       (labels ((spot (who up)
@@ -475,24 +481,33 @@
       (unless (why-locked v (word v)) (setf bx (button v c split (- (+ y h) 32) "Use this example" (lambda () (use-example v)))))
       (when (l:definition (word v)) (button v c bx (- (+ y h) 32) "Copy definition" (lambda () (copy-definition v))))))))
 
+(defun rival-kit (b)
+  "What the rival carries that the first mech does not."
+  (let ((ids (remove-if (lambda (id) (member id p:+basic+ :test #'string=)) (la:rival-build (b:bench-entry b)))))
+    (format nil "~a carries ~:[what your first mech carried~;~:*~a~]." (b:rival-name b) (and ids (string-downcase (part-names ids))))))
 (defun draw-rival (v c x y w h)
-  "The rival's source, or what we know so far."
-  (let* ((b (bench v)) (name (b:rival-name b)) (rows (floor (- h 36) +line+)))
+  "The rival's source once it is won, and what the last fight showed."
+  (let* ((b (bench v)) (name (b:rival-name b)) (rows (floor (- h 36) +line+)) (won (b:beaten-p b)) (source (and won (not (reporting v)))))
     (box c x y w h +panel+)
-    (put v c (+ x 10) (+ y 7) +theirs+ (if (b:beaten-p b) (format nil "~a'S PROGRAM" name) "THIS FIGHT"))
-    (if (b:beaten-p b)
+    (put v c (+ x 10) (+ y 7) +theirs+ (if source (format nil "~a'S PROGRAM" name) "THIS FIGHT"))
+    (hit v x y w h (list :rival))
+    (when won
+      (let ((label (if source "This fight" "Its program")))
+        (button v c (- (+ x w) (* (cell v) (length label)) 24) (+ y 4) label (lambda () (setf (reporting v) source) (ui-invalidate v)))))
+    (if source
         (let* ((text (b:bench-rival-text b)) (lines (x:lines text)))
           (setf (reading v) (max 0 (min (reading v) (- (length lines) rows))))
-          (when (> (length lines) rows) (put v c (- (+ x w) (* 18 (cell v))) (+ y 7) +faint+ "scroll for more"))
+          (when (> (length lines) rows) (put v c (- (+ x w) (* 28 (cell v))) (+ y 7) +faint+ "scroll for more"))
           (with-widget-clip (c (1+ x) y (- w 2) h)
             (loop for (start . end) in (nthcdr (reading v) lines) for row from 0 below rows
                   do (draw-line-of-code v c (+ x 10) (+ y 28 (* row +line+)) text start end (- w 16)))))
-        (loop for line in (loop for text in (append (if (over-p v) (summary v) (list "Watch it to the end, or press End."))
-                                                    (list (format nil "Win a full fight to read ~a's program and take its parts." name)))
-                                append (wrap text (floor (- w 20) (cell v))))
-              for row from 0 below rows
-              do (put v c (+ x 10) (+ y 28 (* row +line+)) +ink+ line)))
-    (hit v x y w h (list :rival))))
+        (loop for (text . rgba) in (append (if (over-p v) (mapcar (lambda (s) (cons s +ink+)) (summary v)) (list (cons "Watch it to the end, or press End." +ink+)))
+                                           (unless won (list (cons (rival-kit b) +dim+)
+                                                             (cons (format nil "Win ~r starts in a row with one program to read its program and take its parts." b:+rounds+) +dim+))))
+              with row = 0
+              do (dolist (line (wrap text (floor (- w 20) (cell v))))
+                   (when (< row rows) (put v c (+ x 10) (+ y 28 (* row +line+)) rgba line))
+                   (incf row))))))
 
 (defun outcome (b)
   (case (s:fight-winner (b:bench-fight b)) (0 "YOU WIN") (1 (format nil "~a WINS" (b:rival-name b))) (t "DRAW")))
@@ -512,7 +527,18 @@
                ;; The camera must not take these clicks, so they go in front of it.
                (let ((next (button v c (+ bx 14) (- (+ by tall) 34) "Fit them" (lambda () (setf (looking v) (first (b:bench-prizes b))) (b:prizes-seen b) (enter v :garage)))))
                  (button v c next (- (+ by tall) 34) "Next rival" (lambda () (b:prizes-seen b) (enter v :rivals))))))
-            ((= tick end) (say (outcome b) (+ y 12) (if (eql 0 (s:fight-winner (b:bench-fight b))) +gold+ +ink+)))))))
+            ((and (= tick end) (not (b:beaten-p b)) (null (b:bench-joined b)) (eql 0 (s:fight-winner (b:bench-fight b))))
+             (let* ((wide (min (- w 20) (* 56 cell))) (tall 98) (bx (+ x (floor (- w wide) 2))) (by (- (+ y h) tall 12)))
+               (canvas-fill-rect c bx by wide tall #x14121af0) (canvas-stroke-rect c bx by wide tall 1 +gold+)
+               (put v c (+ bx 14) (+ by 12) +gold+ (format nil "ROUND ~d OF ~d IS YOURS" (b:rounds-won b) b:+rounds+))
+               (put v c (+ bx 14) (+ by 34) +theirs+ (fit v (format nil "~a: \"Once could be luck. Do it again.\"" (la:rival-pilot entry)) (- wide 28)))
+               (button v c (+ bx 14) (- (+ by tall) 34) "Once more" (lambda () (run-fight v #'b:new-start)))))
+            ((= tick end)
+             (say (outcome b) (+ y 12) (if (eql 0 (s:fight-winner (b:bench-fight b))) +gold+ +ink+))
+             ;; Someone who keeps losing hears something useful.
+             (when (and (>= (b:bench-losses b) 2) (not (b:beaten-p b)))
+               (let ((lines (wrap (format nil "~a: \"~a\"" (la:rival-pilot entry) (la:rival-hint entry)) (floor (- w 60) cell))))
+                 (loop for l in lines for i from (length lines) downto 1 do (say l (- (+ y h) 12 (* i 22)) +theirs+)))))))))
 
 (defun paint-arena (v c lx y side h)
   (let* ((status (if (guide-p v) 266 200)) (line-y (+ y h -98)) (arena-h (- h 38 status 104)))
@@ -531,7 +557,8 @@
       (setf bx (button v c bx by (format nil "~dx" (pace v)) (lambda () (change-speed v))))
       (setf bx (button v c bx by "Edit cause" (lambda () (edit-cause v))))
       (setf bx (button v c bx by "Camera" (lambda () (next-camera v))))
-      (button v c bx by "Manual" (lambda () (toggle-guide v)) :on (guide-p v)))))
+      (setf bx (button v c bx by "Manual" (lambda () (toggle-guide v)) :on (guide-p v)))
+      (button v c bx by "Sound" (lambda () (toggle-sound v)) :on (not (b:bench-quiet (bench v)))))))
 (defun paint (v c x y w h)
   (let* ((b (bench v)) (fight (b:bench-fight b)) (tick (b:bench-tick b))
          (pane (max 400 (floor (* w 42) 100))) (gap 12) (side (- w pane (* 3 gap))) (right (+ x side (* 2 gap))) (lx (+ x gap)))
@@ -559,8 +586,8 @@
       (draw-program v c right (+ y 38) pane code-h)
       (put v c right (+ y 44 code-h) (cond (words +mint+) (bad +theirs+) (t +dim+))
            (fit v (cond (words (format nil "Tab: ~{~a~^  ~}" words))
-                        (bad) (t (destructuring-bind (&optional wins losses draws) (b:bench-score b)
-                                   (cond (wins (format nil "100 other starts: ~d won, ~d lost, ~d drawn." wins losses draws))
+                        (bad) (t (destructuring-bind (&optional wins losses draws before) (b:bench-score b)
+                                   (cond (wins (format nil "100 other starts: ~d won, ~d lost, ~d drawn.~@[ Last time ~d won.~]" wins losses draws before))
                                          ((typing-p v) "Ctrl+Enter fights. Alt+Up, Alt+Down change a number.")
                                          (t "Click the program to edit. F1 opens the manual.")))))
                 pane))
@@ -576,6 +603,9 @@
       (draw-rival v c right (+ by 64) pane (- (+ y h) (+ by 64) gap)))))
 
 (defun jump (v direction) (when (b:next-hit (bench v) direction) (set-playing v nil)))
+(defun toggle-sound (v)
+  (let ((b (bench v))) (setf (b:bench-quiet b) (not (b:bench-quiet b))) (b:save b))
+  (start-clock v) (ui-invalidate v))
 (defun change-speed (v) (setf (pace v) (case (pace v) (1 2) (2 4) (t 1))) (start-clock v) (ui-invalidate v))
 
 (defmethod ui-render ((v bench-view) c theme root)
@@ -652,6 +682,7 @@
           ((= ks (char-code #\[)) (jump v -1) t) ((= ks (char-code #\])) (jump v 1) t)
           ((= ks (char-code #\e)) (edit-cause v) t)
           ((= ks (char-code #\c)) (next-camera v) t)
+          ((= ks (char-code #\s)) (toggle-sound v) t)
           ((or (= ks #xffbe) (= ks (char-code #\m)) (= ks (char-code #\?))) (toggle-guide v) t))))
 (defmethod win:app-handle-key ((app bench-app) window engine kc ks mods state)
   (declare (ignorable window engine kc))
@@ -680,6 +711,7 @@
 (defmethod win:app-window-closing :before ((app bench-app) w)
   (declare (ignore w))
   (b:save (bench (view app)))
+  (hush)
   (release-stage (view app)))
 (defun bench-window (session)
   "The open bench, however it was launched."
@@ -691,7 +723,7 @@
                (eq (wm:surface-entry-activity (win:window-entry w)) (wm:engine-active-activity engine)))
       (view (win:native-window-app w)))))
 (defun moving-p (session) (let ((v (live-view session))) (and v (playing-p v))))
-(defun poll (session) (let ((v (live-view session))) (when v (advance-clock v))))
+(defun poll (session) (let ((v (live-view session))) (when v (advance-clock v)) (attend v)))
 (define-command open-defmech ((object presentation-object)) ()
   "Open the DEFMECH bench."
   (declare (ignore object))
