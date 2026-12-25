@@ -4,10 +4,10 @@
                                (:p :defmech.parts) (:la :defmech.ladder) (:sp :defmech.space))
   (:export :bench :make-bench :open-bench :bench-text :bench-caret :bench-program :bench-problem
            :bench-problem-at :bench-fight :bench-tick :bench-seed :bench-beaten :bench-rival-text
-           :bench-score :bench-lost :watch-loss :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
+           :bench-score :bench-short :bench-lost :watch-loss :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
            :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :ready-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
-           :cards :card-lines :card-folder :make-card :card-name :use-card :card-problem :try-cards :bench-duels :now :explain :report :advice :save :read-text :modernise))
+           :cards :card-lines :card-folder :make-card :card-name :use-card :card-problem :try-cards :bench-duels :start-league :league-step :league-done-p :league-cards :league-wins :league-total :league-share :+bout+ :now :explain :report :advice :save :read-text :modernise))
 (in-package :defmech.session)
 
 (defstruct bench
@@ -17,6 +17,7 @@
   programs entry                        ; where the rivals' programs are, and the LADDER:RIVAL being fought
   (losses 0) (best '())                 ; fights lost in a row to this rival. Best results of TRY-MANY, as (id . wins)
   round                                 ; the program, the build and the starts it has won in a row, before the rival gives in
+  (short 0)                             ; in how many of those starts the program ran out of steps
   lost                                  ; seeds that TRY-MANY did not win
   sweep (whole 0)                       ; TRY-LADDER's last result, and the most rivals one program has beaten
   (cards :unread) duels                 ; rivals out of files, and TRY-CARDS's last result
@@ -278,7 +279,7 @@ player's save, or NIL to keep nothing."
   "Fight from 100 other starts and remember (wins losses draws armor-left)."
   (when (ready-p bench)
     (let ((score (multiple-value-list (s:series (bench-program bench) (bench-rival bench) 100 :from 1000 :specs (specs bench) :pillars (pillars bench)))) (id (rival-id bench)))
-      (setf (bench-lost bench) (fifth score) score (subseq score 0 4))
+      (setf (bench-lost bench) (fifth score) (bench-short bench) (sixth score) score (subseq score 0 4))
       (when (> (first score) (or (best-of bench id) 0))
         (setf (bench-best bench) (acons id (first score) (remove id (bench-best bench) :key #'car :test #'string=)))
         (save bench))
@@ -294,14 +295,43 @@ player's save, or NIL to keep nothing."
       (fight bench))))
 (defconstant +sweep+ 20 "Starts against each rival in TRY-LADDER.")
 (defun held (sweep) "How many rivals lost most of their starts." (count-if (lambda (r) (> (* 2 (cdr r)) +sweep+)) sweep))
+(defun duel (bench r)
+  "Wins, losses and draws of the present program and mech against R."
+  (s:series (bench-program bench) (l:parse (text-of bench r)) +sweep+
+            :from 2000 :specs (list (p:spec-of (bench-build bench)) (p:spec-of (la:rival-build r))) :pillars (sp:arena-pillars (la:rival-arena r))))
 (defun against (bench rivals)
   "The present program and mech against each of RIVALS, as (id . wins)."
-  (loop for r in rivals
-        collect (cons (la:rival-id r)
-                      (values (s:series (bench-program bench) (l:parse (text-of bench r)) +sweep+
-                                        :from 2000 :specs (list (p:spec-of (bench-build bench)) (p:spec-of (la:rival-build r))) :pillars (sp:arena-pillars (la:rival-arena r)))))))
+  (loop for r in rivals collect (cons (la:rival-id r) (values (duel bench r)))))
 (defun try-cards (bench)
-  (when (ready-p bench) (setf (bench-duels bench) (against bench (remove-if #'card-problem (cards bench))))))
+  (when (ready-p bench) (setf (bench-duels bench)
+                                     (loop for c in (remove-if #'card-problem (cards bench))
+                                           collect (cons (la:rival-id c) (subseq (multiple-value-list (duel bench c)) 0 3))))))
+
+;;; The league: every card against every other. It is played one fight at a time, so that a
+;;; window can go on painting in between.
+(defconstant +bout+ 20 "Starts for each pair in the league.")
+(defparameter +stages+ '("yard" "gate" "flat" "ring" "grove" "spine"))
+(defstruct league (cards #() :type simple-vector) programs specs wins (pairs '()) (start 0 :type fixnum) (played 0 :type fixnum) (all 0 :type fixnum))
+(defun start-league (bench)
+  "A league of the first twelve cards that can fight, or NIL if there are not two."
+  (let* ((cards (remove-if #'card-problem (cards bench))) (cards (coerce (subseq cards 0 (min 12 (length cards))) 'simple-vector)) (n (length cards)))
+    (when (> n 1)
+      (let ((pairs (loop for a below n append (loop for b from (1+ a) below n collect (cons a b)))))
+        (make-league :cards cards :programs (map 'vector (lambda (c) (l:parse (la:rival-text c))) cards) :specs (map 'vector (lambda (c) (p:spec-of (la:rival-build c))) cards)
+                     :wins (make-array (list n n) :initial-element 0) :pairs pairs :all (* +bout+ (length pairs)))))))
+(defun league-done-p (league) (null (league-pairs league)))
+(defun league-share (league) (/ (league-played league) (league-all league)))
+(defun league-step (league)
+  "Play one fight. The arena changes from start to start and so does the side, so nobody has a home."
+  (unless (league-done-p league)
+    (destructuring-bind (a . b) (first (league-pairs league))
+      (let* ((start (league-start league)) (swap (oddp start)) (one (if swap b a)) (two (if swap a b))
+             (fight (s:play (aref (league-programs league) one) (aref (league-programs league) two) (+ 3000 start) :specs (list (aref (league-specs league) one) (aref (league-specs league) two))
+                            :pillars (sp:arena-pillars (nth (mod (floor start 2) 6) +stages+)))))
+        (case (s:fight-winner fight) (0 (incf (aref (league-wins league) one two))) (1 (incf (aref (league-wins league) two one))))
+        (incf (league-played league))
+        (when (= (incf (league-start league)) +bout+) (setf (league-start league) 0) (pop (league-pairs league)))))))
+(defun league-total (league card) "Fights CARD has won." (loop for other below (length (league-cards league)) sum (aref (league-wins league) card other)))
 (defun try-ladder (bench)
   "Send the present program and mech against every rival beaten so far. Remember (id . wins) for each."
   (when (ready-p bench)

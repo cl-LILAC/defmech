@@ -30,6 +30,7 @@
    (guide :initform :auto :accessor guide)      ; :AUTO shows the manual while typing
    (tab :initform :arena :accessor tab)         ; :ARENA, :GARAGE or :RIVALS
    (seen :initform 0 :accessor seen) (seen-of :initform nil :accessor seen-of) ; how much of this fight the player has watched
+   (league :initform nil :accessor league)       ; the table of cards, while it is open
    (hurry :initform nil :accessor hurry)         ; did the player ask for the end?
    (fresh :initform nil :accessor fresh)         ; parts just won, marked in the garage
    (dealt :initform nil :accessor dealt) (leaf :initform 0 :accessor leaf) ; what the last card button did, and the page of cards
@@ -553,7 +554,7 @@
           (with-widget-clip (c (1+ x) y (- w 2) h)
             (loop for (start . end) in (nthcdr (reading v) lines) for row from 0 below rows
                   do (draw-line-of-code v c (+ x 10) (+ y 28 (* row +line+)) text start end (- w 16)))))
-        (loop for (text . rgba) in (append (when (b:bench-problem b) (list (cons "Your program has a mistake. This is about the last fight." +gold+)))
+        (loop for (text . rgba) in (append (when (or (b:bench-problem b) (b:buildable-p b)) (list (cons "Your mech cannot fight as it is. This is about the last fight." +gold+)))
                                            (if (over-p v) (mapcar (lambda (s) (cons s +ink+)) (summary v)) (list (cons "Watch it to the end, or press End." +ink+)))
                                            (when (and (over-p v) (not (eql 0 (s:fight-winner (b:bench-fight b))))) (list (cons "Fight plays this same start again. New start brings another." +dim+)))
                                            (unless won (list (cons (rival-kit b) +dim+)
@@ -566,7 +567,7 @@
 (defun outcome (b)
   (case (s:fight-winner (b:bench-fight b)) (0 "YOU WIN") (1 (format nil "~a WINS" (b:rival-name b))) (t "DRAW")))
 (defun part-names (ids) (format nil "~{~a~^, ~}" (mapcar (lambda (id) (p:part-name (p:find-part id))) ids)))
-(defun enter (v room) (setf (tab v) room) (when (eq room :cards) (b:cards (bench v) t) (setf (dealt v) nil (leaf v) 0)) (when (playing-p v) (set-playing v nil)) (ui-invalidate v))
+(defun enter (v room) (setf (tab v) room) (when (eq room :cards) (b:cards (bench v) t) (setf (league v) nil (dealt v) nil (leaf v) 0)) (when (playing-p v) (set-playing v nil)) (ui-invalidate v))
 (defun draw-words (v c x y w h)
   "What the rival says at the start, and what a win brings at the end."
   (let* ((b (bench v)) (tick (b:bench-tick b)) (over (and (= tick (s:fight-end (b:bench-fight b))) (settled-p v))) (entry (b:bench-entry b)) (cell (cell v)))
@@ -640,10 +641,11 @@
             (orders (put v c (+ right (* 14 (cell v))) (+ y 11) (if (l:orders-stalled orders) +theirs+ +dim+)
                          (format nil "~:[~d of ~d steps this tick~;out of steps: ~*~d is all it has~]" (l:orders-stalled orders) (l:orders-steps orders) steps))))
       (draw-program v c right (+ y 38) pane code-h)
-      (put v c right (+ y 44 code-h) (cond (words +mint+) (bad +theirs+) (t +dim+))
+      (put v c right (+ y 44 code-h) (cond (words +mint+) (bad +theirs+) ((and (b:bench-score b) (plusp (b:bench-short b))) +gold+) (t +dim+))
            (fit v (cond (words (format nil "Tab: ~{~a~^  ~}" words))
                         (bad) (t (destructuring-bind (&optional wins losses draws left before left-before) (b:bench-score b)
-                                   (cond (wins (format nil "~d won, ~d lost, ~d drawn. It kept ~d armor.~@[ Before: ~d won, ~d armor.~]" wins losses draws left before left-before))
+                                   (cond ((and wins (plusp (b:bench-short b))) (format nil "~d won, ~d lost, ~d drawn. OUT OF STEPS in ~d of them!" wins losses draws (b:bench-short b)))
+                                         (wins (format nil "~d won, ~d lost, ~d drawn. It kept ~d armor.~@[ Before: ~d won, ~d armor.~]" wins losses draws left before left-before))
                                          ((typing-p v) "Ctrl+Enter fights. Alt+Up, Alt+Down change a number.")
                                          (t "Click the program to edit. F1 opens the manual.")))))
                 pane))
@@ -782,8 +784,14 @@
     (when (and w (wm:surface-entry-active-p (win:window-entry w))
                (eq (wm:surface-entry-activity (win:window-entry w)) (wm:engine-active-activity engine)))
       (view (win:native-window-app w)))))
-(defun moving-p (session) (let ((v (live-view session))) (and v (playing-p v))))
-(defun poll (session) (let ((v (live-view session))) (when v (advance-clock v)) (attend v)))
+(defun league-running-p (v) (let ((league (league v))) (and league (eq (tab v) :cards) (not (b:league-done-p league)))))
+(defun moving-p (session) (let ((v (live-view session))) (and v (or (playing-p v) (league-running-p v)))))
+(defun advance-league (v)
+  "Play a few fights, but never for so long that the desktop would notice."
+  (when (league-running-p v)
+    (loop with end = (+ (stamp) (* 8/1000 internal-time-units-per-second)) do (b:league-step (league v)) while (and (league-running-p v) (< (stamp) end)))
+    (ui-invalidate v)))
+(defun poll (session) (let ((v (live-view session))) (when v (advance-clock v) (advance-league v)) (attend v)))
 (define-command open-defmech ((object presentation-object)) ()
   "Open the DEFMECH bench."
   (declare (ignore object))

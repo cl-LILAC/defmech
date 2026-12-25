@@ -366,7 +366,10 @@
           (b:choose b "card/night-owl") (check (b:beaten-p b)) (check (b:fight b)) (loop repeat 3 do (b:new-start b)) (check (b:try-many b))
           (check (equal beaten (b:bench-beaten b))) (check (equal owned (b:bench-owned b))) (check (null (b:bench-prizes b)))) ; nothing to win
         (check (string= "card/night-owl" (b:rival-id (open*)))) (check (= 2 (length (b:try-cards b))))
-        (check (null (b:use-card b card))) (check (search "(fire)" (b:bench-text b)))))
+        (check (null (b:use-card b card))) (check (search "(fire)" (b:bench-text b)))
+        ;; In a league every fight is won once, or by nobody, and the same league ends the same way.
+        (flet ((table () (let ((league (b:start-league b))) (loop until (b:league-done-p league) do (b:league-step league)) (check (= 1 (b:league-share league))) (check (<= (+ (b:league-total league 0) (b:league-total league 1)) b:+bout+)) (b:league-wins league))))
+          (check (equalp (table) (table))))))
     (put "cards/friend.lisp" (format nil ";parts: rail obsidian~%; Hello.~%(fire)~%")) (put "cards/junk.lisp" "hello") (put "cards/broken.lisp" (format nil ";; parts:~%(launch)"))
     (put "cards/odd.lisp" (format nil ";parts: walker walker zork~%(fire)"))
     (let* ((b (open*)) (cards (b:cards b)) (friend (find "FRIEND" cards :key #'la:rival-name :test #'string=)))

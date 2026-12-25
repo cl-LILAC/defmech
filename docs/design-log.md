@@ -19,6 +19,8 @@ each one. After changing a number, run `tools/bench answers` and
 | New parts are marked in the garage and not fitted for you | A button called "Fit them" fitted nothing. Fitting is a choice, since parts have weight | `fresh` in `client/rooms.lisp` |
 | A rival's program stays hidden until the win has been watched | It gave the result away | `revealed-p` in `client/window.lisp` |
 | Mechs can be kept as cards, which are files | After the ladder there was nobody left to beat. Now there is your older self, and anyone who sends you a file | the Cards tab: `draw-cards` in `client/rooms.lisp` |
+| The league plays every card against every other | The expert of round 4 found three cards that beat each other in a circle and liked it best of all | `draw-league` in `client/rooms.lisp`, `league-step` in `src/session.lisp` |
+| "Try 100 starts" says in how many the program ran out of steps | The same player tuned for dozens of runs without noticing that half the program never ran | `bench-short` in `src/session.lisp` |
 | Cards give no parts and no progress | They would be a way round the ladder | `finish` in `src/session.lisp` |
 | HIVE, ANVIL, MAGPIE, ECHO and EVAL aim ahead | One line of boosting and circling beat 9 of 12 | the rivals' files, before `fcbb85d` |
 | ECHO is harder than EVAL | It is optional, and softening it only helped lazy programs | its build in `src/ladder.lisp` |
@@ -69,13 +71,15 @@ Four rounds of blind players on cheaper models, twelve in all. They saw only the
 | 1 | beat none | 6 of 12 | 12 of 12 |
 | 2 | 1 (ORBIT) | 12, nine of them with one line | 9, stopped early |
 | 3 | 2 (ORBIT, HAMMER) | 12, the last by trying new starts | the last 4 |
-| 4 | 5, helped by the advice about parts | 10, seven of them mastered | EXPERT4 |
+| 4 | 5, helped by the advice about parts | 10, seven of them mastered | none of the last 4, but found a circle among the cards |
 
 - Not knowing why they lost. The report now gives range, misses, damage, rules that never acted and why the fight ended.
 - Lazy programs that won too much. See the rules above.
 - Predictions nobody could see. Hence the cross and the shell speeds.
 - Luck. Hence the longer streaks.
 - Parts that decided a fight without anyone noticing. Hence the advice. In round 4 it took the beginner past KITE and the programmer from 74 to 96 against PARALLAX.
+
+- One rival that may be too sharp: against ANVIL, keeping 14 m won 60 of 100, 11 m won 1 and 18 m won 4. Not changed yet.
 
 ## Not on main
 
