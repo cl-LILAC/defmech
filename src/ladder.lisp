@@ -247,7 +247,7 @@ the left; the first thing for a shoulder goes on the left and the second on the 
 (let ((left (remove nil p:+parts+ :key #'p:part-maker)) (have (copy-list p:+basic+)))
   (dolist (r +rivals+)
     (setf have (append (rival-prizes r) have))
-    (let ((mine (remove-if-not (lambda (part) (member (p:part-base part) have :test #'string=)) left)))
+    (let ((mine (copy-list (remove-if-not (lambda (part) (member (p:part-base part) have :test #'string=)) left))))
       (setf mine (stable-sort mine #'> :key (lambda (part) (if (member (p:part-base part) (rival-build r) :test #'string=) 1 0)))
             (rival-bonus r) (mapcar #'p:part-id (subseq mine 0 (min 3 (length mine))))
             left (set-difference left (subseq mine 0 (min 3 (length mine))))))))

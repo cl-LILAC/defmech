@@ -558,7 +558,9 @@
           (list (cons (format nil "Win ~d of 100 starts to set marks for words, weight and time." b:+worthy+) +dim+))
           (loop for n in made for target in targets for new in (nthcdr 3 made) for which from 0
                 for unit in '("~a words" "Weight ~a" "~a seconds to win") for text = (format nil "~@?. The mark is ~a." unit (mark-text which n) (mark-text which target))
-                collect (cond ((<= n target) (cons (format nil "~a ~:[Reached.~;Reached!~]" text new) +gold+)) (new (cons (format nil "~a Your best." text) +mint+)) (t (cons text +dim+))))))))
+                collect (cond ((<= n target) (cons (format nil "~a ~:[Reached.~;Reached!~]~@[ The ~a is yours.~]" text new
+                                                           (let ((id (nth which (la:rival-bonus (b:bench-entry b))))) (and id (p:part-name (p:find-part id)))))
+                                                   +gold+)) (new (cons (format nil "~a Your best." text) +mint+)) (t (cons text +dim+))))))))
 (defun draw-rival (v c x y w h)
   "The rival's source once it is won, and what the last fight showed."
   (let* ((b (bench v)) (name (b:rival-name b)) (rows (floor (- h 36) +line+)) (won (revealed-p v)) (source (and won (not (reporting v)))))

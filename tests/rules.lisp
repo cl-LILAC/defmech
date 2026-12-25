@@ -261,6 +261,23 @@
     ;; The order can be traced to the reflex that gave it.
     (let ((o (aref (s:frame-orders (s:frame-at f (+ hit 1))) 0))) (check (l:orders-boost o)) (check (some (lambda (n) (search "dodge right" (l:node-text n))) (l::trace-of (l:orders-boost o)))))))
 
+;; A mark that is reached gives a maker's part.
+(let* ((r (la:find-rival "orbit")) (targets (la:rival-targets r)) (bonus (la:rival-bonus r)))
+  (check (= 3 (length bonus)))
+  (check (null (la:bonus-for r (mapcar #'1+ targets)))) (check (equal bonus (la:bonus-for r targets)))
+  (check (equal (list (second bonus)) (la:bonus-for r (list (1+ (first targets)) (second targets) (+ 5 (third targets))))))
+  (let ((b (b:make-bench)))
+    (check (not (member (first bonus) (b:bench-owned b) :test #'string=)))
+    (setf (b::bench-marks b) (list (cons "orbit" targets)))
+    (check (subsetp bonus (b:bench-owned b) :test #'string=))))
+;; Makers change a part the same way every time.
+(flet ((w (id) (p:spec-mount (p:spec-of (la::build-from (list id))) 1)))
+  (check (> (p:weapon-rest (w "kestrel-auto")) (p:weapon-rest (w "auto")))) (check (< (p:part-weight (p:find-part "kestrel-auto")) (p:part-weight (p:find-part "auto"))))
+  (check (> (p:weapon-damage (w "brandt-auto")) (p:weapon-damage (w "auto")))) (check (> (p:weapon-heat (w "brandt-auto")) (p:weapon-heat (w "auto"))))
+  (check (< (p:weapon-heat (w "lumen-auto")) (p:weapon-heat (w "auto")))) (check (< (p:weapon-energy (w "lumen-rail")) (p:weapon-energy (w "rail"))))
+  (check (equal "auto" (p:part-shape (p:find-part "brandt-auto")))) (check (equal "kestrel" (p:part-maker (p:find-part "kestrel-slab")))))
+(dolist (part p:+parts+) (check (null (p:problem-with (la::build-from (list (p:part-id part))))))) ; any one part fits the first mech... or says why not
+
 ;; What the new parts do in a fight.
 (defun parts-fight (mine theirs ours-text theirs-text &key (seed 1) (arena "flat"))
   (s:play (l:parse ours-text) (l:parse theirs-text) seed :pillars (sp:arena-pillars arena)
@@ -411,7 +428,13 @@
 ;;; answer made only of parts a player can have by then.
 (let ((starter (l:parse (file "first-steps"))) (basic (p:spec-of p:+basic+)))
   (check (= 36 (length la:+rivals+)))
-  (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id p:+parts+) :test #'string=))) ; everything can be won
+  ;; Everything can be won: plain parts by winning, and every maker's make by a mark.
+  (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id (remove-if #'p:part-maker p:+parts+)) :test #'string=)))
+  (check (null (set-exclusive-or (loop for r in la:+rivals+ append (la:rival-bonus r)) (mapcar #'p:part-id (remove nil p:+parts+ :key #'p:part-maker)) :test #'string=)))
+  (check (= 99 (count-if #'p:part-maker p:+parts+))) (check (= 98 (count-if-not #'p:part-maker p:+parts+)))
+  (dolist (r la:+rivals+) ; a make is only given once its plain kind can have been won
+    (dolist (id (la:rival-bonus r)) (check (member (p:part-base (p:find-part id)) (append (loop for other in la:+rivals+ when (= (la:rival-group other) (la:rival-group r)) append (la:rival-prizes other)) (la:reachable r)) :test #'string=))))
+  (dotimes (g 6) (check (= 6 (count g la:+rivals+ :key #'la:rival-group))))
   (dolist (r la:+rivals+)
     (check (null (p:problem-with (la:rival-build r)))) (check (sp:arena-pillars "yard")) (check (listp (sp:arena-pillars (la:rival-arena r))))
     (let* ((text (b:read-text (format nil "programs/rivals/~a.lisp" (la:rival-id r)))) (theirs (known text (la:rival-build r))) (spec (p:spec-of (la:rival-build r)))
