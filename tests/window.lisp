@@ -20,6 +20,7 @@
             do (assert (key #\])) while (< (b:bench-tick b) (s:fight-end (b:bench-fight b))) finally (shot "behind"))
       (key #xff57) (shot "lost") (assert (eql 1 (s:fight-winner (b:bench-fight b))))
       ;; Nothing is moving, so nothing should be drawn or allocated.
+      (loop while (moving-p s) repeat 400 do (pump 1) (sleep 0.02)) (assert (not (moving-p s))) ; End plays the last blow
       (pump 64) (sb-ext:gc :full t) (pump 2048)
       (let ((frames (wm:engine-frame-count engine)) (bytes (generix.test-helpers:settled-heap-bytes)))
         (pump 2048)

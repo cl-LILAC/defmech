@@ -33,7 +33,7 @@
     ("furnace" "Come closer, stay in front of me. Never move sideways. That is how I like it.")
     ("parallax" "I can only aim along a line. Turning corners would be cheating.")
     ("hive" "My missiles need room to turn. Stand back a little, would you?")
-    ("anvil" "I aim where you will be, if you keep going round me. Nobody ever just walks in and out again.")
+    ("anvil" "My missiles want distance and my treads want time. Nobody ever stays close and gives me neither.")
     ("magpie" "The shinies stay where I dropped them. You keep walking there. Why?")
     ("echo" "I only change my mind when it hurts a lot at once. Little hurts I do not write down.")
     ("eval" "LONG RANGE MODEL: LOADED. SHORT RANGE MODEL: RUN AWAY.")))
@@ -68,7 +68,7 @@
      ("hive" "Juniper" 2 "yard" :dawn ("swarm" "glass" "sorter" "survey" "oracle") ("swarm" "glass" "foil")
       "One is a gift. Four is a conversation."
       "You counted. Nobody counts.")
-     ("anvil" "Marl" 2 "flat" :storm ("treads" "turtle" "missile" "fins" "brass" "macro" "survey" "oracle") ("treads" "turtle" "macro")
+     ("anvil" "Marl" 2 "flat" :storm ("treads" "turtle" "missile" "brass" "macro" "survey" "oracle") ("treads" "turtle" "macro")
       "Walk around me. Go on. See if there is a soft side."
       "There was no soft side. You just kept hitting.")
      ("magpie" "Pim" 3 "grove" :dusk ("mines" "glass" "dice" "memory" "survey" "flicker" "oracle" "fins") ("mines" "dice")

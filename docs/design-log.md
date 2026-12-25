@@ -33,6 +33,7 @@ each one. After changing a number, run `tools/bench answers` and
 | Heavy mechs burst less far | Slab and Treads dodged as well as Foil | the `1150` line in `steer`, `src/sim.lisp` |
 | Boosters recover only on the ground | Springer legs could stay in the air for good | `cool` in `src/sim.lisp` |
 | `spot` keeps the height of what it is measured from | Aiming ahead passed under a jumping mech | `:spot` in `src/lang.lisp` |
+| ANVIL closes in when it cannot aim, fires cooler and has a plain cooler | Both mechs circled out of each other's sights until time ran out, so one lucky distance won. Now 8 to 14 m works and it falls off from there | `programs/rivals/anvil.lisp` and its build in `src/ladder.lisp`, before this change |
 | Turtle plate gives 120 armor and weighs 32 | Nobody used it | `src/parts.lisp` |
 | Treads carry 135, not 175 | Weight stopped mattering with them, and every strong build used them | `:load` in `src/parts.lisp` |
 | Rail: 13 damage, 30 heat, weight 25 | It carried simple programs through the late rivals | `src/parts.lisp` |
@@ -79,7 +80,7 @@ Four rounds of blind players on cheaper models, twelve in all. They saw only the
 - Luck. Hence the longer streaks.
 - Parts that decided a fight without anyone noticing. Hence the advice. In round 4 it took the beginner past KITE and the programmer from 74 to 96 against PARALLAX.
 
-- One rival that may be too sharp: against ANVIL, keeping 14 m won 60 of 100, 11 m won 1 and 18 m won 4. Not changed yet.
+- Luck with one number, against ANVIL. Its fights were a dance in which nobody could aim: 19 m won 91 of 100, 18 m won 11 and 20 m none.
 
 ## Not on main
 
