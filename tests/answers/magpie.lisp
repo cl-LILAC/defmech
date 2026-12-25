@@ -1,7 +1,5 @@
-;; parts: treads turtle missile bat fins survey
-; Its shells need a clear line, and its mines need you to follow it. Wait behind a pillar.
-(cond ((not (ready? cannon)) (move (beyond pillar rival 4)))
-      ((> (distance rival) 12) (move (+ (bearing rival) 50)))
-      (else (circle right)))
-(when (and (< (off-aim) 25) (< (heat) 60)) (fire))
-(when (and (< (off-aim) 25) (< (heat) 45)) (launch))
+;; mech: treads slab rail swarm bat flush brass
+; It cannot plan, so it cannot hide. Keep it at arm's length and hit harder than it does.
+(cond ((> (distance rival) 24) (move (+ (bearing rival) 15))) (else (circle left)))
+(when (< (distance rival) 8) (dodge left))
+(when (and (< (off-aim) 25) (< (heat) 45) (clear? rival)) (fire))

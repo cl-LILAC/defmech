@@ -23,22 +23,24 @@
 
 (defparameter *old-orbit* "(define (lined-up?) (< (off-aim) 25))
 (cond ((> (distance rival) 13) (advance)) (else (circle left)))
-(when (and (lined-up?) (< (heat) 70)) (fire))" "ORBIT as it first was, so that tuning the ladder does not disturb the reference fight.")
+(when (and (lined-up?) (< (heat) 70)) (fire right-arm))" "ORBIT as it first was, so that tuning the ladder does not disturb the reference fight.")
 
 ;;; Language
+(defun cannon-order (o) (svref (l:orders-fire o) 1))
+(defun rack-order (o) (svref (l:orders-fire o) 2))
 (check (eq :rival (toward (l:orders-move (orders "(advance)")))))
 (check (eql 180 (toward (l:orders-move (orders "(advance) (retreat)")))))
 (check (eql 90 (toward (l:orders-move (orders "(cond ((< (distance rival) 10) (advance)) (else (circle right)))")))))
-(check (null (l:orders-cannon (orders "(if (and (> (heat) 5) (fire)) (launch))"))))
-(check (null (l:orders-cannon (orders "(when (< (distance missile) 20) (fire))"))))      ; no missile
-(check (l:orders-cannon (orders "(when (< (distance missile) 20) (fire))" :missile 12)))
-(check (eq :missile (toward (l:orders-cannon (orders "(when missile (fire cannon missile))" :missile 12)))))
-(check (l:orders-cannon (orders "(unless (or nil (not t)) (FIRE))")))
+(check (null (cannon-order (orders "(if (and (> (heat) 5) (fire right-arm)) (fire left-shoulder))"))))
+(check (null (cannon-order (orders "(when (< (distance missile) 20) (fire right-arm))"))))      ; no missile
+(check (cannon-order (orders "(when (< (distance missile) 20) (fire right-arm))" :missile 12)))
+(check (eq :missile (toward (cannon-order (orders "(when missile (fire right-arm missile))" :missile 12)))))
+(check (cannon-order (orders "(unless (or nil (not t)) (fire right-arm))")))
 (check (eq :up (toward (l:orders-boost (orders "(jump)")))))
-(let ((o (orders "(fire rack 20) (fire) (move pillar) (turn back)")))
+(let ((o (orders "(fire left-shoulder 20) (fire right-arm) (move pillar) (turn back)")))
   (check (equal '(:pillar 180 :rival 20) (mapcar #'toward (l:orders-list o)))))
-(let ((o (orders (format nil "(fire) ~{~a ~}(launch)" (loop repeat 300 collect "(+ 1 1)")))))
-  (check (and (l:orders-cannon o) (null (l:orders-rack o)) (l:orders-stalled o) (= l:+budget+ (l:orders-steps o)))))
+(let ((o (orders (format nil "(fire right-arm) ~{~a ~}(fire left-shoulder)" (loop repeat 300 collect "(+ 1 1)")))))
+  (check (and (cannon-order o) (null (rack-order o)) (l:orders-stalled o) (= l:+budget+ (l:orders-steps o)))))
 (loop for (text result . view) in
       '(("(- (* 3 (distance rival)) 100 -5)" "25") ("(+ 1 (distance missile))" "nil") ("(/ 17 5)" "3") ("(/ -17 5)" "-3") ("(/ 1 0)" "nil")
         ("(< 1 2 3)" "true") ("(< 1 3 2)" "nil") ("(= nil nil)" "nil") ("(= rival rival)" "true") ("(- 5)" "-5") ("()" "nil")
@@ -53,15 +55,15 @@
         ("(bearing rival)" "0") ("(bearing rival)" "-90" :turned 1024) ("(bearing rival me)" "0") ("(behind? me rival)" "nil")
         ("(distance (spot rival back 8))" "48") ("(bearing (spot me right 5))" "90") ("(distance (beyond rival me 5))" "45")
         ("(heat)" "30" :heat 30) ("(heat rival)" "0" :heat 30) ("(armor wall)" "nil") ("(height)" "0") ("(speed missile)" "31" :missile 9)
-        ("(course missile)" "0" :missile 9) ("(bearing missile me)" "0" :missile 9) ("(ready? cannon)" "true") ("(distance wall)" "60")
+        ("(course missile)" "0" :missile 9) ("(bearing missile me)" "0" :missile 9) ("(ready? right-arm)" "true") ("(distance wall)" "60")
         ("(count pillars)" "4") ("(count missiles)" "0") ("(nearest pillars)" "pillar") ("(clear? rival)" "true")
         ("(clear? (beyond pillar me 4))" "nil") ("(clear? pillar)" "true") ("(= pillar (least distance pillars))" "true")
         ("(bearing (most (lambda (p) (distance p rival)) pillars))" "-140") ("(count (keep clear? pillars))" "4") ("(find (lambda (p) (> (distance p) 900)) pillars)" "nil"))
       do (check (equal result (apply #'value text view))))
 ;; Confusion does nothing, and is remembered for the report.
-(dolist (text '("(move cannon)" "(move up)" "(distance 5)" "(fire rival)" "(+ rival 1)" "(let ((x 3)) (x))" "(let ((f (lambda (x) x))) (f))" "(least heat rival)"))
+(dolist (text '("(move right-arm)" "(move up)" "(distance 5)" "(fire rival)" "(+ rival 1)" "(let ((x 3)) (x))" "(let ((f (lambda (x) x))) (f))" "(least heat rival)"))
   (let ((o (orders text))) (check (l:orders-puzzle o)) (check (null (l:orders-list o)))))
-(check (null (l:orders-puzzle (orders "(move missile) (when (< (heat missile) 5) (fire cannon missile))"))))
+(check (null (l:orders-puzzle (orders "(move missile) (when (< (heat missile) 5) (fire right-arm missile))"))))
 ;; Nothing can run forever.
 (dolist (text '("(define (f) (f)) (f)" "(define (f x) (f (f x))) (f 1)" "(let ((f (lambda (g) (g g)))) (f f))"))
   (check (l:orders-stalled (orders text)))
@@ -69,7 +71,7 @@
   (check (l:orders-stalled (l:run (l:parse text) (view) :budget 700))))
 (check (problem (format nil "(macro (a x) (+ x x)) ~{~a~}" (append (loop repeat 20 collect "(a ") '("1") (loop repeat 20 collect ")"))))) ; doubling
 (loop for (text at) in '(("" 0) ("(fire" 0) ("(fire))" 6) ("(advance) (shoot)" 11) ("(if t)" 0) ("fire" 0) ("(when t advance)" 8) ("(cond (t fire))" 9)
-                         ("(circle)" 0) ("(fire cannon 3 4)" 0) ("(cond (else))" 6) ("((fire))" 0) ("((advance))" 0) ("(rival)" 0)
+                         ("(circle)" 0) ("(fire right-arm 3 4)" 0) ("(cond (else))" 6) ("((fire))" 0) ("((advance))" 0) ("(rival)" 0)
                          ("(> (heat) 99999999999)" 10) ("#.(quit)" 0) ("(when t (cl:quit))" 9) ("\"x\"" 0)
                          ("(when (> distance 12) (advance))" 9) ("(when t (define x 1))" 8) ("(define x 1) (define x 2)" 21) ("(define if 1)" 8)
                          ("(define x 1 2)" 0) ("(define ())" 0) ("(define () 1)" 8) ("(lambda x x)" 8) ("(lambda (x x) x)" 11) ("(let (x 1) x)" 5) ("(let ((x 1) (x 2)) x)" 13)
@@ -78,12 +80,12 @@
 (check (problem (make-string 5000 :initial-element #\()))
 (check (problem "(zorkmid)")) (check (null (find-symbol "ZORKMID" :keyword)))  ; never interns
 ;; An order leads back through every call to the tests that let it happen.
-(let* ((p (l:parse "(cond ((> (heat) 80) (retreat)) (else (fire)))")) (o (l:orders-move (l:run p (view :heat 90)))))
+(let* ((p (l:parse "(cond ((> (heat) 80) (retreat)) (else (fire right-arm)))")) (o (l:orders-move (l:run p (view :heat 90)))))
   (check (equal '("(retreat)" "(> (heat) 80)") (multiple-value-list (b:explain o))))
   (check (l:node-of-p (l:shown-node o) p))
   (check (not (l:node-of-p (l:shown-node o) (l:parse (l:program-source p))))))
-(check (equal '("(fire)" "not (> (heat) 80)")
-              (multiple-value-list (b:explain (l:orders-cannon (orders "(if (> (heat) 80) (retreat) (fire))"))))))
+(check (equal '("(fire right-arm)" "not (> (heat) 80)")
+              (multiple-value-list (b:explain (cannon-order (orders "(if (> (heat) 80) (retreat) (fire right-arm))"))))))
 (let ((o (l:orders-move (orders "(define (go f side) (when (< (heat) 9) (f side))) (when (clear? rival) (go circle left))"))))
   (check (equal '("(f side)" "(go circle left)") (calls o)))
   (check (equal '("(< (heat) 9)" "(clear? rival)") (why o))))
@@ -102,10 +104,10 @@
 (loop for i below 200 for n = (parse-integer (nth-value 0 (l:show (nth-value 1 (l:run (l:parse "(roll 6)") (view) :luck (* i 77777)))))) collect n into all
       finally (check (null (set-exclusive-or '(1 2 3 4 5 6) (remove-duplicates all)))))
 (check (l:orders-puzzle (orders "(roll 0)"))) (check (null (l:orders-puzzle (orders "(roll nil)"))))
-(let ((text "(macro (safely order) (when (< (heat) 70) order)) (when (clear? rival) (safely (fire)))"))
-  (check (l:orders-cannon (orders text))) (check (null (l:orders-cannon (orders text :heat 80))))
-  (let ((o (l:orders-cannon (orders text))))  ; back through the macro to where it was used
-    (check (equal '("(fire)" "(safely (fire))") (calls o))) (check (equal '("(< (heat) 70)" "(clear? rival)") (why o)))))
+(let ((text "(macro (safely order) (when (< (heat) 70) order)) (when (clear? rival) (safely (fire right-arm)))"))
+  (check (cannon-order (orders text))) (check (null (cannon-order (orders text :heat 80))))
+  (let ((o (cannon-order (orders text))))  ; back through the macro to where it was used
+    (check (equal '("(fire right-arm)" "(safely (fire right-arm))") (calls o))) (check (equal '("(< (heat) 70)" "(clear? rival)") (why o)))))
 (check (equal "7" (value "(macro (swap f a b) (f b a)) (swap - 3 10)"))) (check (equal "6" (value "(macro (add a b) (+ a b)) (define (g x) (add x (add x x))) (g 2)")))
 (loop for (text at) in '(("(macro (m) (m)) (m)" 11) ("(macro (m x) (+ x (m x))) (m 1)" 18) ("(macro m 1)" 7) ("(macro (m x) x) (m)" 16) ("(macro (m) 1) m" 14)
                          ("(when t (macro (m) 1))" 8) ("(when t (state n 1))" 8) ("(set n 1)" 5) ("(define n 1) (set n 2)" 18) ("(state n 1) (state n 2)" 19)
@@ -118,9 +120,9 @@
   (dolist (part p:+parts+)
     (check (<= 1 (length (p:part-text part)) 110))
     (dolist (w (p:part-words part)) (check (l:word-kind w)))
-    (unless (or (eq :chip (p:part-slot part))) (check (= (length p:+slots+) (length (subseq (p:fit basic (p:part-id part)) 0 8))))))
+    (unless (or (eq :chip (p:part-slot part))) (check (= (length p:+slots+) (length (subseq (p:fit basic (p:part-id part)) 0 (length p:+slots+)))))))
   (check (= 50 (p:weight-of basic))) (check (null (p:problem-with basic)))
-  (check (= 100 (p:spec-speed (p:spec-of basic)))) (check (null (p:spec-rack (p:spec-of basic))))
+  (check (= 100 (p:spec-speed (p:spec-of basic)))) (check (equalp '(nil t nil nil) (map 'list (lambda (w) (and w t)) (p:spec-mounts (p:spec-of basic)))))
   (check (p:problem-with (p:fit (p:fit (p:fit basic "skater") "slab") "swarm")))
   (check (< (p:spec-speed (p:spec-of (p:fit basic "slab"))) 90))
   ;; Chips need room, and a smaller computer drops what it cannot hold.
@@ -128,11 +130,15 @@
     (check (equal '("survey") (p:build-chips one))) (check (eq one (p:fit-chip one "sorter"))) (check (equal basic (p:fit-chip one "survey")))
     (check (equal '("survey" "sorter") (p:build-chips two))) (check (equal '("survey") (p:build-chips (p:fit two "tin")))))
   ;; A word needs its part, also inside a library word, but never inside the player's own.
-  (check (null (barred "(cond ((> (distance rival) 12) (advance)) (else (circle left))) (when (< (off-aim) 25) (fire)) (dodge left)" basic)))
+  (check (null (barred "(cond ((> (distance rival) 12) (advance)) (else (circle left))) (when (< (off-aim) 25) (fire right-arm)) (dodge left)" basic)))
   (check (string= "missile needs a radar, like the hound radar." (barred "(when missile (jump))" basic)))
   (check (string= "beyond uses spot, and spot needs the survey chip." (barred "(move (beyond wall rival 3))" basic)))
-  (check (string= "rack needs a rack, like the missile rack." (barred "(fire rack)" basic)))
-  (check (barred "(launch)" basic)) (check (null (barred "(define (launch) (fire)) (launch)" basic)))
+  (check (string= "the left shoulder is empty. Fit something there in the garage." (barred "(fire left-shoulder)" basic)))
+  (check (null (barred "(fire)" basic))) (check (barred "(when (ready? left-arm) (fire))" basic)) (check (null (barred "(fire left-arm)" (p:fit basic "carbine" :left-arm))))
+  ;; There is one of each part: fitting it somewhere else moves it.
+  (let ((b (p:fit (p:fit basic "carbine" :left-arm) "carbine" :right-arm)))
+    (check (string= "carbine" (p:part-id (p:build-part b :right-arm)))) (check (string= "auto" (p:part-id (p:build-part b :left-arm)))))
+  (check (barred "(launch)" basic)) (check (null (barred "(define (launch) (fire right-arm)) (launch)" basic)))
   (check (barred "(vent)" basic)) (check (null (barred "(vent)" (p:fit basic "flush"))))
   (check (null (barred "(define spot 3) (+ spot 1)" basic)))
   (check (null (barred "(when missile (jump))" (p:fit basic "hound")))))
@@ -141,19 +147,19 @@
   (s:play (l:parse ours-text) (l:parse theirs-text) seed :pillars (sp:arena-pillars arena)
           :specs (mapcar (lambda (ids) (let ((b p:+basic+)) (dolist (i ids) (setf b (p:fit b i))) (p:spec-of b))) (list mine theirs))))
 (defun events (fight kind who) (loop for f across (s:fight-frames fight) sum (count-if (lambda (e) (and (eq kind (s:event-kind e)) (eql who (s:event-who e)))) (s:frame-events f))))
-(let ((f (parts-fight '("mines") '() "(advance) (when (< (distance rival) 8) (fire rack))" "(advance)")))
+(let ((f (parts-fight '("mines") '() "(advance) (when (< (distance rival) 8) (fire left-shoulder))" "(advance)")))
   (check (plusp (events f :drop 0))) (check (plusp (events f :blast 1))) (check (zerop (events f :blast 0))))
-(check (zerop (events (parts-fight '("mines") '() "(fire rack)" "(turn left)") :blast 1)))   ; nobody walks, nobody is hurt
-(check (plusp (events (parts-fight '("mines") '() "(advance) (fire rack)" "(when mine (fire cannon mine)) (retreat)") :intercept 1)))
-(check (= 4 (length (s:frame-shots (s:frame-at (parts-fight '("swarm") '() "(launch)" "(turn left)") 63)))))
-(check (< 5 (events (parts-fight '("scatter") '() "(advance) (when (< (distance rival) 12) (fire))" "(turn left)") :hit 1)))
-(check (zerop (events (parts-fight '() '("turtle") "(advance) (fire)" "(turn 170)") :hit 0)))
-(flet ((rears (plate) (loop for f across (s:fight-frames (parts-fight '() (list plate) "(advance) (fire)" "(turn 175) (move ahead)")) sum (count-if #'s:event-rear (s:frame-events f)))))
+(check (zerop (events (parts-fight '("mines") '() "(fire left-shoulder)" "(turn left)") :blast 1)))   ; nobody walks, nobody is hurt
+(check (plusp (events (parts-fight '("mines") '() "(advance) (fire left-shoulder)" "(when mine (fire right-arm mine)) (retreat)") :intercept 1)))
+(check (= 4 (length (s:frame-shots (s:frame-at (parts-fight '("swarm") '() "(fire left-shoulder)" "(turn left)") 63)))))
+(check (< 5 (events (parts-fight '("scatter") '() "(advance) (when (< (distance rival) 12) (fire right-arm))" "(turn left)") :hit 1)))
+(check (zerop (events (parts-fight '() '("turtle") "(advance) (fire right-arm)" "(turn 170)") :hit 0)))
+(flet ((rears (plate) (loop for f across (s:fight-frames (parts-fight '() (list plate) "(advance) (fire right-arm)" "(turn 175) (move ahead)")) sum (count-if #'s:event-rear (s:frame-events f)))))
   (check (plusp (rears "steel"))) (check (zerop (rears "turtle"))))
-(let ((f (parts-fight '("flush") '() "(fire) (when (> (heat) 80) (vent))" "()"))) (check (plusp (events f :vent 0))) (check (zerop (events f :overheat 0))))
-(check (> (s:mech-armor (aref (s:frame-mechs (s:frame-at (parts-fight '("slab") '() "(fire)" "()") 0)) 0)) 130))
+(let ((f (parts-fight '("flush") '() "(fire right-arm) (when (> (heat) 80) (vent))" "()"))) (check (plusp (events f :vent 0))) (check (zerop (events f :overheat 0))))
+(check (> (s:mech-armor (aref (s:frame-mechs (s:frame-at (parts-fight '("slab") '() "(fire right-arm)" "()") 0)) 0)) 130))
 ;; Memory is part of the replay, and a new program starts with none.
-(let* ((text "(state n 0) (set n (+ n 1)) (when (> n 100) (fire))") (f (parts-fight '() '() text "()")) (ours (aref (s:fight-programs f) 0)))
+(let* ((text "(state n 0) (set n (+ n 1)) (when (> n 100) (fire right-arm))") (f (parts-fight '() '() text "()")) (ours (aref (s:fight-programs f) 0)))
   (check (= 100 (loop for x across (s:fight-frames f) while (null (find :fire (s:frame-events x) :key #'s:event-kind)) maximize (s:frame-tick x))))
   (flet ((first-shot (f) (loop for x across (s:fight-frames f) when (find :fire (s:frame-events x) :key #'s:event-kind) return (s:frame-tick x))))
     (check (= 101 (first-shot (s:resume f 50 ours)))) (check (= 151 (first-shot (s:resume f 50 (l:parse text)))))))
@@ -173,7 +179,7 @@
         (dolist (x (s:frame-shots f)) (mix (s:shot-x x)) (mix (s:shot-z x))))
       h)))
 (let* ((orbit (l:parse *old-orbit*)) (ours (l:parse (file "first-steps")))
-       (busy (l:parse "(cond ((> (off-aim) 40) (dodge left)) ((< (distance missile) 15) (jump)) (else ((if (clear? rival) circle dodge) right))) (launch) (fire)"))
+       (busy (l:parse "(cond ((> (off-aim) 40) (dodge left)) ((< (distance missile) 15) (jump)) (else ((if (clear? rival) circle dodge) right))) (fire left-shoulder) (fire right-arm)"))
        (fight (s:play ours orbit 0)) (hash (state-hash (s:play busy orbit 7))))
   (check (= (state-hash fight) (state-hash (s:play (l:parse (file "first-steps")) orbit 0))))
   ;; A changed value here means saved replays no longer match. Change it on purpose.
@@ -196,24 +202,24 @@
       (when (member (s:event-kind e) '(:hit :blast))
         (check (eq :fire (l:order-op (s:event-cause e)))))))
   ;; Pillars: nobody stands in one, and no shot comes out of one.
-  (dolist (f (coerce (s:fight-frames (s:play (l:parse "(move (beyond pillar rival 4)) (fire) (launch)") busy 5)) 'list))
+  (dolist (f (coerce (s:fight-frames (s:play (l:parse "(move (beyond pillar rival 4)) (fire right-arm) (fire left-shoulder)") busy 5)) 'list))
     (loop for m across (s:frame-mechs f) do
       (dolist (p sp:+pillars+) (check (> (sp:len (- (s:mech-x m) (sp:thing-x p)) (- (s:mech-y m) (sp:thing-y p))) 2600)))))
   ;; Point defence works, but only when it is asked for.
-  (flet ((stopped (text) (loop for f across (s:fight-frames (s:play (l:parse text) (l:parse "(launch)") 2))
+  (flet ((stopped (text) (loop for f across (s:fight-frames (s:play (l:parse text) (l:parse "(fire left-shoulder)") 2))
                                count (find :intercept (s:frame-events f) :key #'s:event-kind))))
-    (check (zerop (stopped "(fire)"))) (check (< 5 (stopped "(when missile (fire cannon missile))"))))
+    (check (zerop (stopped "(fire right-arm)"))) (check (< 5 (stopped "(when missile (fire right-arm missile))"))))
   ;; Swapping corners must not help either side.
   (multiple-value-bind (w l) (s:series orbit orbit 400) (format t "Mirror match ~d-~d~%" w l) (check (< (abs (- w l)) 70)))
   ;; The lesson: the first program loses, and small edits win.
   (flet ((wins (text) (values (s:series (l:parse text) orbit 100 :from 1000)))
          (swap (old new) (let* ((s (file "first-steps")) (p (search old s)))
                            (assert p) (concatenate 'string (subseq s 0 p) new (subseq s (+ p (length old)))))))
-    (let ((starter (wins (file "first-steps"))) (turn (wins (swap "left" "right")))
-          (missiles (wins (swap "(fire)" "(when (and (< (off-aim) 25) (< (heat) 60)) (fire) (launch))")))
-          (dodge (wins (swap "(fire)" "(when (> (off-aim) 40) (dodge right)) (when (and (< (off-aim) 25) (< (heat) 70)) (fire))"))))
+    (let ((starter (wins (swap "(fire)" "(fire right-arm)"))) (turn (wins (swap "left" "right")))
+          (missiles (wins (swap "(fire)" "(when (and (< (off-aim) 25) (< (heat) 60)) (fire right-arm) (fire left-shoulder))")))
+          (dodge (wins (swap "(fire)" "(when (> (off-aim) 40) (dodge right)) (when (and (< (off-aim) 25) (< (heat) 70)) (fire right-arm))"))))
       (format t "Wins in 100: starter ~d, other way ~d, missiles ~d, dodge ~d~%" starter turn missiles dodge)
-      (let ((hide (wins "(move (beyond pillar rival 4)) (when (and (clear? rival) (< (heat) 70)) (fire) (launch))")))
+      (let ((hide (wins "(move (beyond pillar rival 4)) (when (and (clear? rival) (< (heat) 70)) (fire right-arm) (fire left-shoulder))")))
         (format t "Cover ~d~%" hide) (check (>= hide 60)))
       (check (<= starter 5)) (check (>= turn 65)) (check (>= missiles 90)) (check (>= dodge 90)))))
 
@@ -250,7 +256,7 @@
 (check (equal '("mines") (m:completions "(mine" 5))) (check (null (m:completions "(mine" 5 (lambda (w) (p:missing w p:+basic+)))))
 
 ;;; The picture: a pure function of the replay, and nothing it draws lands outside.
-(let* ((fight (s:play (l:parse "(jump) (dodge left) (fire) (launch) (advance)") (l:parse *old-orbit*) 3))
+(let* ((fight (s:play (l:parse "(jump) (dodge left) (fire right-arm) (fire left-shoulder) (advance)") (l:parse *old-orbit*) 3))
        (film (k:make-film* fight)) (a (r:make-surface* 338 160)) (b (r:make-surface* 338 160)))
   (dolist (view '(:side :chase))
     ;; Between two ticks a mech is between its two places, and a whole tick is the frame itself.
@@ -283,7 +289,7 @@
 ;;; The ladder. Every rival runs cleanly, nobody wins by standing there, and each has an
 ;;; answer made only of parts a player can have by then.
 (let ((starter (l:parse (file "first-steps"))) (basic (p:spec-of p:+basic+)))
-  (check (= 12 (length la:+rivals+)))
+  (check (= 15 (length la:+rivals+)))
   (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id p:+parts+) :test #'string=))) ; everything can be won
   (dolist (r la:+rivals+)
     (check (null (p:problem-with (la:rival-build r)))) (check (sp:arena-pillars "yard")) (check (listp (sp:arena-pillars (la:rival-arena r))))
@@ -304,12 +310,12 @@
       (check (<= (s:series starter theirs 20 :from 500 :specs (list basic spec) :pillars pillars) 6))
       (dolist (seed '(1 2)) (loop for f across (s:fight-frames (s:play (known answer build) theirs seed :specs (list (p:spec-of build) spec) :pillars pillars))
                                   for o = (aref (s:frame-orders f) 1) do (when o (check (null (l:orders-puzzle o))) (check (null (l:orders-stalled o)))))))))
-(check (la:open-p (la:find-rival "kite") '())) (check (not (la:open-p (la:find-rival "moth") '("orbit")))) (check (la:open-p (la:find-rival "moth") '("orbit" "kite")))
+(check (la:open-p (la:find-rival "kite") (quote ()))) (check (not (la:open-p (la:find-rival "tandem") (quote ("orbit"))))) (check (la:open-p (la:find-rival "tandem") (quote ("orbit" "kite")))) (check (not (la:open-p (la:find-rival "moth") (quote ("orbit" "kite" "tandem")))))
 
 ;;; One bracket too many is caught while typing. Functions that give functions still work.
 (flet ((ok (text) (handler-case (progn (l:parse text) t) (l:pilot-error () nil))))
-  (check (not (ok "((cond ((> (heat) 5) (fire)) (else (move rival))))")))
-  (check (not (ok "((when (> (heat) 5) (fire)))"))) (check (not (ok "((let ((x 1)) (move x)))")))
+  (check (not (ok "((cond ((> (heat) 5) (fire right-arm)) (else (move rival))))")))
+  (check (not (ok "((when (> (heat) 5) (fire right-arm)))"))) (check (not (ok "((let ((x 1)) (move x)))")))
   (check (not (ok "(define (go) (move rival)) ((go))"))) (check (not (ok "((+ 1 2))")))
   (check (ok "((if (> (heat) 5) advance retreat))")) (check (ok "((lambda (x) (move x)) left)"))
   (check (ok "(define (pick) (if (> (heat) 5) advance retreat)) ((pick))")) (check (ok "((let ((f advance)) f))")))
@@ -317,27 +323,27 @@
 (flet ((said (text) (handler-case (progn (l:parse text) nil) (l:pilot-error (e) (l:pilot-error-text e)))))
   (check (string= "ready? needs 1 input, like (ready? boosters)." (said "(ready?)")))
   (check (search "like (distance rival)." (said "(distance)")))
-  (check (search "whole numbers" (said "(when (< (heat) 0.5) (fire))")))
+  (check (search "whole numbers" (said "(when (< (heat) 0.5) (fire right-arm))")))
   (loop for (word . rest) in l:+vocabulary+ for least = (third rest)
         when (and least (plusp least) (not (member word '("macro" "state" "define") :test #'string=))) do (check (search (format nil "(~a " word) (said (format nil "(~a)" word))))))
 (dolist (r la:+rivals+) (check (<= 20 (length (la:rival-hint r)) 100)))
 ;;; Every pellet that can hit is counted as a shot.
 (dolist (r la:+rivals+)
-  (let ((f (s:play (l:parse "(fire) (circle right)") (l:parse "(advance) (fire)") 2 :specs (list (p:spec-of (p:fit p:+basic+ "scatter")) (p:spec-of (la:rival-build r))))))
+  (let ((f (s:play (l:parse "(fire right-arm) (circle right)") (l:parse "(advance) (fire right-arm)") 2 :specs (list (p:spec-of (p:fit p:+basic+ "scatter")) (p:spec-of (la:rival-build r))))))
     (let ((text (first (b:report f)))) (check (<= (parse-integer text :junk-allowed t) (parse-integer text :start (+ 8 (search "of your " text)) :junk-allowed t))))))
 ;;; Losing to a short gun says how short it is.
 (let* ((build (la:rival-build (la:find-rival "hammer")))
-       (f (s:play (l:parse "(advance) (when (< (heat) 70) (fire))") (l:parse "(advance) (fire)") 5 :specs (list (p:spec-of p:+basic+) (p:spec-of build)))))
+       (f (s:play (l:parse "(advance) (when (< (heat) 70) (fire right-arm))") (l:parse "(advance) (fire right-arm)") 5 :specs (list (p:spec-of p:+basic+) (p:spec-of build)))))
   (check (find-if (lambda (line) (search "They only reach 19 m, and yours reach 121." line)) (b:report f))))
 ;;; A rule that never acted is named, and so is the clock.
-(let ((f (s:play (l:parse "(circle right) (define (hop) (boost up)) (when (> (distance rival) 500) (hop) (dodge left)) (when (> (heat) 200) (fire))") (l:parse "(retreat)") 3)))
+(let ((f (s:play (l:parse "(circle right) (define (hop) (boost up)) (when (> (distance rival) 500) (hop) (dodge left)) (when (> (heat) 200) (fire right-arm))") (l:parse "(retreat)") 3)))
   (let ((text (format nil "~{~a~%~}" (b:report f))))
-    (check (search "Time ran out after 75 s. You both had as much armor left" text)) (check (search "(boost up) on line 1 and (dodge left) on line 1 never did anything." text))
+    (check (search "Time ran out after 75 s. You were both hurt as much" text)) (check (search "(boost up) on line 1 and (dodge left) on line 1 never did anything." text))
     (check (search "You never fired." text)) (check (not (search "(circle right)" text)))))
 ;;; Bench
 (let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))) (programs (merge-pathnames "programs/rivals/" (uiop:getcwd))))
   (flet ((fresh () (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))
-         (open* (&optional (starter "(fire)")) (b:open-bench :starter starter :programs programs :directory dir))
+         (open* (&optional (starter "(fire right-arm)")) (b:open-bench :starter starter :programs programs :directory dir))
          (put (name text) (ensure-directories-exist dir) (with-open-file (o (merge-pathnames name dir) :direction :output :if-exists :supersede) (write-string text o))))
     (fresh)
     (let ((b (open* (file "first-steps"))))
@@ -347,14 +353,14 @@
       (b:edit b "(oops" 5) (check (b:bench-problem b)) (check (null (b:fight b))) (check (b:stale-p b))
       (b:undo b) (check (null (b:bench-problem b))) (b:redo b) (check (b:bench-problem b)) (b:undo b)
       (b:refit b "missile") (check (equal p:+basic+ (b:bench-build b)))   ; not won yet
-      (b:edit b "(cond ((> (distance rival) 12) (advance)) (else (circle right))) (when (< (off-aim) 25) (fire))" 0)
+      (b:edit b "(cond ((> (distance rival) 12) (advance)) (else (circle right))) (when (< (off-aim) 25) (fire right-arm))" 0)
       (b:seek b 40) (b:fight-on b) (check (eql 40 (b:bench-joined b))) (check (not (b:beaten-p b)))
       (b:new-start b) (check (not (b:beaten-p b))) (b:fight b) (check (<= (b:rounds-won b) 1)) (loop until (b:beaten-p b) repeat 15 do (b:new-start b))
       (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey") (b:bench-prizes b) :test #'string=)))
       (check (= 100 (reduce #'+ (subseq (b:try-many b) 0 3)))) (check (= 4 (length (b:bench-score b)))) (b:edit b (format nil "~a " (b:bench-text b)) 0) (check (= 6 (length (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
       (when (b:bench-lost b) (check (= (length (b:bench-lost b)) (- 100 (first (b:bench-score b))))) (check (b:watch-loss b)) (check (not (eql 0 (s:fight-winner (b:bench-fight b))))) (check (<= 1000 (b:bench-seed b) 1099)))
       ;; Marks: the least words, weight and time of any mech that wins most starts. They are kept with their programs.
-      (check (= 4 (b:word-count (format nil "; two words (here)~%(when x ; no~% (fire))(launch)"))))
+      (check (= 5 (b:word-count (format nil "; two words (here)~%(when x ; no~% (fire))(fire left-shoulder)"))))
       (let ((text (b:bench-text b)) (build (b:bench-build b)))
         (b:edit b "(cond ((> (distance rival) 12) (advance)) (else (circle right))) (when (< (off-aim) 25) (fire))" 0)
         (let* ((wins (first (b:try-many b))) (first (b:marks-of b "orbit")))
@@ -368,7 +374,7 @@
       (check (equal "orbit" (car (first (b:try-ladder b))))) (check (= 1 (length (b:bench-sweep b)))) (check (= 1 (b:bench-whole b)))
       ;; A new part, a new word, and what happens when it goes.
       (check (null (b:rebuilt-p b))) (b:refit b "skater") (check (b:rebuilt-p b)) (check (null (b:fight-on b))) (check (b:fight b)) (check (b:bench-prizes b)) (b:prizes-seen b) (check (null (b:bench-prizes b)))
-      (b:edit b "(move (spot rival back 8)) (fire)" 0) (check (b:bench-problem b)) (b:refit b "survey") (check (null (b:bench-problem b)))
+      (b:edit b "(move (spot rival back 8)) (fire right-arm)" 0) (check (b:bench-problem b)) (b:refit b "survey") (check (null (b:bench-problem b)))
       (b:refit b "survey") (check (b:bench-problem b)) (b:refit b "survey")
       (b:choose b "hammer") (check (string= "HAMMER" (b:rival-name b))) (check (b:fight b))
       ;; Everything comes back, and so does the program that won.
@@ -380,7 +386,7 @@
     ;; Cards: the same mech again, and one from somebody else.
     (let ((b (open*)))
       (check (null (b:cards b))) (b:choose b "orbit") (b:edit b "; Night Owl, second try
-(fire)" 0)
+(fire right-arm)" 0)
       (let ((card (b:make-card b)))
         (check (string= "NIGHT-OWL" (la:rival-name card))) (check (string= (la:rival-id card) (la:rival-id (b:make-card b)))) (check (= 1 (length (b:cards b))))
         (b:edit b "; Night Owl
@@ -389,11 +395,11 @@
           (b:choose b "card/night-owl") (check (b:beaten-p b)) (check (b:fight b)) (loop repeat 3 do (b:new-start b)) (check (b:try-many b))
           (check (equal beaten (b:bench-beaten b))) (check (equal owned (b:bench-owned b))) (check (null (b:bench-prizes b)))) ; nothing to win
         (check (string= "card/night-owl" (b:rival-id (open*)))) (check (= 2 (length (b:try-cards b))))
-        (check (null (b:use-card b card))) (check (search "(fire)" (b:bench-text b)))
+        (check (null (b:use-card b card))) (check (search "(fire right-arm)" (b:bench-text b)))
         ;; In a league every fight is won once, or by nobody, and the same league ends the same way.
         (flet ((table () (let ((league (b:start-league b))) (loop until (b:league-done-p league) do (b:league-step league)) (check (= 1 (b:league-share league))) (check (<= (+ (b:league-total league 0) (b:league-total league 1)) b:+bout+)) (b:league-wins league))))
           (check (equalp (table) (table))))))
-    (put "cards/friend.lisp" (format nil ";parts: rail obsidian~%; Hello.~%(fire)~%")) (put "cards/junk.lisp" "hello") (put "cards/broken.lisp" (format nil ";; parts:~%(launch)"))
+    (put "cards/friend.lisp" (format nil ";parts: rail obsidian~%; Hello.~%(fire)~%")) (put "cards/junk.lisp" "hello") (put "cards/broken.lisp" (format nil ";; parts:~%(fire left-shoulder)"))
     (put "cards/odd.lisp" (format nil ";parts: walker walker zork~%(fire)"))
     (let* ((b (open*)) (cards (b:cards b)) (friend (find "FRIEND" cards :key #'la:rival-name :test #'string=)))
       (check (= 4 (length cards))) (check (null (b:card-problem friend))) (check (b:card-problem (find "BROKEN" cards :key #'la:rival-name :test #'string=)))
@@ -401,23 +407,34 @@
     ;; When a card goes away, the game starts with the first rival again.
     (delete-file (merge-pathnames "cards/friend.lisp" dir)) (check (string= "orbit" (b:rival-id (open*))))
     ;; Advice names a part only if it can be had.
-    (let ((b (open* "(advance) (fire) (dodge left)"))) (b:edit b "(advance) (fire) (dodge left)" 0) (b:choose b "orbit") (b:fight b)
+    (let ((b (open* "(advance) (fire right-arm) (dodge left)"))) (b:edit b "(advance) (fire right-arm) (dodge left)" 0) (b:choose b "orbit") (b:fight b)
       (let ((advice (b:advice b))) (check (or (null advice) (stringp advice)))))
     ;; Nonsense in the save is dropped.
     (put "garage.txt" (format nil "rival zork~%beaten orbit zork~%build steel walker~%extra zork missile~%what is this~%"))
     (let ((b (open*))) (check (equal p:+basic+ (b:bench-build b))) (check (string= "orbit" (b:rival-id b))) (check (member "missile" (b:bench-owned b) :test #'string=)))
     ;; A player from before the garage keeps the program and gets the parts it needs. The old files stay.
-    (loop for (text . parts) in '(("(when missile (jump)) (move (beyond pillar rival 4)) (launch)" "oracle" "survey" "missile" "brass") ("(when missile (jump))" "hound") ("(when (clear? rival) (fire))" "bat")
-                                  ("(move (least distance (keep clear? pillars)))" "bat" "sorter" "brass") ("(fire)")) do
+    (loop for (text . parts) in '(("(when missile (jump)) (move (beyond pillar rival 4)) (fire left-shoulder)" "oracle" "survey" "missile" "brass") ("(when missile (jump))" "hound") ("(when (clear? rival) (fire right-arm))" "bat")
+                                  ("(move (least distance (keep clear? pillars)))" "bat" "sorter" "brass") ("(fire right-arm)")) do
       (fresh) (put "pilot.lisp" text) (put "beaten.txt" "orbit")
       (let ((b (open*))) (check (null (b:bench-problem b))) (check (null (b:buildable-p b))) (check (b:beaten-p b "orbit"))
         (check (null (set-exclusive-or parts (set-difference (b:bench-build b) p:+basic+ :test #'string=) :test #'string=)))))
+    ;; A save from before the four mounts is turned into the present language once, and a copy of it stays.
+    (fresh) (put "pilot.lisp" (format nil "; the rack~%(fire) (launch)~%(when (ready? rack) (fire cannon missile))~%"))
+    (put "garage.txt" (format nil "rival hammer~%beaten orbit kite~%build skater steel auto missile comet eye fan tin survey~%"))
+    (let ((b (open*)))
+      (check (string= (b:bench-text b) (format nil "; the rack~%(fire right-arm) (fire left-shoulder)~%(when (ready? left-shoulder) (fire right-arm missile))~%")))
+      (check (equal '("skater" "steel" "hand" "auto" "missile" "none" "comet" "eye" "fan" "cell" "tin" "solo" "survey") (b:bench-build b)))
+      (check (string= "hammer" (b:rival-id b))) (check (b:beaten-p b "kite"))
+      (check (search "(launch)" (b:read-text (merge-pathnames "before-mounts/pilot.lisp" dir)))) (check (search "auto missile" (b:read-text (merge-pathnames "before-mounts/garage.txt" dir))))
+      (check (search "language 2" (b:read-text (merge-pathnames "garage.txt" dir))))
+      ;; The second time there is nothing to turn.
+      (b:edit b "(fire) " 0) (b:save b) (let ((again (open*))) (check (string= "(fire)" (string-trim '(#\Space #\Newline) (b:bench-text again)))) (check (equal (b:bench-build b) (b:bench-build again)))))
     (fresh)
     (let ((old (format nil "; Keep distance here~%(cond ((> distance 12) (advance)) (else ()))~%(when (and (not missile) (< rival-heat heat)) (fire))~%")))
       (put "program.lisp" old)
       (let ((up (open*)))
         (check (null (b:bench-problem up)))
-        (check (string= (b:bench-text up) (format nil "; Keep distance here~%(cond ((> (distance rival) 12) (advance)) (else ()))~%(when (and (not (distance missile)) (< (heat rival) (heat))) (fire))~%")))
+        (check (string= (b:bench-text up) (format nil "; Keep distance here~%(cond ((> (distance rival) 12) (advance)) (else ()))~%(when (and (not (distance missile)) (< (heat rival) (heat))) (fire right-arm))~%")))
         (b:save up) (check (string= old (b:read-text (merge-pathnames "program.lisp" dir))))
         (check (probe-file (merge-pathnames "pilot.lisp" dir)))))))
 (format t "~:d checks passed.~%" *checks*)

@@ -73,7 +73,7 @@
       (key #\Space) (go-to v 260) (shot "revised")
       ;; Orders given inside the player's own functions light up the whole way back.
       (let ((text (b:bench-text b)))
-        (b:edit b (format nil "(define (cool?) (< (heat) 70))~%(define (run-round thing side)~%  (move (+ (bearing thing) side)))~%~%(cond~%  ((> (distance rival) 12) (advance))~%  (else (run-round rival right)))~%~%(when (and (cool?) (ready? cannon))~%  (fire))~%") 0)
+        (b:edit b (format nil "(define (cool?) (< (heat) 70))~%(define (run-round thing side)~%  (move (+ (bearing thing) side)))~%~%(cond~%  ((> (distance rival) 12) (advance))~%  (else (run-round rival right)))~%~%(when (and (cool?) (ready? right-arm))~%  (fire right-arm))~%") 0)
         (assert (null (b:bench-problem b))) (press "Fight") (key #\Space) (go-to v 260) (assert (not (guide-p v))) (shot "calls")
         (press "Camera") (press "Camera") (shot "map-pillars") (press "Camera")
         (b:edit b text 0) (setf (typing-p v) nil))
@@ -82,11 +82,11 @@
       (assert (b:beaten-p b)) (key #\Space) (assert (not (over-p v))) (key #xff57) (assert (over-p v)) (shot "won")
       ;; The prizes, the garage and the next rival.
       (assert (b:bench-prizes b)) (press "See the parts") (assert (eq :garage (tab v)))
-      (press "Slab") (assert (string= "steel" (second (b:bench-build b)))) ; not won: only explained
-      (press "Skater") (press "Survey") (assert (b:rebuilt-p b)) (assert (equal '("survey") (p:build-chips (b:bench-build b)))) (shot "garage")
+      (press "Plate") (press "Slab") (assert (string= "steel" (second (b:bench-build b)))) ; not won: only explained
+      (press "Legs") (press "Skater") (press "Chips") (press "Survey") (assert (b:rebuilt-p b)) (assert (equal '("survey") (p:build-chips (b:bench-build b)))) (shot "garage")
       (press "Rivals") (shot "rivals") (press "KITE") (assert (string= "kite" (b:rival-id b))) (assert (eq :arena (tab v))) (shot "kite")
       (dolist (id '("hammer" "kite" "moth" "hive" "anvil" "magpie" "echo" "eval" "lurker" "furnace" "parallax")) (pushnew id (b:bench-beaten b) :test #'string=))
-      (press "Rivals") (shot "rivals-all") (press "EVAL") (key #\Space) (go-to v 200) (shot "eval")
+      (press "Rivals") (shot "rivals-all") (press "Cellar") (shot "rivals-cellar") (press "EVAL") (key #\Space) (go-to v 200) (shot "eval")
       ;; A card of the present mech, fought and loaded.
       (press "Cards") (press "Make a card") (pump 3) (assert (= 1 (length (b:cards b)))) (press "Try them all") (assert (b:bench-duels b)) (shot "cards")
       (b:edit b (format nil "; Two~%~a" (b:bench-text b)) 0) (press "Make a card") (pump 3) (assert (= 2 (length (b:cards b)))) (press "League") (loop until (b:league-done-p (league v)) repeat 400 do (pump 1)) (assert (b:league-done-p (league v))) (assert (not (moving-p s))) (shot "league")

@@ -1,2 +1,2 @@
-;parts: springer scatter flicker hound
-(circle right) (fire)
+;mech: springer scatter flicker hound
+(circle right) (fire right-arm)

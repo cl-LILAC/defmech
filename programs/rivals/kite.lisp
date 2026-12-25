@@ -16,5 +16,5 @@
 
 ; Mostly the shoulder. The hand only when it is cold.
 (when (and (< (off-aim) 25) (< (heat) 65))
-  (launch)
-  (when (< (heat) 4) (fire)))
+  (fire left-shoulder)
+  (when (< (heat) 4) (fire right-arm)))

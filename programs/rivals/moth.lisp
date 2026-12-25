@@ -10,9 +10,9 @@
 ; Shoot it down. If that fails, be somewhere above it.
 (cond
   ((and missile (< (distance missile) close)) (jump))
-  (missile (fire cannon missile))
-  ((and (< (off-aim) 25) (< (heat) 65)) (fire)))
+  (missile (fire right-arm missile))
+  ((and (< (off-aim) 25) (< (heat) 65)) (fire right-arm)))
 
 (when (and (> (off-aim) 60) (not missile)) (dodge left))
 (when (and (< (off-aim) 25) (< (heat) 55) (< (distance rival) 40))
-  (launch))
+  (fire left-shoulder))

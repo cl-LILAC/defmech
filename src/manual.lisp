@@ -21,7 +21,7 @@
       "(move rival)" "(distance rival)" "rival")
      (("missile") "missile"
       "The nearest missile chasing you, or nil if there is none. A shell aimed at a missile bursts beside it."
-      "(when missile (fire cannon missile))" "(distance missile)" "missile")
+      "(when missile (fire right-arm missile))" "(distance missile)" "missile")
      (("missiles") "missiles"
       "Every missile chasing you, nearest first."
       "(when (> (count missiles) 1) (jump))" "(count missiles)" "missile")
@@ -30,7 +30,7 @@
       "(when (< (distance mine) 6) (move (+ (bearing mine) back)))" "(distance mine)" "mine")
      (("mines") "mines"
       "Every mine your rival has laid, nearest first."
-      "(when (> (count mines) 2) (fire cannon mine))" "(count mines)" "mine")
+      "(when (> (count mines) 2) (fire right-arm mine))" "(count mines)" "mine")
      (("wall") "wall"
       "The nearest point of the arena wall."
       "(when (< (distance wall) 6) (move (spot wall (bearing wall me) 20)))" "(distance wall)" "wall")
@@ -45,27 +45,27 @@
       "(when (< (distance rival) 12) (retreat))" "(distance rival)" "rival")
      (("bearing") "(bearing thing)  (bearing from to)"
       "Degrees you must turn to face a thing: 0 ahead, 90 right, -90 left. With two, how far the first must turn to face the second."
-      "(when (> (abs (bearing rival me)) 90) (fire))" "(bearing rival)" "rival")
+      "(when (> (abs (bearing rival me)) 90) (fire right-arm))" "(bearing rival)" "rival")
      (("height") "(height)  (height thing)"
       "Metres above the ground. A mech is only above 0 during a jump."
-      "(when (> (height rival) 1) (fire))" "(height rival)" "rival")
+      "(when (> (height rival) 1) (fire right-arm))" "(height rival)" "rival")
      (("speed") "(speed)  (speed thing)"
       "Metres a second."
-      "(when (< (speed rival) 3) (fire rack))" "(speed rival)" "rival")
+      "(when (< (speed rival) 3) (fire left-shoulder))" "(speed rival)" "rival")
      (("course") "(course)  (course thing)"
       "Which way a thing is travelling, in degrees from where it faces. Shells fly 81 metres a second, so this aims ahead."
-      "(fire cannon (spot rival (course rival) (/ (* (speed rival) (distance rival)) 81)))" "(course rival)" "rival")
+      "(fire right-arm (spot rival (course rival) (/ (* (speed rival) (distance rival)) 81)))" "(course rival)" "rival")
      (("clear?") "(clear? thing)  (clear? a b)"
       "True if no pillar stands between you and a thing, or between two things."
-      "(when (clear? rival) (fire))" "(clear? rival)" "rival")
+      "(when (clear? rival) (fire right-arm))" "(clear? rival)" "rival")
      (("heat") "(heat)  (heat rival)"
       "From 0 to 100. At 100 a mech shuts down for 2.5 seconds and cannot turn. A fan cools it by 15 a second."
-      "(when (< (heat) 70) (fire))" "(heat)" "me")
+      "(when (< (heat) 70) (fire right-arm))" "(heat)" "me")
      (("armor") "(armor)  (armor rival)"
       "What is left. A steel plate starts at 100, and nothing is left at 0. Hits from behind take double."
       "(when (< (armor) (armor rival)) (retreat))" "(armor)" "me")
      (("ready?") "(ready? part)"
-      "True if the cannon, rack, boosters or cooler can be used now."
+      "True if a weapon, the boosters or the cooler can be used now. An empty hand or shoulder is never ready."
       "(when (ready? boosters) (boost right))" "(ready? boosters)" "me")
      (("move") "(move direction)"
       "Walk towards a thing, or at an angle from your nose. Sideways is fastest and backwards slowest."
@@ -85,15 +85,21 @@
      (("boosters") "boosters"
       "The part behind boost. Ask whether it is ready."
       "(when (ready? boosters) (boost left))" "(ready? boosters)" "me")
-     (("fire") "(fire)  (fire weapon)  (fire weapon direction)"
-      "Shoot. With no weapon it is the cannon, and with no direction it is your rival. Weapons reach 30 degrees either side of your nose."
-      "(when (< (off-aim) 25) (fire cannon))")
-     (("cannon") "(fire cannon)"
-      "The gun on your right arm. An autocannon fires three shells a second at 7.5 heat each, so firing nonstop overheats you."
-      "(when (< (heat) 70) (fire cannon))" "(ready? cannon)" "me")
-     (("rack") "(fire rack)"
-      "What is on your shoulder. Missiles follow a rival they were aimed at, and otherwise fly straight. Mines drop where you stand."
-      "(when (clear? rival) (fire rack))" "(ready? rack)" "me")
+     (("fire") "(fire)  (fire place)  (fire place direction)"
+      "Shoot. With no place, everything you carry that is ready fires. With no direction it is at your rival. Weapons reach 30 degrees either side of your nose."
+      "(when (< (off-aim) 25) (fire))")
+     (("right-arm") "(fire right-arm)"
+      "What your right hand holds. An autocannon fires three shells a second at 7.5 heat each, so firing nonstop overheats you."
+      "(when (< (heat) 70) (fire right-arm))" "(ready? right-arm)" "me")
+     (("left-arm") "(fire left-arm)"
+      "What your left hand holds. Two guns make twice the heat, so give each its own rule."
+      "(when (< (heat) 40) (fire left-arm))" "(ready? left-arm)" "me")
+     (("left-shoulder") "(fire left-shoulder)"
+      "What sits on your left shoulder. Missiles follow a rival they were aimed at, and otherwise fly straight. Mines drop where you stand."
+      "(when (clear? rival) (fire left-shoulder))" "(ready? left-shoulder)" "me")
+     (("right-shoulder") "(fire right-shoulder)"
+      "What sits on your right shoulder. A mortar bomb comes down on the place you named, a second or two later."
+      "(when (> (distance rival) 12) (fire right-shoulder))" "(ready? right-shoulder)" "me")
      (("vent") "(vent)"
       "Throw off 40 heat at once. A flush cooler can do it every 10 seconds."
       "(when (> (heat) 85) (vent))")
@@ -106,8 +112,7 @@
       "Run around your rival. If one side is going badly, try the other." "(circle right)")
      (("dodge") "(dodge left)  (dodge right)" "Burst sideways past your rival's aim." "(when (> (off-aim) 40) (dodge right))")
      (("jump") "(jump)" "Up to 5 metres high for just over a second. You cannot steer much in the air." "(when (< (distance missile) 12) (jump))")
-     (("launch") "(launch)" "Send a missile at your rival." "(when (and (< (off-aim) 25) (< (heat) 60)) (launch))")
-     (("off-aim") "(off-aim)" "Degrees from your nose to your rival, whichever side it is on." "(when (< (off-aim) 25) (fire))" "(off-aim)" "rival")
+     (("off-aim") "(off-aim)" "Degrees from your nose to your rival, whichever side it is on." "(when (< (off-aim) 25) (fire right-arm))" "(off-aim)" "rival")
      (("nearest") "(nearest things)" "The one closest to you." "(when missiles (turn (nearest missiles)))" "(nearest pillars)" "(nearest pillars)")
      (("behind?") "(behind? a b)" "True if a is at b's back." "(when (behind? rival me) (dodge left))" "(behind? me rival)" "rival")
      (("beyond") "(beyond a b metres)" "The spot past a, as b sees it. Past a pillar, that is where b cannot see you."
@@ -126,10 +131,10 @@
      (("count") "(count things)" "How many there are." "(when (= (count missiles) 0) (advance))" "(count missiles)")
      (("define") "(define (name inputs) ...)  (define name value)"
       "Add a word of your own, at the top of the program. A function costs nothing until you use it. You can redefine words like circle."
-      "(define (cool?) (< (heat) 70)) (when (cool?) (fire))")
+      "(define (cool?) (< (heat) 70)) (when (cool?) (fire right-arm))")
      (("let" "let*") "(let ((name value) ...) ...)"
       "Name values for the forms inside. With let*, a value can use the names before it."
-      "(let ((gap (distance rival))) (when (< 8 gap 15) (fire)))")
+      "(let ((gap (distance rival))) (when (< 8 gap 15) (fire right-arm)))")
      (("lambda") "(lambda (inputs) ...)"
       "A function without a name, to hand to least, most, find or keep, or to your own functions."
       "(move (least (lambda (p) (distance p rival)) pillars))")
@@ -147,10 +152,10 @@
       "(when (= (roll 40) 1) (dodge (if (= (roll 2) 1) left right)))")
      (("macro") "(macro (name inputs) form)"
       "A form of your own. The inputs are put into it as they are written, not worked out first, so they can be orders."
-      "(macro (safely order) (when (< (heat) 70) order)) (safely (fire))")
+      "(macro (safely order) (when (< (heat) 70) order)) (safely (fire right-arm))")
      (("when" "unless") "(when test order ...)  (unless test order ...)"
       "Give the orders only if the test is true. unless gives them only if it is false."
-      "(when (< (heat) 70) (fire))")
+      "(when (< (heat) 70) (fire right-arm))")
      (("if") "(if test this that)"
       "Do this when the test is true, otherwise that."
       "(if (> (distance rival) 15) (advance) (retreat))")
@@ -159,19 +164,19 @@
       "(cond ((> (distance rival) 20) (advance)) (else (circle left)))")
      (("do") "(do order order ...)"
       "Several orders where only one fits. If two orders use the same part, the later one wins."
-      "(if (< (heat) 60) (do (fire) (launch)) (retreat))")
+      "(if (< (heat) 60) (do (fire right-arm) (fire left-shoulder)) (retreat))")
      (("and" "or" "not") "(and a b)  (or a b)  (not a)"
       "Combine tests. and needs all of them, or needs any of them, not turns one around."
-      "(when (and (< (heat) 70) (not missile)) (fire))")
+      "(when (and (< (heat) 70) (not missile)) (fire right-arm))")
      (("<" ">" "<=" ">=" "=") "(< a b)"
       "Compare numbers. The sign comes first: (< (heat) 70) means your heat is less than 70. Three or more must be in order."
-      "(when (< 10 (distance rival) 20) (fire))")
+      "(when (< 10 (distance rival) 20) (fire right-arm))")
      (("+" "-" "*" "/") "(+ a b)"
       "Whole numbers only. Dividing drops the remainder."
-      "(when (< (+ (heat) 20) (heat rival)) (fire))")
+      "(when (< (+ (heat) 20) (heat rival)) (fire right-arm))")
      (("abs" "min" "max") "(abs a)  (min a b)  (max a b)"
       "A number without its sign, the smallest, and the largest."
-      "(when (< (abs (bearing rival)) 25) (fire))" "(abs (bearing rival))" "rival")
+      "(when (< (abs (bearing rival)) 25) (fire right-arm))" "(abs (bearing rival))" "rival")
      (("t" "nil") "t  nil"
       "True and nothing. nil counts as false, and so does asking about something that is not there."
       "(if missile (jump) nil)"))))
@@ -180,9 +185,10 @@
     ("" "missile" "missiles" "mine" "mines")
     ("radar" "distance" "bearing" "height" "speed" "course" "clear?") ("core" "heat" "armor" "ready?" "vent" "cooler")
     ("legs" "move" "turn" "ahead" "left" "right" "back") ("boosters" "boost" "up" "boosters")
-    ("weapons" "fire" "cannon" "rack")
+    ("weapons" "fire" "left-arm" "right-arm")
+    ("" "left-shoulder" "right-shoulder")
     ("library" "advance" "retreat" "circle" "dodge" "jump")
-    ("" "launch" "off-aim" "nearest" "behind?" "beyond" "mod")
+    ("" "off-aim" "nearest" "behind?" "beyond" "mod")
     ("computer" "define" "let" "let*" "lambda" "macro" "if" "when" "unless")
     ("" "cond" "else" "do" "and" "or" "not" "t" "nil" "spot")
     ("" "least" "most" "find" "keep" "count" "abs" "min" "max")

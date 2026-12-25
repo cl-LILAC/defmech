@@ -8,12 +8,23 @@
 
 (defstruct rival id name pilot group arena mood build prizes says yields paint* text) ; PAINT* and TEXT are for cards
 (defun build-from (ids)
-  (let ((build p:+basic+))
-    (dolist (id ids build) (setf build (if (eq :chip (p:part-slot (p:find-part id))) (p:fit-chip build id) (p:fit build id))))))
-(defparameter +groups+ '("The yard" "The works" "The towers" "The cellar"))
+  "The first mech with the parts IDS. The first thing for an arm goes on the right and the second on
+the left; the first thing for a shoulder goes on the left and the second on the right."
+  (let ((build p:+basic+) (arms '(:right-arm :left-arm)) (shoulders '(:left-shoulder :right-shoulder)) (n (length p:+slots+)))
+    ;; A whole mech, slot by slot, is taken as it is.
+    (when (and (>= (length ids) n) (equal (mapcar #'p:slot-kind p:+slots+) (mapcar (lambda (id) (p:part-slot (p:find-part id))) (subseq ids 0 n))))
+      (return-from build-from (copy-list ids)))
+    (dolist (id ids build)
+      (setf build (case (p:part-slot (p:find-part id))
+                    (:chip (p:fit-chip build id))
+                    (:arm (p:fit build id (or (pop arms) :left-arm))) (:shoulder (p:fit build id (or (pop shoulders) :right-shoulder)))
+                    (t (p:fit build id)))))))
+(defparameter +groups+ '("The yard" "The docks" "The works" "The towers" "The cellar"))
 ;; Colours: body, trim, frame, eye, flame.
 (defparameter +paints+
   '(("orbit" (232 92 54) (96 84 92) (66 58 66) (255 214 90) (255 150 70)) ("hammer" (214 168 58) (70 66 70) (58 54 58) (255 96 70) (255 190 80))
+    ("tandem" (68 140 150) (236 208 120) (50 62 70) (255 244 170) (150 230 255)) ("picador" (156 40 62) (238 222 190) (58 40 48) (255 210 120) (255 130 90))
+    ("parabola" (150 132 96) (72 92 84) (62 56 50) (190 255 210) (255 200 120))
     ("kite" (226 226 230) (214 74 78) (78 84 98) (110 200 255) (140 190 255)) ("moth" (118 150 138) (222 214 180) (54 62 66) (255 240 150) (170 255 200))
     ("lurker" (84 104 76) (52 58 52) (44 50 46) (200 255 120) (190 230 120)) ("furnace" (120 52 44) (232 140 52) (48 40 42) (255 170 60) (255 120 40))
     ("parallax" (72 110 178) (232 232 220) (52 58 76) (255 120 120) (130 200 255)) ("hive" (240 186 60) (44 40 44) (62 54 48) (255 90 60) (255 210 90))
@@ -28,6 +39,9 @@
   '(("orbit" "You go left, I go left, and nobody can aim. One of us could turn round.")
     ("hammer" "My pellets give up after twenty metres. I would be sad if you knew that.")
     ("kite" "I walk back as fast as you walk forward. Good thing you never use those boosters.")
+    ("tandem" "Two guns, twice the heat. I never look at the dial. Should I?")
+    ("picador" "My spike is as long as it is. Walking backwards as fast as I walk forwards would be cowardly.")
+    ("parabola" "I work out where you are walking to. People who never change their mind make it so easy.")
     ("moth" "Missiles I can hear coming. Little shells, not so much.")
     ("lurker" "I only look out when my missile is ready. Please do not be standing there.")
     ("furnace" "Come closer, stay in front of me. Never move sideways. That is how I like it.")
@@ -41,16 +55,19 @@
 (defparameter +targets+
   '(("orbit" 2 45 90)
     ("hammer" 1 45 120)
-    ("kite" 3 70 150)
+    ("tandem" 5 45 130)
+    ("picador" 5 45 70)
+    ("parabola" 5 50 95)
+    ("kite" 4 70 150)
     ("moth" 3 60 155)
-    ("lurker" 7 75 295)
+    ("lurker" 6 75 295)
     ("furnace" 1 55 125)
     ("parallax" 3 80 225)
-    ("hive" 3 45 175)
+    ("hive" 2 45 175)
     ("anvil" 3 50 150)
-    ("magpie" 5 85 285)
-    ("echo" 15 90 350)
-    ("eval" 30 65 285)))
+    ("magpie" 4 85 285)
+    ("echo" 14 90 350)
+    ("eval" 26 65 285)))
 (defun rival-targets (rival) (rest (assoc (rival-id rival) +targets+ :test #'string=)))
 (defun rival-hint (rival) (second (assoc (rival-id rival) +hints+ :test #'string=)))
 ;; Mood is the light in the arena. SAYS is before the fight and YIELDS after losing.
@@ -68,36 +85,45 @@
      ("kite" "Sable" 0 "flat" :dawn ("missile" "comet") ("missile" "comet")
       "You will not touch me, and I will not stop shooting."
       "The wall. It is always the wall.")
-     ("moth" "Ilse" 1 "ring" :night ("hound" "springer" "flicker" "missile" "brass") ("hound" "springer" "flicker")
+     ("tandem" "Dee" 1 "flat" :noon ("auto" "carbine" "brass") ("carbine")
+      "One for you, and one more for you."
+      "Both hands empty. I did not think that could happen.")
+     ("picador" "Inez" 1 "ring" :dusk ("lance" "auto" "skater" "comet") ("lance")
+      "Shooting is for people who are afraid to say hello."
+      "You would not let me come close. I only wanted to talk.")
+     ("parabola" "Quill" 1 "grove" :fog ("mortar" "oracle" "brass" "survey" "sorter") ("mortar")
+      "A wall is only a wall if you think in straight lines."
+      "You never stood where I was aiming. How did you know?")
+     ("moth" "Ilse" 2 "ring" :night ("hound" "springer" "flicker" "missile" "brass") ("hound" "springer" "flicker")
       "Do throw something at me."
       "I was watching your hands and not your feet.")
-     ("lurker" "Tamsin" 1 "grove" :fog ("bat" "brass" "survey" "sorter" "missile") ("bat" "sorter")
+     ("lurker" "Tamsin" 2 "grove" :fog ("bat" "brass" "survey" "sorter" "missile") ("bat" "sorter")
       "I am not here."
       "All right. I was here.")
-     ("furnace" "Ruk" 1 "gate" :ember ("slab" "fins" "brass") ("slab" "fins" "flush")
+     ("furnace" "Ruk" 2 "gate" :ember ("slab" "fins" "brass") ("slab" "fins" "flush")
       "You will melt before I do."
       "Hm. Warm in here.")
-     ("parallax" "Odile" 2 "spine" :noon ("rail" "brass" "memory" "survey" "slab") ("rail" "memory")
+     ("parallax" "Odile" 3 "spine" :noon ("rail" "brass" "memory" "survey" "slab") ("rail" "memory")
       "I do not aim at you. I aim at where you will be."
       "You were not where you were going to be.")
-     ("hive" "Juniper" 2 "yard" :dawn ("swarm" "glass" "sorter" "survey" "oracle") ("swarm" "glass" "foil")
+     ("hive" "Juniper" 3 "yard" :dawn ("swarm" "glass" "sorter" "survey" "oracle") ("swarm" "glass" "foil")
       "One is a gift. Four is a conversation."
       "You counted. Nobody counts.")
-     ("anvil" "Marl" 2 "flat" :storm ("treads" "turtle" "missile" "brass" "macro" "survey" "oracle") ("treads" "turtle" "macro")
+     ("anvil" "Marl" 3 "flat" :storm ("treads" "turtle" "missile" "brass" "macro" "survey" "oracle") ("treads" "turtle" "macro")
       "Walk around me. Go on. See if there is a soft side."
       "There was no soft side. You just kept hitting.")
-     ("magpie" "Pim" 3 "grove" :dusk ("mines" "glass" "dice" "memory" "survey" "flicker" "oracle" "fins") ("mines" "dice")
+     ("magpie" "Pim" 4 "grove" :dusk ("mines" "glass" "dice" "memory" "survey" "flicker" "oracle" "fins") ("mines" "dice")
       "Mind your step! No, not that one."
       "Now who is going to pick all these up?")
-     ("echo" "Ash" 3 "ring" :night ("oracle" "glass" "memory" "sorter" "survey" "missile" "flush" "turtle") ("oracle")
+     ("echo" "Ash" 4 "ring" :night ("oracle" "glass" "memory" "sorter" "survey" "missile" "flush" "turtle") ("oracle")
       "Do that again. I was not ready. Now I am."
       "I remember every one of them. I will remember this one too.")
-     ("eval" "nobody" 3 "spine" :void ("obsidian" "macro" "memory" "sorter" "survey" "dice" "oracle" "flush" "rail" "swarm" "treads" "slab") ("obsidian")
+     ("eval" "nobody" 4 "spine" :void ("obsidian" "macro" "memory" "sorter" "survey" "dice" "oracle" "flush" "rail" "swarm" "treads" "slab") ("obsidian")
       "NO PILOT FOUND. EVALUATING."
       "=> NIL"))))
 (defun make-card (name build text)
   "A rival out of a file. Its place, light and colours follow from its name, so it always looks the same."
-  (let* ((n (reduce (lambda (a c) (mod (+ (* 31 a) (char-code c)) 65521)) name :initial-value 7)) (stage (nth (mod n 12) +rivals+)))
+  (let* ((n (reduce (lambda (a c) (mod (+ (* 31 a) (char-code c)) 65521)) name :initial-value 7)) (stage (nth (mod n (length +rivals+)) +rivals+)))
     (make-rival :id (format nil "card/~a" name) :name (string-upcase name) :pilot "A card" :group 0 :arena (rival-arena stage) :mood (rival-mood stage)
                 :build build :prizes '() :says "" :yields "" :paint* (nth (mod (floor n 12) 12) +paints+) :text text)))
 (defun card-p (rival) (and (rival-text rival) t))

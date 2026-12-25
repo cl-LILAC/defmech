@@ -8,4 +8,4 @@
   (else                    (circle left)))
 
 (when (and (lined-up?) (< (heat) 50))
-  (fire))
+  (fire right-arm))

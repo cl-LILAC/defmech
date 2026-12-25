@@ -35,6 +35,8 @@
    (fresh :initform nil :accessor fresh)         ; parts just won, marked in the garage
    (dealt :initform nil :accessor dealt) (leaf :initform 0 :accessor leaf) ; what the last card button did, and the page of cards
    (looking :initform "walker" :accessor looking) ; the part explained in the garage
+   (group-shown :initform nil :accessor group-shown) ; the group the list of rivals shows, or NIL for the present rival's
+   (garage-slot :initform :legs :accessor garage-slot) ; the place whose parts the garage lists
    (reading :initform 0 :accessor reading) (over :initform nil :accessor over) ; scroll of the rival's program, and where the pointer is
    (word :initform "distance" :accessor word)   ; the manual's open page
    (camera :initform :side :accessor camera) (turn :initform 0f0 :accessor turn)
@@ -147,7 +149,7 @@
   (ui-invalidate v))
 (defun current-orders (b who) (aref (s:frame-orders (b:now b)) who))
 (defun main-order (orders)
-  (and orders (or (l:orders-move orders) (l:orders-boost orders) (l:orders-rack orders) (first (l:orders-list orders)))))
+  (and orders (or (l:orders-move orders) (l:orders-boost orders) (first (l:orders-list orders)))))
 (defun edit-cause (v)
   "Put the caret on the order the mech is following now."
   (let* ((b (bench v)) (order (main-order (current-orders b 0))) (node (and order (l:shown-node order))))
@@ -321,8 +323,8 @@
                             (ty (max (+ y 4) (min (- (+ y h) 20) (- sy 18)))))
                        (canvas-fill-rect c (- tx 4) (1- ty) (+ wide 8) 18 #x100e15c0)
                        (put v c tx ty rgba text))))))
-        ;; A cross where the cannon aims, if that is a place and not a thing. It shows whether a prediction is any good.
-        (let* ((orders (current-orders b 0)) (order (and orders (l:orders-cannon orders))) (to (and order (l:order-toward order))))
+        ;; A cross where each weapon aims, if that is a place and not a thing. It shows whether a prediction is any good.
+        (dolist (to (let ((orders (current-orders b 0))) (and orders (remove-duplicates (loop for order across (l:orders-fire orders) when order collect (l:order-toward order))))))
           (when (and (sp:thing-p to) (eq :spot (sp:thing-name to)))
             (multiple-value-bind (px py) (place (sp:thing-x to) (sp:thing-y to) (+ (sp:thing-z to) (sp:thing-middle to)))
               (when px

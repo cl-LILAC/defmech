@@ -16,6 +16,7 @@ B if B is a rival, unless ARENA is set in the environment.
   answers [COUNT]                every answer in tests/answers against its rival
   search RIVAL [TRIES] [SEED]    random sensible mechs from the parts a player can have
                                  by then: how many win, and the best ones
+  usage [TRIES] [SEED]           how much each part helps a random sensible mech, and where
   marks RIVAL [ROUNDS] [SEED]    evolve the shortest, lightest and quickest winner, to
                                  set the targets in src/ladder.lisp
   gauntlet A [COUNT]             A against every rival in turn
@@ -136,22 +137,22 @@ Pictures go to build/bench/.
 (defun random-program ()
   "The sort of program a player might write after an evening with the game."
   (let* ((far (pick 12 14 18 24 30)) (near (pick 0 0 6 8 12 20)) (side (pick "left" "right"))
-         (hide (pick nil nil nil "(> (heat) 45)" "(> (heat) 65)" "(not (ready? rack))" "(not (ready? cannon))"))
+         (hide (pick nil nil nil "(> (heat) 45)" "(> (heat) 65)" "(not (ready? left-shoulder))" "(not (ready? right-arm))"))
          (clear (pick nil t)) (range (pick 60 60 30 18 13)) (hot (pick 45 60 70 80 90)))
     (format nil "(cond~@[ (~a (move (beyond pillar rival 4)))~] ((> (distance rival) ~d) (move (+ (bearing rival) ~d))) ((< (distance rival) ~d) (move (+ (bearing rival) ~d))) (else (circle ~a)))~%~@[~a~%~]~@[~a~%~](when (and (< (off-aim) 25) (< (distance rival) ~d) (< (heat) ~d)~:[~; (clear? rival)~]) (fire))~@[~%~a~]"
             hide far (pick 0 15 35 50 -35) near (pick 180 150 135 110 -140) side
             (pick nil nil "(when (> (off-aim) 40) (dodge right))" "(when (< (distance rival) 8) (dodge left))" "(when (< 14 (distance rival) 30) (boost rival))" "(when (= (roll 40) 1) (dodge left))")
-            (pick nil "(when (< (distance missile) 12) (jump))" "(when (< (distance missile) 10) (dodge right))" "(when missile (fire cannon missile))" "(when (< (distance mine) 6) (move (+ (bearing mine) back)))" "(when (> (heat) 75) (vent))")
+            (pick nil "(when (< (distance missile) 12) (jump))" "(when (< (distance missile) 10) (dodge right))" "(when missile (fire right-arm missile))" "(when (< (distance mine) 6) (move (+ (bearing mine) back)))" "(when (> (heat) 75) (vent))")
             range hot clear
-            (pick nil (format nil "(when (and (< (off-aim) 25) (< (heat) ~d)~:[~; (clear? rival)~]) (launch))" (pick 45 60 75) clear) (format nil "(when (< (distance rival) ~d) (fire rack))" (pick 12 25))))))
+            (pick nil (format nil "(when (and (< (off-aim) 25) (< (heat) ~d)~:[~; (clear? rival)~]) (fire left-shoulder))" (pick 45 60 75) clear) (format nil "(when (< (distance rival) ~d) (fire left-shoulder))" (pick 12 25))))))
 (defun random-build (parts)
-  (flet ((some-of (slot) (let ((all (remove-if-not (lambda (id) (eq slot (p:part-slot (p:find-part id)))) parts))) (and all (nth (random (length all)) all)))))
-    (let ((build (mapcar #'some-of p:+slots+))) (loop repeat 3 for chip = (some-of :chip) do (when (and chip (not (member chip build :test #'string=))) (setf build (p:fit-chip build chip)))) build)))
+  (flet ((some-of (slot) (let ((all (remove-if-not (lambda (id) (eq (p:slot-kind slot) (p:part-slot (p:find-part id)))) parts))) (and all (nth (random (length all)) all)))))
+    (let ((build p:+basic+)) (dolist (slot p:+slots+) (setf build (p:fit build (some-of slot) slot))) (loop repeat 3 for chip = (some-of :chip) do (when (and chip (not (member chip build :test #'string=))) (setf build (p:fit-chip build chip)))) build)))
 (defun search-command (rival &optional (tries "1500") (seed "1"))
   (let* ((*random-state* (sb-ext:seed-random-state (parse-integer seed))) (foe (fighter rival)) (parts (la:reachable (fighter-rival foe))) (tries (parse-integer tries))
          (all (loop with found = '() while (< (length found) tries) do
            (let* ((text (random-program)) (build (random-build parts)) (program (and (null (p:problem-with build)) (ignore-errors (l:parse text (lambda (w) (p:missing w build)))))))
-             (when program (push (make-fighter :name (format nil "~{~a~^,~}" (remove-if (lambda (id) (member id p:+basic+ :test #'string=)) build)) :program program :spec (p:spec-of build)) found)))
+             (when program (push (make-fighter :name (format nil "~{~a~^,~}" build) :program program :spec (p:spec-of build)) found)))
                     finally (return (coerce found 'vector))))
          (scores (spread tries (lambda (i) (let ((w (wins (aref all i) foe 10))) (cons w i)))))
          (best (subseq (sort (copy-seq scores) #'> :key #'car) 0 12))
@@ -160,6 +161,31 @@ Pictures go to build/bench/.
             (/ (count-if (lambda (s) (>= (car s) 5)) scores) tries 0.01) (/ (count-if (lambda (s) (>= (car s) 9)) scores) tries 0.01))
     (loop for (w . i) across (subseq final 0 (parse-integer (or (uiop:getenv "BEST") "1")))
           do (format t "  ~d in 100 with ~a~%~a~%" w (fighter-name (aref all i)) (l:program-source (fighter-program (aref all i)))))))
+
+;;; Which parts matter
+(defun usage-command (&optional (tries "60") (seed "1"))
+  "Random sensible mechs out of every part there is, against every rival. For each part: how much
+more often a mech with it wins than one without, over all rivals, and against the rival where it
+helps most and least. A part that helps nowhere is dead weight. One that helps everywhere leaves no choice."
+  (let* ((*random-state* (sb-ext:seed-random-state (parse-integer seed))) (tries (parse-integer tries)) (ids (mapcar #'p:part-id p:+parts+))
+         (mechs (loop with found = '() while (< (length found) tries) do
+                  (let* ((text (random-program)) (build (random-build ids)) (program (and (null (p:problem-with build)) (ignore-errors (l:parse text (lambda (w) (p:missing w build)))))))
+                    (when program (push (cons build (make-fighter :name "" :program program :spec (p:spec-of build))) found)))
+                      finally (return (coerce found 'vector))))
+         (rivals (mapcar #'la:rival-id la:+rivals+)) (foes (mapcar #'fighter rivals)) (fights 6)
+         (scores (spread (* tries (length rivals)) (lambda (i) (multiple-value-bind (r m) (floor i tries) (wins (cdr (aref mechs m)) (nth r foes) fights)))))
+         (rows '()))
+    (flet ((lift (id r)                 ; in points of 100
+             (let ((with 0) (n 0) (without 0) (m 0))
+               (dotimes (i tries) (let ((w (if r (aref scores (+ i (* r tries))) (loop for k below (length rivals) sum (aref scores (+ i (* k tries))))))) (if (member id (car (aref mechs i)) :test #'string=) (setf with (+ with w) n (1+ n)) (setf without (+ without w) m (1+ m)))))
+               (values (if (or (zerop n) (zerop m)) 0 (round (* 100 (- (/ with n) (/ without m))) (* fights (if r 1 (length rivals))))) n))))
+      (dolist (id ids)
+        (multiple-value-bind (all n) (lift id nil)
+          (let ((each (loop for r below (length rivals) collect (cons (lift id r) (nth r rivals)))))
+            (push (list id n all (first (sort (copy-list each) #'> :key #'car)) (first (sort (copy-list each) #'< :key #'car))) rows))))
+      (format t "~d mechs, ~d fights each against ~d rivals. Points of 100 that a mech wins more often with the part.~%~12a ~5a ~5a  ~18a ~18a~%" tries fights (length rivals) "part" "on" "all" "best against" "worst against")
+      (loop for (id n all best worst) in (sort rows #'> :key #'third)
+            do (format t "~12a ~5d ~5@d  ~4@d ~13a ~4@d ~13a~:[~;  never helps~]~:[~;  always helps~]~%" id n all (car best) (cdr best) (car worst) (cdr worst) (<= (car best) 3) (>= (car worst) 3))))))
 
 ;;; Words
 (defun event-words (e a b)
@@ -263,7 +289,7 @@ Pictures go to build/bench/.
                                                     (picture (film (play us foe 3) foe) tick (view view))))) 'list))
     (format t "In reading order: ~{~a ~}~%" (mapcar #'la:rival-id la:+rivals+))))
 (defun golden-pictures ()
-  (let* ((busy "(cond ((> (off-aim) 40) (dodge left)) ((< (distance missile) 15) (jump)) (else (circle right))) (when missile (fire cannon missile)) (unless missile (fire)) (launch)")
+  (let* ((busy "(cond ((> (off-aim) 40) (dodge left)) ((< (distance missile) 15) (jump)) (else (circle right))) (when missile (fire right-arm missile)) (unless missile (fire right-arm)) (fire left-shoulder)")
          (film (k:make-film* (s:play (l:parse busy) (fighter-program (fighter "orbit")) 7))) (end (s:fight-end (k:film-fight film))))
     (coerce (spread 12 (lambda (i) (picture film (if (= i 11) end (floor (* i end) 11)) (if (evenp i) :side :chase)))) 'list)))
 (defun golden-command (what)
@@ -287,10 +313,10 @@ Pictures go to build/bench/.
     (pick (format nil "(circle ~a)" side) "(advance)" "(retreat)" (format nil "(move (+ (bearing rival) ~d))" a) (format nil "(if (> (distance rival) ~d) (advance) (circle ~a))" n side)
           (format nil "(if (> (distance rival) ~d) (advance) (retreat))" n) (format nil "(if (> (distance rival) ~d) (advance) (move (+ (bearing rival) ~d)))" n a)
           (format nil "(when (< (distance wall) ~d) (move (+ (bearing wall) ~d)))" (pick 4 6 8) a)
-          "(fire)" (format nil "(when (< (heat) ~d) (fire))" hot) (format nil "(when (and (< (heat) ~d) (< (off-aim) ~d)) (fire))" hot (pick 10 20 30)) (format nil "(when (< (distance rival) ~d) (fire))" n)
-          "(launch)" (format nil "(when (< (heat) ~d) (launch))" hot) (format nil "(when (> (heat) ~d) (vent))" hot) (format nil "(boost ~a)" side) (format nil "(dodge ~a)" side) "(boost rival)" "(jump)"
+          "(fire right-arm)" (format nil "(when (< (heat) ~d) (fire right-arm))" hot) (format nil "(when (and (< (heat) ~d) (< (off-aim) ~d)) (fire right-arm))" hot (pick 10 20 30)) (format nil "(when (< (distance rival) ~d) (fire right-arm))" n)
+          "(fire left-shoulder)" (format nil "(when (< (heat) ~d) (fire left-shoulder))" hot) (format nil "(when (> (heat) ~d) (vent))" hot) (format nil "(boost ~a)" side) (format nil "(dodge ~a)" side) "(boost rival)" "(jump)"
           (format nil "(when (< (distance missile) ~d) (jump))" n) (format nil "(when (< (distance missile) ~d) (dodge ~a))" n side) (format nil "(when (> (heat) ~d) (move (beyond pillar rival 4)))" hot)
-          (format nil "(fire cannon (spot rival (course rival) (/ (* (speed rival) (distance rival)) ~d)))" (pick 60 81 100 160)))))
+          (format nil "(fire right-arm (spot rival (course rival) (/ (* (speed rival) (distance rival)) ~d)))" (pick 60 81 100 160)))))
 (defun nudge (text)
   "TEXT with one of its numbers changed."
   (let ((spots (loop for i from 1 below (length text) when (and (digit-char-p (char text i)) (char= #\Space (char text (1- i)))) collect i)))
@@ -305,7 +331,8 @@ Pictures go to build/bench/.
           (1 (when (rest lines) (setf lines (append (subseq lines 0 at) (nthcdr (1+ at) lines)))))
           (2 (setf lines (substitute (a-statement) (nth at lines) lines :count 1)))
           ((3 4) (setf lines (substitute (nudge (nth at lines)) (nth at lines) lines :count 1)))
-          (t (let ((part (nth (random (length p:+parts+)) p:+parts+))) (setf build (if (eq :chip (p:part-slot part)) (p:fit-chip build (p:part-id part)) (p:fit build (p:part-id part)))))))))
+          (t (let ((part (nth (random (length p:+parts+)) p:+parts+))) (setf build (if (eq :chip (p:part-slot part)) (p:fit-chip build (p:part-id part))
+                                                                                    (p:fit build (p:part-id part) (let ((slots (remove (p:part-slot part) p:+slots+ :key #'p:slot-kind :test-not #'eq))) (nth (random (length slots)) slots))))))))))
     (cons lines build)))
 (defun judge (genome foe)
   "Words, weight and tenths of a second to win for GENOME, and how many of 100 it wins; NIL if it cannot fight or hardly wins."
@@ -333,7 +360,7 @@ Pictures go to build/bench/.
                 (loop for k across kids for m across marks when m do (push (cons (cons (cost m) m) k) pool))
                 (setf pool (remove-duplicates pool :key #'cdr :test #'equal :from-end t) pool (sort pool #'< :key #'caar) pool (subseq pool 0 (min 14 (length pool)))))))
           (when pool (destructuring-bind ((cost . m) lines . build) (first pool) (declare (ignore cost))
-            (format t "~a ~a ~{~a~^/~} :: ~{~a~^ ~} @ ~{~a~^,~}~%" rival name m lines (remove-if (lambda (id) (member id p:+basic+ :test #'string=)) build)) (finish-output))))))))
+            (format t "~a ~a ~{~a~^/~} :: ~{~a~^ ~} @ ~{~a~^,~}~%" rival name m lines build) (finish-output))))))))
 
 (let* ((args (rest sb-ext:*posix-argv*)) (command (and args (find-symbol (format nil "~:@(~a~)-COMMAND" (first args)) :defmech.bench))))
   (if command

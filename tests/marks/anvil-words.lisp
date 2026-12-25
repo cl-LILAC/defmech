@@ -1,2 +1,2 @@
-;parts: rail flicker hound flush obsidian macro dice
+;mech: rail flicker hound flush obsidian macro dice
 (fire) (jump) (retreat)

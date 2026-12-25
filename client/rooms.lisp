@@ -10,7 +10,8 @@
       (ecase (p:part-slot part)
         (:legs (format nil "carries ~d, walks at ~d% with half a load, turns ~d degrees a second" (getf facts :load) (getf facts :speed 100) (round (* 30 360 (p:spec-turn spec)) 4096)))
         (:plate (format nil "~d armor" (p:spec-armor spec)))
-        (:cannon (weapon (p:spec-gun spec))) (:rack (if (p:spec-rack spec) (weapon (p:spec-rack spec)) "nothing"))
+        (:arm (let ((w (p:spec-mount spec 1))) (if w (weapon w) "nothing"))) (:shoulder (let ((w (p:spec-mount spec 2))) (if w (weapon w) "nothing")))
+        ((:generator :second) nil)
         (:boosters (format nil "~,1f s of burst, ~,1f heat, ready again in ~,1f s" (/ (p:spec-dash spec) 30.0) (/ (p:spec-dash-heat spec) 10.0) (/ (p:spec-dash-rest spec) 30.0)))
         (:cooler (format nil "cools by ~d a second" (* 3 (p:spec-cooling spec))))
         ((:radar :chip) nil)
@@ -23,28 +24,50 @@
     (canvas-stroke-rect c x y w h 1 +edge+)
     (hit v x y w h (list :drag (lambda (px) (let ((from px) (start (pose-turn v)))
                                               (lambda (px) (setf (pose-turn v) (- start (* 0.012f0 (- px from)))) (ui-invalidate v))))))))
+(defun slot-label (slot) (if (eq slot :chip) "Chips" (substitute #\Space #\- (string-capitalize (string-downcase slot) :end 1))))
+(defun garage-slots () "The places a player can change." (append (remove-if (lambda (slot) (null (rest (p:parts-for slot)))) p:+slots+) '(:chip)))
+(defun shown-slot (v)
+  "The place whose parts are listed: the one chosen, unless the part being read about goes somewhere else."
+  (let ((kind (p:part-slot (p:find-part (looking v)))))
+    (unless (eq kind (p:slot-kind (garage-slot v)))
+      (setf (garage-slot v) (case kind (:arm :right-arm) (:shoulder :left-shoulder) (t kind))))
+    (garage-slot v)))
 (defun draw-garage (v c x y w h)
-  (let* ((b (bench v)) (build (b:bench-build b)) (pointed (find (hot v) p:+parts+ :key #'short-name :test #'equal))
+  (let* ((b (bench v)) (build (b:bench-build b)) (slot (shown-slot v)) (choices (p:parts-for slot))
+         (pointed (find (hot v) choices :key #'short-name :test #'equal))
          ;; Pointing at a part shows what it would change.
-         (tried (cond ((null pointed) build) ((eq :chip (p:part-slot pointed)) (p:fit-chip build (p:part-id pointed))) (t (p:fit build (p:part-id pointed))))) (owned (b:bench-owned b)) (cell (cell v)) (row (+ y 12)) (left (+ x 14)) (first-button (+ left (* 11 cell))) (tall (- h 384)) (wide (if (> tall 90) (min (floor (- w 28) 2) (round (* 1.15 tall))) 0)) ; the picture's
+         (tried (cond ((null pointed) build) ((eq :chip (p:part-slot pointed)) (p:fit-chip build (p:part-id pointed))) (t (p:fit build (p:part-id pointed) slot)))) (owned (b:bench-owned b)) (cell (cell v)) (row (+ y 12)) (left (+ x 14)) (first-button (+ left (* 11 cell))) (tall (- h 384)) (wide (if (> tall 90) (min (floor (- w 28) 2) (round (* 1.15 tall))) 0)) ; the picture's
          (columns (floor (- w 28 (if (plusp wide) (+ wide 14) 0)) cell)))
     (box c x y w h +panel+)
+    ;; Every place on the mech and what is in it, in two columns. Choosing one lists what could go there.
+    (let* ((slots (garage-slots)) (half (ceiling (length slots) 2)) (column (floor (- w 28) 2)))
+      (loop for s in slots for i from 0 do
+        (let* ((sx (+ left (if (< i half) 0 column))) (sy (+ row (* 31 (mod i half))))
+               (name (if (eq s :chip)
+                         (format nil "~d of ~d~{ ~a~}" (length (p:build-chips build)) (p:sockets build) (mapcar (lambda (id) (short-name (p:find-part id))) (p:build-chips build)))
+                         (p:part-name (p:build-part build s))))
+               (next (button v c sx sy (slot-label s) (let ((s s)) (lambda () (setf (garage-slot v) s (looking v) (if (eq s :chip) (or (first (p:build-chips build)) (p:part-id (first (p:parts-for :chip)))) (p:part-id (p:build-part build s)))) (ui-invalidate v))) :on (eq s slot))))
+          (when (some (lambda (part) (member (p:part-id part) (fresh v) :test #'string=)) (p:parts-for s)) (canvas-stroke-rect c sx sy (- next sx 6) 24 1 +gold+))
+          (put v c (max next (+ sx (* 16 cell))) (+ sy 4) (if (eq s slot) +ink+ +dim+) (fit v name (- column (* 17 cell))))))
+      (incf row (+ 6 (* 31 half))))
+    (canvas-fill-rect c left row (- w 28) 1 +edge+) (incf row 10)
     (flet ((part-button (at part)
-             (let* ((id (p:part-id part)) (has (member id owned :test #'string=)) (on (member id build :test #'string=)))
+             (let* ((id (p:part-id part)) (has (member id owned :test #'string=))
+                    (on (if (eq slot :chip) (member id (p:build-chips build) :test #'string=) (string= id (p:part-id (p:build-part build slot)))))
+                    (wide (+ 18 (* cell (length (short-name part))))))
+               (when (> (+ at wide) (- (+ x w) 14)) (setf at left) (incf row 31)) ; on to the next line
                (if has
-                   (let ((next (button v c at row (short-name part) (lambda () (setf (looking v) id (fresh v) (remove id (fresh v) :test #'string=)) (b:refit b id) (ui-invalidate v)) :on on)))
+                   (let ((next (button v c at row (short-name part) (lambda () (setf (looking v) id (fresh v) (remove id (fresh v) :test #'string=)) (b:refit b id (if (eq slot :chip) nil slot)) (ui-invalidate v)) :on on)))
                      ;; Just won, and not touched yet
                      (when (member id (fresh v) :test #'string=) (canvas-stroke-rect c at row (- next at 6) 24 1 +gold+))
                      next)
                    ;; Not won yet: it can be read about, but not fitted.
-                   (let ((wide (+ 18 (* cell (length (short-name part))))))
+                   (progn
                      (canvas-stroke-rect c at row wide 24 1 (if (string= id (looking v)) +faint+ +ring+)) (put v c (+ at 9) (+ row 4) +faint+ (short-name part))
                      (hit v at row wide 24 (cons (short-name part) (lambda () (setf (looking v) id) (ui-invalidate v))))
                      (+ at wide 6))))))
-      (dolist (slot (append p:+slots+ '(:chip)))
-        (put v c left (+ row 4) +dim+ (if (eq slot :chip) (format nil "CHIPS ~d/~d" (length (p:build-chips build)) (p:sockets build)) (string-upcase slot)))
-        (let ((at first-button)) (dolist (part (p:parts-for slot)) (setf at (part-button at part))))
-        (incf row 31)))
+      (let ((at left)) (dolist (part choices) (setf at (part-button at part))))
+      (incf row 31))
     ;; What it all adds up to
     (let* ((weight (p:weight-of tried)) (load (p:load-of tried)) (spec (p:spec-of tried)) (now (p:spec-of build)) (bad (> weight load)) (bar (- w 28 (* 35 cell))))
       (incf row 8)
@@ -74,7 +97,7 @@
 (defun face (v rival)
   "Fight RIVAL with the present mech."
   (unless (string= (la:rival-id rival) (b:rival-id (bench v))) (b:choose (bench v) (la:rival-id rival))) ; the same one goes on from the last start
-  (setf (reading v) 0)
+  (setf (reading v) 0 (group-shown v) nil)
   (run-fight v))
 (defun kit-line (rival)
   "Everything RIVAL carries that the first mech does not, on one line."
@@ -98,12 +121,24 @@
         (put v c split row (if reached +gold+ +faint+) (format nil "/~a" (mark-text which target)))
         (hit v at (- row 3) (- wide 4) 20 (cons name (lambda () (when (b:use-mark b (la:rival-id r) kept) (unless (string= (la:rival-id r) (b:rival-id b)) (b:choose b (la:rival-id r))) (run-fight v)))))))
     (- right (* 3 wide))))
+(defun group-label (group) "\"The yard\" as a button: Yard." (string-capitalize (subseq group (1+ (or (position #\Space group) -1)))))
+(defun shown-group (v) "The group the list shows: the one chosen, or the present rival's." (or (group-shown v) (let ((r (la:find-rival (b:rival-id (bench v))))) (if r (la:rival-group r) 0))))
 (defun draw-rivals (v c x y w h)
   (let* ((b (bench v)) (cell (cell v)) (row (+ y 10)) (left (+ x 14)) (text (+ left (* 13 cell))) (width (- w 28 (* 13 cell))))
     (box c x y w h +panel+)
+    ;; One group at a time. The buttons say how far along each one is.
+    (let ((at left))
+      (loop for group in la:+groups+ for number from 0
+            for members = (remove number la:+rivals+ :key #'la:rival-group :test-not #'=)
+            for won = (count-if (lambda (r) (b:beaten-p b (la:rival-id r))) members) do
+        (let* ((number number) (next (button v c at row (group-label group) (lambda () (setf (group-shown v) number) (ui-invalidate v)) :on (= number (shown-group v)))))
+          (cond ((= won (length members)) (canvas-fill-rect c at (+ row 26) (- next at 6) 2 +gold+))
+                ((b:open-p b (first members)) (canvas-fill-rect c at (+ row 26) (floor (* (- next at 6) won) (length members)) 2 +mint+)))
+          (setf at next))))
+    (incf row 40)
     (loop for group in la:+groups+ for number from 0
           for members = (remove number la:+rivals+ :key #'la:rival-group :test-not #'=)
-          for open = (b:open-p b (first members)) do
+          for open = (b:open-p b (first members)) when (= number (shown-group v)) do
       (put v c left row (if open +ours+ +faint+) (string-upcase group))
       (when (some (lambda (r) (b:beaten-p b (la:rival-id r))) members)
         (loop for title in '("words" "weight" "seconds") for k from 3 downto 1 do (put v c (- (+ x w) 14 (* k 10 cell) (- (* 1 cell))) row +faint+ title)))

@@ -1,4 +1,4 @@
-;parts: treads slab auto swarm flicker oracle fins obsidian survey sorter memory dice
+;mech: treads slab auto swarm flicker oracle fins obsidian survey sorter memory dice
 ; One program for the whole ladder: aim ahead, keep the distance, dodge, and
 ; change sides when it hurts. Without the aiming ahead it wins about half.
 
@@ -20,5 +20,5 @@
 (when (find near? missiles) (dodge side))
 
 (when (and (clear? rival) (< (off-aim) 28))
-  (when (< (heat) 75) (fire cannon (ahead-of-it)))
-  (when (< (heat) 60) (launch)))
+  (when (< (heat) 75) (fire right-arm (ahead-of-it)))
+  (when (< (heat) 60) (fire left-shoulder)))

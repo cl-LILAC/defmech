@@ -16,4 +16,4 @@
 (when (and (< (distance rival) in-reach)
            (< (off-aim) 22)
            (< (heat) 82))
-  (fire))
+  (fire right-arm))

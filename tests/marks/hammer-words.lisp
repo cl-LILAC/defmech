@@ -1,2 +1,2 @@
-;parts: treads flicker hound fins
+;mech: treads flicker hound fins
 (fire)

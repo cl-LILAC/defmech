@@ -4,7 +4,7 @@
                                (:p :defmech.parts) (:la :defmech.ladder) (:sp :defmech.space))
   (:export :bench :make-bench :open-bench :bench-text :bench-caret :bench-program :bench-problem
            :bench-problem-at :bench-fight :bench-tick :bench-seed :bench-beaten :bench-rival-text
-           :bench-score :word-count :+worthy+ :bench-made :marks-of :marks-reached :use-mark :bench-short :bench-lost :watch-loss :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
+           :bench-score :renew :card-text :build-of :parse-card :word-count :+worthy+ :bench-made :marks-of :marks-reached :use-mark :bench-short :bench-lost :watch-loss :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
            :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :ready-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
            :cards :card-lines :card-folder :make-card :card-name :use-card :card-problem :try-cards :bench-duels :start-league :league-step :league-done-p :league-cards :league-wins :league-total :league-share :+bout+ :now :explain :report :advice :save :read-text :modernise))
@@ -22,6 +22,7 @@
   (short 0)                             ; in how many of those starts the program ran out of steps
   lost                                  ; seeds that TRY-MANY did not win
   sweep (whole 0)                       ; TRY-LADDER's last result, and the most rivals one program has beaten
+  old                                   ; true if the save is from before the four mounts
   (cards :unread) duels                 ; rivals out of files, and TRY-CARDS's last result
   quiet                                 ; true if the player wants no sound
   prizes prized                         ; parts won and not yet shown to the player, and who from
@@ -52,20 +53,45 @@
   (when (bench-directory bench)
     (write-text (save-file bench "pilot.lisp") (bench-text bench))
     (write-text (save-file bench "garage.txt")
-                (format nil "rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%best~{ ~a~}~%whole ~d~%~@[marks~{ ~a~}~%~]~:[~;sound off~%~]" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench) (loop for (id . wins) in (bench-best bench) collect id collect wins) (bench-whole bench) (loop for m in (bench-marks bench) append m) (bench-quiet bench)))))
+                (format nil "language 2~%rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%best~{ ~a~}~%whole ~d~%~@[marks~{ ~a~}~%~]~:[~;sound off~%~]" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench) (loop for (id . wins) in (bench-best bench) collect id collect wins) (bench-whole bench) (loop for m in (bench-marks bench) append m) (bench-quiet bench)))))
 (defun words-of (line) (remove "" (uiop:split-string line :separator '(#\Space #\Newline #\Return)) :test #'string=))
 (defun known-part (id) (find id p:+parts+ :key #'p:part-id :test #'string=))
 (defun good-build-p (ids)
   (let ((slots (mapcar (lambda (id) (let ((part (known-part id))) (and part (p:part-slot part)))) ids)) (n (length p:+slots+)))
-    (and (<= n (length ids)) (equal p:+slots+ (subseq slots 0 n)) (every (lambda (s) (eq s :chip)) (nthcdr n slots))
+    (and (<= n (length ids)) (equal (mapcar #'p:slot-kind p:+slots+) (subseq slots 0 n)) (every (lambda (s) (eq s :chip)) (nthcdr n slots))
          (<= (- (length ids) n) (p:sockets ids)))))
+(defun build-of (ids)
+  "The mech IDS describe, or NIL: every slot in order, or only what differs from the first mech. A mech from before the four mounts is the second kind."
+  (cond ((good-build-p ids) ids)
+        ((every #'known-part ids) (let ((build (la::build-from ids))) (and (<= (length (p:build-chips build)) (p:sockets build)) build)))))
+;;; Programs from before 2026-12-25 had one cannon and one rack. A plain (fire) meant the cannon.
+(defun renew (text)
+  "TEXT in the present language: the cannon is the right arm and the rack the left shoulder. Comments stay as they are."
+  (let ((own (search "(define (launch" text :test #'char-equal)))
+    (with-output-to-string (out)
+      (loop with at = 0 while (< at (length text)) do
+        (let ((c (char text at)))
+          (cond ((char= c #\;) (let ((end (or (position #\Newline text :start at) (length text)))) (write-string text out :start at :end end) (setf at end)))
+                ((char= c #\()
+                 ;; (fire) and (launch), with nothing else inside
+                 (let* ((from (position-if-not (lambda (c) (find c " ")) text :start (1+ at))) (word (and from (m:word-at text from)))
+                        (after (and word (position-if-not (lambda (c) (find c " ")) text :start (+ from (length word)))))
+                        (new (and after (char= #\) (char text after))
+                                  (cond ((string-equal word "fire") "(fire right-arm)") ((and (string-equal word "launch") (not own)) "(fire left-shoulder)")))))
+                   (cond (new (write-string new out) (setf at (1+ after))) (t (write-char c out) (incf at)))))
+                ((find c '(#\Space #\Newline #\Tab #\Return #\))) (write-char c out) (incf at))
+                (t (multiple-value-bind (word from) (m:word-at text at)
+                     (write-string (cond ((string-equal word "cannon") "right-arm") ((string-equal word "rack") "left-shoulder") (t word)) out)
+                     (setf at (+ from (length word)))))))))))
 (defun load-garage (bench)
   "Read progress. Anything this version does not know is left out. Return the id of the last rival."
   (let ((path (probe-file (save-file bench "garage.txt"))) (rival nil))
+    (setf (bench-old bench) (and path t))
     (when path
       (dolist (line (uiop:split-string (read-text path) :separator '(#\Newline)))
         (destructuring-bind (&optional key . ids) (words-of line)
           (cond ((equal key "rival") (setf rival (first ids)))
+                ((equal key "language") (setf (bench-old bench) nil))
                 ((equal key "beaten") (setf (bench-beaten bench) (remove-if-not #'la:find-rival ids)))
                 ((equal key "extra") (setf (bench-extra bench) (remove-if-not #'known-part ids)))
                 ((equal key "whole") (setf (bench-whole bench) (min (length la:+rivals+) (or (parse-integer (or (first ids) "") :junk-allowed t) 0))))
@@ -75,7 +101,7 @@
                  (setf (bench-marks bench) (loop for (id . rest) on ids by (lambda (l) (nthcdr 4 l)) for n = (loop for r in rest repeat 3 collect (parse-integer r :junk-allowed t))
                                                  when (and (= 3 (length n)) (every (lambda (x) (and x (<= 0 x 99999))) n) (la:find-rival id)) collect (cons id n))))
                 ((equal key "sound") (setf (bench-quiet bench) (equal ids '("off"))))
-                ((equal key "build") (when (good-build-p ids) (setf (bench-build bench) ids)))))))
+                ((equal key "build") (let ((build (build-of ids))) (when build (setf (bench-build bench) build))))))))
     rival))
 (defun equip-for (bench text)
   "Give the mech of a player from before the garage whatever parts TEXT needs."
@@ -86,9 +112,11 @@
                                  (and word (or (l:word-kind word) (l:definition word)) (remove-if-not #'p:givers (l:needs word)))))
                   :test #'string-equal))
          (build (bench-build bench)))
+    ;; Something to shoot with, where the program expects it.
+    (when (search "left-shoulder" text) (setf build (p:fit build "missile" :left-shoulder)))
     (flet ((serves (part) (remove-if-not (lambda (w) (member w (p:part-words part) :test #'string-equal)) needed)))
       (let ((chips (remove-if-not #'serves (p:parts-for :chip))))
-        (dolist (slot (remove :computer p:+slots+))
+        (dolist (slot (set-difference p:+slots+ (cons :computer p:+mounts+)))
           (let ((words (remove-if-not (lambda (w) (some (lambda (g) (eq slot (p:part-slot g))) (p:givers w))) needed)))
             (when words (setf build (p:fit build (p:part-id (find (length words) (p:parts-for slot) :key (lambda (part) (length (serves part))))))))))
         (when (or chips (> (length text) 400))
@@ -113,7 +141,7 @@
                    (setf at (+ from (length word))))))))))
 (defun saved-text (bench)
   (let ((new (probe-file (save-file bench "pilot.lisp"))) (old (probe-file (save-file bench "program.lisp"))))
-    (cond (new (read-text new)) (old (modernise (read-text old))))))
+    (cond (new (read-text new)) (old (renew (modernise (read-text old)))))))
 
 (defun check-text (bench)
   (handler-case (setf (bench-program bench) (l:parse (bench-text bench) (lambda (w) (p:missing w (bench-build bench)))) (bench-problem bench) nil)
@@ -125,10 +153,12 @@
 ;;; program. Winners are saved the same way. Anyone's card can be put in the folder.
 (defun parse-card (text)
   "The program and the build on a card, or NIL."
-  (let* ((end (or (position #\Newline text) (length text))) (line (string-left-trim "; " (subseq text 0 end))))
-    (when (uiop:string-prefix-p "parts:" line)
-      (let* ((ids (words-of (subseq line 6))) (build (cond ((good-build-p ids) ids) ((every #'known-part ids) (la::build-from ids)))))
-        (when build (values (subseq text (min (length text) (1+ end))) build))))))
+  (let* ((end (or (position #\Newline text) (length text))) (line (string-left-trim "; " (subseq text 0 end)))
+         (old (uiop:string-prefix-p "parts:" line))) ; from before the four mounts
+    (when (or old (uiop:string-prefix-p "mech:" line))
+      (let ((build (build-of (words-of (subseq line (1+ (position #\: line)))))) (rest (subseq text (min (length text) (1+ end)))))
+        (when build (values (if old (renew rest) rest) build))))))
+(defun card-text (build text) "A mech as a file." (format nil ";mech:~{ ~a~}~%~a" build text))
 (defun card-problem (card)
   "Why CARD cannot fight, or NIL."
   (or (let ((p (p:problem-with (la:rival-build card)))) (and p (format nil "It is ~a" p)))
@@ -165,7 +195,7 @@
       (or (find-if (lambda (c) (and (equal build (la:rival-build c)) (string= (string-right-trim '(#\Newline) text) (string-right-trim '(#\Newline) (la:rival-text c))))) (cards bench t))
           (let ((free (loop for n from 1 for try = (if (= n 1) name (format nil "~a-~d" name n))
                             unless (probe-file (save-file bench (format nil "cards/~a.lisp" try))) return try)))
-            (write-text (save-file bench (format nil "cards/~a.lisp" free)) (format nil ";parts:~{ ~a~}~%~a" build text))
+            (write-text (save-file bench (format nil "cards/~a.lisp" free)) (card-text build text))
             (find (format nil "card/~a" free) (cards bench t) :key #'la:rival-id :test #'string=))))))
 (defun use-card (bench card)
   "Load CARD's program, and its parts if the player has them all. Return the parts that are missing."
@@ -183,26 +213,34 @@
 (defun open-bench (&key starter programs directory)
   "STARTER is program text and PROGRAMS the directory of the rivals'. DIRECTORY holds the
 player's save, or NIL to keep nothing."
-  (let* ((bench (make-bench :programs programs :directory directory)) (saved (and directory (saved-text bench))) (last nil))
+  (let* ((bench (make-bench :programs programs :directory directory)) (saved (and directory (saved-text bench))) (last nil) (converted nil))
     (setf (bench-text bench) (or saved starter))
     (when directory
-      (cond ((probe-file (save-file bench "garage.txt")) (setf last (load-garage bench)))
+      (cond ((probe-file (save-file bench "garage.txt"))
+             (setf last (load-garage bench))
+             (when (and saved (bench-old bench))
+               ;; A save from before the four mounts. Keep it as it was, and go on in the present language.
+               (unless (probe-file (save-file bench "before-mounts/garage.txt"))
+                 (write-text (save-file bench "before-mounts/pilot.lisp") saved) (write-text (save-file bench "before-mounts/garage.txt") (read-text (save-file bench "garage.txt"))))
+               (setf (bench-text bench) (renew saved) converted t)))
             (saved (when (probe-file (save-file bench "beaten.txt")) (setf (bench-beaten bench) (list "orbit")))
-                   (equip-for bench saved))))
+                   (setf (bench-text bench) (renew saved))
+                   (equip-for bench (bench-text bench)))))
     (let ((entry (and last (entry-of bench last)))) (choose bench (if (and entry (open-p bench entry) (not (and (la:card-p entry) (card-problem entry)))) last "orbit")))
     (check-text bench)
     (or (fight bench)
         ;; The saved program does not run. Show the first one losing until it does.
         (setf (bench-fight bench) (play-from bench (l:parse starter) p:+basic+)))
+    (when converted (save bench))
     bench))
 (defun specs (bench &optional (build (bench-build bench))) (list (p:spec-of build) (p:spec-of (la:rival-build (bench-entry bench)))))
 (defun pillars (bench) (sp:arena-pillars (la:rival-arena (bench-entry bench))))
 (defun play-from (bench program build) (s:play program (bench-rival bench) (bench-seed bench) :specs (specs bench build) :pillars (pillars bench)))
 (defun buildable-p (bench) "Why the mech cannot fight as it is built, or NIL." (p:problem-with (bench-build bench)))
-(defun refit (bench id)
-  "Fit the part or chip ID, if the player has it. Taking away a part can leave words nobody provides."
+(defun refit (bench id &optional slot)
+  "Fit the part or chip ID, if the player has it, in SLOT if that is given. Taking away a part can leave words nobody provides."
   (when (member id (bench-owned bench) :test #'string=)
-    (setf (bench-build bench) (if (eq :chip (p:part-slot (p:find-part id))) (p:fit-chip (bench-build bench) id) (p:fit (bench-build bench) id))
+    (setf (bench-build bench) (if (eq :chip (p:part-slot (p:find-part id))) (p:fit-chip (bench-build bench) id) (p:fit (bench-build bench) id slot))
           (bench-score bench) nil (bench-sweep bench) nil (bench-duels bench) nil)
     (check-text bench)))
 (defun ready-p (bench) (and (bench-program bench) (null (buildable-p bench))))
@@ -233,13 +271,12 @@ player's save, or NIL to keep nothing."
   "The text and build that last beat ID, or NIL."
   (let ((path (and (bench-directory bench) (probe-file (save-file bench (winner-file id))))))
     (when path
-      (let* ((text (read-text path)) (end (position #\Newline text)) (ids (rest (words-of (subseq text 0 end))))) ; ";parts: ..." comes first
-        (values (subseq text (1+ end)) (if (good-build-p ids) ids (bench-build bench)))))))
+      (multiple-value-bind (text build) (parse-card (read-text path)) (and text (values text build))))))
 (defun use-winner (bench)
   "Go back to the program and parts that beat this rival."
   (multiple-value-bind (text build) (winning-program bench)
     (when text (setf (bench-build bench) build) (edit bench text 0) (check-text bench) t)))
-(defparameter +rounds+ #(2 2 3 4) "Starts one program has to win in a row to beat a rival, for each group. Fewer could be luck.")
+(defparameter +rounds+ #(2 2 2 3 4) "Starts one program has to win in a row to beat a rival, for each group. Fewer could be luck.")
 (defun rounds-needed (bench) (aref +rounds+ (la:rival-group (bench-entry bench))))
 (defun rounds-won (bench) (length (third (bench-round bench))))
 (defun count-round (bench fight)
@@ -261,7 +298,7 @@ player's save, or NIL to keep nothing."
               (bench-prizes bench) (append (bench-prizes bench) (set-difference (la:rival-prizes (bench-entry bench)) had :test #'string=)))))
     (setf (bench-losses bench) 0)
     (when (and (bench-directory bench) (not (la:card-p (bench-entry bench))))
-      (write-text (save-file bench (winner-file (rival-id bench))) (format nil ";parts:~{ ~a~}~%~a" (bench-build bench) (l:program-source (aref (s:fight-programs fight) 0))))))
+      (write-text (save-file bench (winner-file (rival-id bench))) (card-text (bench-build bench) (l:program-source (aref (s:fight-programs fight) 0))))))
   (when (and (eql 1 (s:fight-winner fight)) (null (bench-joined bench))) (incf (bench-losses bench)))
   (save bench)
   fight)
@@ -305,7 +342,7 @@ player's save, or NIL to keep nothing."
         (when (some #'identity better)
           (setf (bench-marks bench) (acons id (if old (mapcar #'min now old) now) (remove id (bench-marks bench) :key #'car :test #'string=)))
           (when (bench-directory bench)
-            (loop for b in better for which from 0 when b do (write-text (save-file bench (mark-file id which)) (format nil ";parts:~{ ~a~}~%~a" (bench-build bench) (bench-text bench)))))
+            (loop for b in better for which from 0 when b do (write-text (save-file bench (mark-file id which)) (card-text (bench-build bench) (bench-text bench)))))
           (save bench))
         (append now better)))))
 (defun use-mark (bench id which)
@@ -407,7 +444,9 @@ player's save, or NIL to keep nothing."
 
 (defun reach-of (mech)
   "How far MECH's cannon carries, in metres."
-  (let ((gun (p:spec-gun (s:mech-spec mech)))) (floor (* (p:weapon-speed gun) (p:weapon-life gun)) 1000)))
+  (loop for gun across (p:spec-mounts (s:mech-spec mech))
+        when (and gun (eq :shell (p:weapon-kind gun))) maximize (floor (* (p:weapon-speed gun) (p:weapon-life gun)) 1000) into reach
+        finally (return (or reach 0))))
 (defun idle-orders (fight)
   "The player's own forms that give an order but never had one carried out, in the order they are written."
   (let ((program (aref (s:fight-programs fight) 0)) (used (make-hash-table :test #'eq)))
@@ -423,7 +462,7 @@ player's save, or NIL to keep nothing."
   (let* ((mechs (s:frame-mechs (s:frame-at fight (s:fight-end fight)))) (mine (s:mech-armor (aref mechs 0))) (theirs (s:mech-armor (aref mechs 1))))
     (cond ((and (plusp mine) (plusp theirs))
            (format nil "Time ran out after ~d s. ~a" (round (s:fight-end fight) s:+rate+)
-                   (case (s:fight-winner fight) (0 "You had more armor left, so you win.") (1 "Your rival had more armor left, so it wins.") (t "You both had as much armor left, so it is a draw."))))
+                   (case (s:fight-winner fight) (0 "You were hurt less, so you win.") (1 "Your rival was hurt less, so it wins.") (t "You were both hurt as much, so it is a draw."))))
           ((not (or (plusp mine) (plusp theirs))) "You both went down in the same moment, so it is a draw."))))
 (defun advice (bench)
   "One sentence about a part that would have helped in the fight on screen, or NIL. Only parts the player has, or can win now."
@@ -474,7 +513,7 @@ player's save, or NIL to keep nothing."
                    ((:fire :launch)
                     ;; Every pellet counts, since every pellet can hit.
                     (when mine
-                      (let ((weapon (funcall (if (eq :fire (s:event-kind e)) #'p:spec-gun #'p:spec-rack) (s:mech-spec me)))) (incf shots (p:weapon-count weapon)))
+                      (let ((weapon (p:spec-mount (s:mech-spec me) (s:event-mount e)))) (incf shots (p:weapon-count weapon)))
                       (let* ((dx (- (s:mech-x foe) (s:mech-x me))) (dy (- (s:mech-y foe) (s:mech-y me))) (gap (max 1 (sp:len dx dy))))
                         (incf volleys) (incf reach (floor gap 1000))
                         ;; How fast the rival was crossing the line of fire, in metres a second

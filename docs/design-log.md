@@ -39,6 +39,15 @@ each one. After changing a number, run `tools/bench answers` and
 | Treads carry 135, not 175 | Weight stopped mattering with them, and every strong build used them | `:load` in `src/parts.lisp` |
 | Rail: 13 damage, 30 heat, weight 25 | It carried simple programs through the late rivals | `src/parts.lisp` |
 | Missiles turn less sharply (26, swarm 42) | They could hardly be dodged | `:turn` in `src/parts.lisp` |
+| Two arms and two shoulders, named `left-arm` `right-arm` `left-shoulder` `right-shoulder` | One cannon and one rack left nothing to choose between. `left` and `right` already mean directions, hence the long names | `+mounts+` in `src/parts.lisp`, `:fire` in `src/lang.lisp`. The words `cannon`, `rack` and `launch` are gone |
+| A plain `(fire)` shoots everything that is ready | The shortest program should still work on any mech. Giving each weapon its own rule is the first thing two guns teach | `:fire` in `src/lang.lisp` |
+| There is one of each part. Fitting it in a second place moves it | Two of the best gun would be the only build. Two different guns is a choice, and maker variants will be how you get a second one | `fit` in `src/parts.lisp` |
+| Old saves and cards are turned into the new words once. The old files are copied to `before-mounts/` | The user chose a clean break over keeping old words alive | `renew` and `open-bench` in `src/session.lisp` |
+| A mortar bomb lands 1.5 seconds after it is fired, whatever the distance, and may be fired in any direction | A flight time you can know is a flight time you can program against. It also makes the mortar unlike a missile | `:bomb` in `shoot`, `src/sim.lisp` |
+| A new group, the docks, comes after the yard: TANDEM, PICADOR and PARABOLA | Each gives one of the first parts for the new places: carbine, lance, mortar. The groups will be dealt again when all 36 rivals exist | `+rivals+` in `src/ladder.lisp` |
+| The garage lists the places on the mech, and the parts for the place you chose | One row per place would not hold 100 parts | `draw-garage` in `client/rooms.lisp` |
+| When time runs out, whoever was hurt less wins | A thick plate and a program that never fired beat rivals by waiting. Old answers that hid until the end had to change (MAGPIE) | `verdict` in `src/sim.lisp` |
+| The list of rivals shows one group at a time | Fifteen did not fit, and there will be 36 | `draw-rivals` in `client/rooms.lisp` |
 
 ## Language
 

@@ -1,4 +1,4 @@
-;parts: skater steel auto missile burst eye fan brass survey
+;mech: skater steel auto missile burst eye fan brass survey
 (define (cool?) (< (heat) 65))
 (define (kite near far)
   (cond ((< (distance wall) 6) (move (+ (bearing wall) 110)))
@@ -7,5 +7,5 @@
         (else (circle right))))
 (kite 10 18)
 (when (< (off-aim) 25)
-  (when (cool?) (launch))
-  (when (< (heat) 60) (fire)))
+  (when (cool?) (fire left-shoulder))
+  (when (< (heat) 60) (fire right-arm)))

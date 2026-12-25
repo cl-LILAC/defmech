@@ -9,7 +9,6 @@
 (define (circle side) (move (+ (bearing rival) side)))
 (define (dodge side) (boost (+ (bearing rival) side)))
 (define (jump) (boost up))
-(define (launch) (fire rack))
 (define (off-aim) (abs (bearing rival)))
 (define (nearest things) (least distance things))
 (define (behind? a b) (> (abs (bearing b a)) 120))
