@@ -34,6 +34,7 @@
         (assert *band*) (let ((band *band*)) (key #\Space) (pump 2) (assert (null *band*)) (loop repeat 100 until (band-done band) do (sleep 0.01)) (assert (band-done band)))
         (with-open-file (o heard :element-type '(unsigned-byte 8)) (assert (> (file-length o) 48000)) (assert (loop repeat 20000 thereis (/= 0 (read-byte o)))))
         ;; The end rings out by itself, and the switch is remembered.
+        (loop repeat 40 until (some (lambda (m) (zerop (s:mech-armor m))) (s:frame-mechs (s:frame-at (b:bench-fight b) (s:fight-end (b:bench-fight b))))) do (b::new-start b)) ; a start that ends in a kill
         (go-to v (- (s:fight-end (b:bench-fight b)) 5)) (toggle-play v) (loop repeat 20 do (pump 1) (sleep 0.02))
         ;; The kill plays out before the verdict.
         (assert (playing-p v)) (assert (= (b:bench-tick b) (s:fight-end (b:bench-fight b)))) (assert (not (settled-p v)))

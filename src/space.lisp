@@ -5,7 +5,7 @@
   (:export :+arena+ :+full-circle+ :+unit+ :sine :cosine :angle-to :turn-between :clamp :len
            :units :degrees-of :bearing-units
            :thing :thing-p :make-thing :thing-name :thing-x :thing-y :thing-z :thing-heading :thing-vx :thing-vy
-           :thing-heat :thing-armor :thing-energy :thing-middle :thing-part-p :thing-ready :thing-places :+place-at+
+           :thing-seen :thing-heat :thing-armor :thing-energy :thing-middle :thing-part-p :thing-ready :thing-places :+place-at+
            :+pillars+ :+arenas+ :arena-pillars :+pillar-radius+ :+pillar-height+ :blocked-p))
 (in-package :defmech.space)
 
@@ -47,6 +47,7 @@
   heat armor energy                     ; only mechs have these
   (middle 1800 :type fixnum) ; where to aim, above Z
   part-p ready
+  (seen t)                              ; false for a rival the radar has lost
   places)                               ; a mech's armor in each place, in the order of +PLACE-AT+
 (defun bearing-units (from to)
   "How far FROM must turn to face TO."

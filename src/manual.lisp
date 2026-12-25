@@ -64,6 +64,9 @@
      (("energy") "(energy)  (energy rival)"
       "What the generator holds. Bursts, vents, missiles and beams take some, or do not happen. It comes back slower the more radar and computer you carry."
       "(when (> (energy) 40) (fire right-arm))" "(energy)" "me")
+     (("seen?") "(seen? rival)"
+      "Is your radar on it now? A radar has a range and a width, and reads far things a little wrong. A rival it has lost stays where it was last seen."
+      "(when (seen? rival) (fire))" "(seen? rival)" "rival")
      (("armor") "(armor)  (armor rival)"
       "What is left of the body. A steel plate starts at 100, and the fight is over at 0. Hits on the body from behind take double."
       "(when (< (armor) (armor rival)) (retreat))" "(armor)" "me")
@@ -192,7 +195,7 @@
 (defparameter +shelves+
   '(("things" "me" "rival" "wall" "pillar" "pillars")
     ("" "missile" "missiles" "mine" "mines")
-    ("radar" "distance" "bearing" "height" "speed" "course" "clear?") ("core" "heat" "armor" "energy" "ready?" "vent" "cooler")
+    ("radar" "distance" "bearing" "height" "speed" "course" "clear?") ("core" "heat" "armor" "energy" "ready?" "seen?" "vent" "cooler")
     ("" "legs" "body")
     ("legs" "move" "turn" "ahead" "left" "right" "back") ("boosters" "boost" "up" "boosters")
     ("weapons" "fire" "left-arm" "right-arm")

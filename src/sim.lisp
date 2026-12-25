@@ -2,7 +2,7 @@
 ;;;; 4096. Everything is an integer, so a replay agrees on every machine.
 (defpackage :defmech.sim
   (:use :cl :defmech.space) (:local-nicknames (:l :defmech.lang) (:p :defmech.parts))
-  (:export :mech :mech-x :mech-y :mech-z :mech-vx :mech-vy :mech-vz :mech-heading :mech-armor :mech-heat :mech-down :mech-dash :mech-spec :mech-vent :mech-rests :mech-limbs :mech-energy :limb :hurt :clone
+  (:export :mech :mech-x :mech-y :mech-z :mech-vx :mech-vy :mech-vz :mech-heading :mech-armor :mech-heat :mech-down :mech-dash :mech-spec :mech-vent :mech-rests :frame-seen :sight-x :sight-y :sight-seen :mech-limbs :mech-energy :limb :hurt :clone
            :shot :shot-x :shot-y :shot-z :shot-dx :shot-dy :shot-dz :shot-life :shot-kind :shot-owner :shot-cause :shot-weapon
            :frame :frame-tick :frame-mechs :frame-shots :frame-orders :frame-events :frame-pillars :frame-memory
            :event :event-kind :event-who :event-amount :event-cause :event-rear :event-weapon :event-mount :event-place
@@ -48,7 +48,9 @@
 (defstruct event kind who amount cause rear weapon mount place) ; WEAPON is the kind of shot that hit, MOUNT what fired, PLACE where it landed
 ;; ORDERS are the ones that produced this frame from the previous one.
 (defstruct frame (tick 0 :type fixnum) mechs shots (orders (vector nil nil)) events (rng 1 :type fixnum)
-  (pillars +pillars+) (memory (vector nil nil))) ; what each program told itself to remember
+  (pillars +pillars+) (memory (vector nil nil)) ; what each program told itself to remember
+  (seen (vector nil nil)))                      ; where each radar puts its rival
+(defstruct sight (x 0 :type fixnum) (y 0 :type fixnum) (z 0 :type fixnum) (vx 0 :type fixnum) (vy 0 :type fixnum) (heading 0 :type fixnum) (seen t))
 (defstruct fight programs seed frames winner)
 (defun fight-end (fight) (1- (length (fight-frames fight))))
 (defun frame-at (fight tick) (aref (fight-frames fight) (max 0 (min tick (fight-end fight)))))
@@ -73,6 +75,34 @@
   (make-fight :frames (vector (make-frame :pillars nil :mechs (vector (fresh-mech spec) (make-mech :x 30000))))))
 (defun bearing (me foe) (angle-to (- (mech-x foe) (mech-x me)) (- (mech-y foe) (mech-y me))))
 ;;; What a pilot can see
+(defun mix (&rest numbers) "A number that depends on all of NUMBERS and on nothing else."
+  (let ((h 2166136261)) (dolist (n numbers (logand #xffffffff (logxor h (ash h -15)))) (setf h (logand #xffffffff (* 16777619 (logxor h (logand #xffffffff n))))))))
+(defun look (frame who)
+  "Where WHO's radar puts its rival now. A rival out of range or out of the arc stays where it was last seen. Beyond the
+clear distance the place is a little wrong, and wrong the same way for a fifth of a second."
+  (let* ((me (aref (frame-mechs frame) who)) (foe (aref (frame-mechs frame) (- 1 who))) (spec (mech-spec me)) (theirs (mech-spec foe))
+         (old (aref (frame-seen frame) who))
+         (jam (+ (if (plusp (limb foe 2)) (svref (p:spec-jams theirs) 0) 0) (if (plusp (limb foe 3)) (svref (p:spec-jams theirs) 1) 0))) ; a jammer that is shot off is silent
+         (range (floor (* (p:spec-range spec) (p:spec-hidden theirs)) 100))
+         (clear (if (plusp jam) (floor (p:spec-clear spec) 2) (p:spec-clear spec)))
+         (decoy (and (not (p:spec-sharp spec)) (find-if (lambda (s) (and (eq :decoy (shot-kind s)) (/= who (shot-owner s)))) (frame-shots frame)))))
+    (flet ((in-view (x y) (let ((d (len (- x (mech-x me)) (- y (mech-y me)))))
+                            ;; Anything within 15 metres is heard, wherever it is.
+                            (and (<= d range) (or (<= d 15000) (<= (abs (turn-between (mech-heading me) (angle-to (- x (mech-x me)) (- y (mech-y me))))) (p:spec-arc spec))) d))))
+      (let ((d (in-view (mech-x foe) (mech-y foe))) (fake (and decoy (in-view (shot-x decoy) (shot-y decoy)))))
+        (cond ((and fake (or (null d) (< fake d))) (make-sight :x (shot-x decoy) :y (shot-y decoy)))
+              (d (let* ((most (floor (* (max 0 (- d clear)) (+ jam (p:spec-noise spec))) 100))
+                        (h (mix (frame-rng frame) who (floor (frame-tick frame) 6))) (off (if (plusp most) (mod (ash h -12) (1+ most)) 0)) (a (logand 4095 h)))
+                   (make-sight :x (+ (mech-x foe) (floor (* off (cosine a)) +unit+)) :y (+ (mech-y foe) (floor (* off (sine a)) +unit+)) :z (mech-z foe)
+                               :vx (mech-vx foe) :vy (mech-vy foe) :heading (mech-heading foe))))
+              (old (make-sight :x (sight-x old) :y (sight-y old) :heading (sight-heading old) :seen nil))
+              (t (make-sight :x (mech-x foe) :y (mech-y foe) :heading (mech-heading foe) :seen nil)))))))
+(defun sighted (frame who mech)
+  "MECH as WHO's radar has it."
+  (let ((thing (as-thing mech :rival)) (sight (or (aref (frame-seen frame) who) (look frame who))))
+    (setf (thing-x thing) (sight-x sight) (thing-y thing) (sight-y sight) (thing-z thing) (sight-z sight) (thing-vx thing) (sight-vx sight)
+          (thing-vy thing) (sight-vy sight) (thing-heading thing) (sight-heading sight) (thing-seen thing) (sight-seen sight))
+    thing))
 (defun as-thing (mech name)
   (make-thing :name name :x (mech-x mech) :y (mech-y mech) :z (mech-z mech) :heading (mech-heading mech)
               :vx (mech-vx mech) :vy (mech-vy mech) :heat (floor (mech-heat mech) 10) :armor (mech-armor mech) :middle +chest+ :energy (floor (mech-energy mech) 100)
@@ -99,7 +129,7 @@
                          collect (make-thing :name :mine :x (shot-x s) :y (shot-y s) :middle 0))
                  #'< :key (lambda (m) (away m me))))
          (pillars (stable-sort (copy-list (frame-pillars frame)) #'< :key (lambda (p) (away p me)))))
-    (vector (as-thing me :me) (as-thing foe :rival) (first missiles) missiles
+    (vector (as-thing me :me) (sighted frame who foe) (first missiles) missiles
             (if (zerop d) (make-thing :name :wall :x +arena+)
                 (make-thing :name :wall :x (truncate (* +arena+ (mech-x me)) d) :y (truncate (* +arena+ (mech-y me)) d)))
             (first pillars) pillars
@@ -128,6 +158,7 @@
     (when (p:spec-even-p spec) (setf off (min off (- 2048 off))))
     (if (< off 1024) (+ 350 (floor (* 70 off) 1024)) (- 420 (floor (* 150 (- off 1024)) 1024)))))
 (defun steer (me foe orders)
+  "FOE is the direction in which the radar has the rival."
   (let* ((move (and orders (l:orders-move orders))) (turn (and orders (l:orders-turn orders)))
          (angle (if move (direction me (l:order-toward move)) 0))
          (spec (mech-spec me)) (speed (if move (floor (* (p:spec-speed spec) (pace (turn-between (mech-heading me) angle) spec)) 100) 0)))
@@ -144,7 +175,7 @@
       (incf (mech-vy me) (clamp (- wy (mech-vy me)) grip)))
     ;; With no order to turn, a mech turns to its rival.
     (when (zerop (mech-down me))
-      (let ((to (if turn (direction me (l:order-toward turn)) (bearing me foe))))
+      (let ((to (if turn (direction me (l:order-toward turn)) foe)))
         (setf (mech-heading me)
               (logand 4095 (+ (mech-heading me) (clamp (turn-between (mech-heading me) to) (if (zerop (limb me 4)) (floor (p:spec-turn spec) 2) (p:spec-turn spec))))))))))
 
@@ -182,7 +213,7 @@
   "Launch from the chest. A weapon only reaches what is within its cone, and otherwise shoots straight ahead."
   (let* ((me (aref (frame-mechs frame) who)) (kind (p:weapon-kind weapon)) (missile (eq kind :missile)) (count (p:weapon-count weapon)))
     (case kind
-      (:mine
+      ((:mine :decoy)
         (push (make-shot :kind kind :owner who :cause order :weapon weapon :life (p:weapon-life weapon) :x (mech-x me) :y (mech-y me)) (frame-shots frame)))
       (:bomb
        ;; It goes up and comes down on a place between 8 and 45 metres away, whichever way the mech faces.
@@ -198,7 +229,7 @@
       (t
         (let* ((toward (l:order-toward order)) (thing (thing-p toward))
                (to (direction me toward)) (reach (<= (abs (turn-between (mech-heading me) to)) +cone+))
-               (lock (and missile reach thing (eq :rival (thing-name toward))))
+               (lock (and missile reach thing (eq :rival (thing-name toward)) (thing-seen toward)))
                (d (if (and thing reach) (max 1 (away toward me)) 10000)))
           (dotimes (i count)
             (let* ((fan (if (= count 1) 0 (- (floor (* 2 i (p:weapon-spread weapon)) (1- count)) (p:weapon-spread weapon))))
@@ -209,14 +240,16 @@
                 (push (make-shot :kind kind :owner who :cause order :weapon weapon :lock lock :life (p:weapon-life weapon)
                                  :x (mech-x me) :y (mech-y me) :z (+ +chest+ (mech-z me)) :dx vx :dy vy :dz vz)
                       (frame-shots frame))))))))
-    (push (make-event :kind (case kind ((:missile :bomb) :launch) (:mine :drop) (t :fire)) :who who :cause order :mount mount) (frame-events frame))))
+    (push (make-event :kind (case kind ((:missile :bomb) :launch) ((:mine :decoy) :drop) (t :fire)) :who who :cause order :mount mount) (frame-events frame))))
 
-(defun home (shot foe)
+(defun home (shot foe &optional decoy)
+  "A missile follows what it was locked to, or a decoy that is nearer to it."
   (when (and (eq (shot-kind shot) :missile) (shot-lock shot))
-    (let* ((dx (- (mech-x foe) (shot-x shot))) (dy (- (mech-y foe) (shot-y shot)))
+    (let* ((fooled (and decoy (< (len (- (shot-x decoy) (shot-x shot)) (- (shot-y decoy) (shot-y shot))) (len (- (mech-x foe) (shot-x shot)) (- (mech-y foe) (shot-y shot))))))
+           (dx (- (if fooled (shot-x decoy) (mech-x foe)) (shot-x shot))) (dy (- (if fooled (shot-y decoy) (mech-y foe)) (shot-y shot)))
            (speed (p:weapon-speed (shot-weapon shot))) (now (angle-to (shot-dx shot) (shot-dy shot))) (turn (turn-between now (angle-to dx dy)))
            (angle (+ now (clamp turn (p:weapon-turn (shot-weapon shot))))) (d (max 1 (len dx dy)))
-           (rise (- (+ +chest+ (mech-z foe)) (shot-z shot))))
+           (rise (- (if fooled 300 (+ +chest+ (mech-z foe))) (shot-z shot))))
       ;; It loses sight of anything that gets behind it.
       (when (> (abs turn) 1100) (setf (shot-lock shot) nil))
       (setf (shot-dx shot) (floor (* speed (cosine angle)) +unit+)
@@ -268,7 +301,9 @@ side finds an arm before it finds the body. A shield takes what comes from the f
          (amount (* (if rear 2 1) (p:weapon-damage (shot-weapon shot)))))
     (if (= place 5)
         (setf (mech-armor foe) (max 0 (- (mech-armor foe) amount)))
-        (setf amount (min amount (limb foe place)) (aref (mech-limbs foe) place) (- (limb foe place) amount)))
+        ;; A limb takes the hit, and half of it goes on into the body.
+        (setf (mech-armor foe) (max 0 (- (mech-armor foe) (max 1 (floor amount 2))))
+              amount (min amount (limb foe place)) (aref (mech-limbs foe) place) (- (limb foe place) amount)))
     (setf (mech-energy foe) (max 0 (- (mech-energy foe) (* 100 (p:weapon-drain (shot-weapon shot))))))
     (push (make-event :kind (if (member (shot-kind shot) '(:shell :stab)) :hit :blast) :who who :amount amount
                       :cause (shot-cause shot) :rear rear :weapon (shot-kind shot) :place place)
@@ -347,7 +382,7 @@ side finds an arm before it finds the body. A shield takes what comes from the f
         (multiple-value-bind (orders value memory) (think old who (aref programs who))
           (declare (ignore value))
           (setf (aref (frame-orders new) who) orders (aref (frame-memory new) who) memory))))
-    (dotimes (who 2) (steer (aref mechs who) (aref before (- 1 who)) (aref (frame-orders new) who)))
+    (dotimes (who 2) (steer (aref mechs who) (let ((sight (aref (frame-seen old) who))) (if sight (angle-to (- (sight-x sight) (mech-x (aref mechs who))) (- (sight-y sight) (mech-y (aref mechs who)))) (bearing (aref mechs who) (aref before (- 1 who))))) (aref (frame-orders new) who)))
     (dotimes (who 2)
       (let ((orders (aref (frame-orders new) who))) (when orders (act new who orders))))
     (dotimes (who 2) (walk (aref mechs who) (frame-pillars old)))
@@ -355,8 +390,9 @@ side finds an arm before it finds the body. A shield takes what comes from the f
     (let ((kept (frame-shots new)))
       (dolist (s (intercept new (mapcar #'copy-shot (frame-shots old))))
         (let* ((x (shot-x s)) (y (shot-y s)) (foe (aref mechs (- 1 (shot-owner s)))))
-          (home s foe)
-          (cond ((eq :mine (shot-kind s))
+          (home s foe (find-if (lambda (d) (and (eq :decoy (shot-kind d)) (/= (shot-owner d) (shot-owner s)))) (frame-shots old)))
+          (cond ((eq :decoy (shot-kind s)) (when (plusp (decf (shot-life s))) (push s kept)))
+                ((eq :mine (shot-kind s))
                  (cond ((trodden-p s foe) (land-hit new s)) ((plusp (shot-life s)) (push s kept))))
                 ((eq :bomb (shot-kind s))
                  (incf (shot-x s) (shot-dx s)) (incf (shot-y s) (shot-dy s)) (incf (shot-z s) (shot-dz s)) (decf (shot-dz s) +bomb-rise+) (decf (shot-life s))
@@ -374,6 +410,8 @@ side finds an arm before it finds the body. A shield takes what comes from the f
                  (push s kept)))))
       (setf (frame-shots new) kept))
     (dotimes (who 2) (cool new who))
+    (setf (frame-seen new) (vector nil nil))
+    (let ((was (frame-seen old))) (setf (frame-seen new) (copy-seq was)) (dotimes (who 2) (setf (aref (frame-seen new) who) (look new who))))
     new))
 
 (defun verdict (frame)

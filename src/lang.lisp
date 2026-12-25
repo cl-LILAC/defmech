@@ -29,7 +29,7 @@
     ("mine" :thing "radar") ("mines" :thing "radar")
     ("distance" :measure "radar" 1 2) ("bearing" :measure "radar" 1 2) ("height" :measure "radar" 0 1)
     ("speed" :measure "radar" 0 1) ("course" :measure "radar" 0 1) ("clear?" :measure "radar" 1 2)
-    ("heat" :measure "core" 0 1) ("armor" :measure "core" 0 1) ("energy" :measure "core" 0 1) ("ready?" :measure "core" 1 1)
+    ("heat" :measure "core" 0 1) ("armor" :measure "core" 0 1) ("energy" :measure "core" 0 1) ("ready?" :measure "core" 1 1) ("seen?" :measure "core" 1 1)
     ("vent" :order "cooler" 0 0) ("cooler" :thing "cooler")
     ("move" :order "legs" 1 1) ("turn" :order "legs" 1 1)
     ("ahead" :side "legs") ("left" :side "legs") ("right" :side "legs") ("back" :side "legs")
@@ -485,6 +485,7 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                         (:course (if (and (zerop (thing-vx a)) (zerop (thing-vy a))) 0
                                      (degrees-of (turn-between (thing-heading a) (angle-to (thing-vx a) (thing-vy a))))))
                         (:heat (thing-heat a)) (:armor (thing-armor a)) (:energy (thing-energy a))))))
+                 (:seen? (if (thing-p a) (thing-seen a) (puzzled node "needs a thing, like rival")))
                  (:ready? (if (and (thing-p a) (thing-part-p a)) (thing-ready a) (puzzled node "needs a part, like cannon")))
                  (:part
                   ;; A place on a mech, as a thing to aim at. Nothing, once it is shot off.

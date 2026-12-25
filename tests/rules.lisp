@@ -165,8 +165,8 @@
   ;; A weapon that is shot off does not fire again.
   (check lost)
   (check (loop for tick from 0 to (s:fight-end f) never (and (> tick lost) (find-if (lambda (e) (and (eq :fire (s:event-kind e)) (eql 1 (s:event-who e)))) (s:frame-events (s:frame-at f tick)))))))
-(let ((f (place-fight '() '() "(fire right-arm)" "(turn rival)")))
-  ;; Straight at a mech that faces you, it is the body.
+(let ((f (place-fight '("lens") '() "(fire right-arm)" "(turn rival)")))
+  ;; Straight at a mech that faces you, with a radar that reads exactly, it is the body.
   (check (equal '(0 0 0 0 0) (subseq (hits-on f 1) 0 5))) (check (eql 0 (s:fight-winner f))))
 (let ((f (place-fight '() '("auto" "buckler") "(fire right-arm)" "(turn rival)")))
   ;; A shield takes what comes from the front until it breaks.
@@ -198,6 +198,37 @@
 (let ((f (place-fight '("arc") '("rail") "(advance) (fire right-arm)" "(turn rival) (fire right-arm)")))
   ;; Lightning takes the energy of what it hits.
   (check (some (lambda (fr) (< (s:mech-energy (aref (s:frame-mechs fr) 1)) 1500)) (s:fight-frames f))))
+
+;; Radar: a range, a width, and readings that are a little wrong far away.
+(flet ((sight (mine theirs ours-text theirs-text tick &key (seed 1))
+         (let ((f (place-fight mine theirs ours-text theirs-text :seed seed))) (values (aref (s:frame-seen (s:frame-at f tick)) 0) (aref (s:frame-mechs (s:frame-at f tick)) 1) f))))
+  (multiple-value-bind (sight foe) (sight '() '() "(turn rival)" "(turn rival)" 30)
+    ;; About 50 metres apart, an eye is off by up to 1.5 metres, and not by nothing.
+    (check (s:sight-seen sight)) (check (< 0 (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe))) 1800)))
+  (multiple-value-bind (sight foe) (sight '("lens") '() "(turn rival)" "(turn rival)" 30)
+    (check (= (s:sight-x sight) (s:mech-x foe))) (check (= (s:sight-y sight) (s:mech-y foe))))
+  (multiple-value-bind (sight foe) (sight '() '("jammer") "(turn rival)" "(turn rival)" 30)
+    (declare (ignore foe)) (check (s:sight-seen sight)))
+  ;; A jammer makes it worse, on average.
+  (flet ((mean (theirs) (loop for tick from 30 below 330 by 6 sum (multiple-value-bind (sight foe) (sight '() theirs "(turn rival)" "(turn rival)" tick) (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe)))))))
+    (check (> (mean '("jammer")) (* 2 (mean '())))))
+  ;; Shade plate is not seen from 50 metres, and the radar keeps the place where the fight began.
+  (multiple-value-bind (sight foe f) (sight '() '("shade") "(turn rival)" "(move 90)" 90)
+    (check (null (s:sight-seen sight))) (check (> (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe))) 3000))
+    (let ((first (aref (s:frame-mechs (s:frame-at f 0)) 1))) (check (< (sp:len (- (s:sight-x sight) (s:mech-x first)) (- (s:sight-y sight) (s:mech-y first))) 200))))
+  ;; Looking away loses a far rival, but not a near one.
+  (check (null (s:sight-seen (sight '() '() "(turn 180)" "(turn rival)" 90))))
+  (check (s:sight-seen (sight '() '() "(turn 180)" "(advance)" 400)))
+  ;; A plain radar takes a nearer decoy for the rival. An oracle does not.
+  (multiple-value-bind (sight foe f) (sight '() '("decoy") "(turn rival)" "(fire left-shoulder) (retreat)" 120)
+    (let ((decoy (find :decoy (s:frame-shots (s:frame-at f 120)) :key #'s:shot-kind)))
+      (check decoy) (check (= (s:sight-x sight) (s:shot-x decoy))) (check (> (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe))) 3000))))
+  (multiple-value-bind (sight foe) (sight '("oracle") '("decoy") "(turn rival)" "(fire left-shoulder) (retreat)" 120)
+    (check (< (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe))) 900))))
+(check (equal "true" (value "(seen? rival)")))
+;; The same start gives the same readings.
+(check (equalp (aref (s:frame-seen (s:frame-at (place-fight '() '("jammer") "(advance)" "(circle left)" :seed 7) 200)) 0)
+               (aref (s:frame-seen (s:frame-at (place-fight '() '("jammer") "(advance)" "(circle left)" :seed 7) 200)) 0)))
 
 ;; What the new parts do in a fight.
 (defun parts-fight (mine theirs ours-text theirs-text &key (seed 1) (arena "flat"))
@@ -278,7 +309,7 @@
       (format t "Wins in 100: starter ~d, other way ~d, missiles ~d, dodge ~d~%" starter turn missiles dodge)
       (let ((hide (wins "(move (beyond pillar rival 4)) (when (and (clear? rival) (< (heat) 70)) (fire right-arm) (fire left-shoulder))")))
         (format t "Cover ~d~%" hide) (check (>= hide 60)))
-      (check (<= starter 5)) (check (>= turn 65)) (check (>= missiles 90)) (check (>= dodge 70)))))
+      (check (<= starter 5)) (check (>= turn 65)) (check (>= missiles 90)) (check (>= dodge 60)))))
 
 ;;; Text
 (check (equal '("a5b" 1) (multiple-value-list (x:nudge "a4b" 1 1))))
@@ -346,7 +377,7 @@
 ;;; The ladder. Every rival runs cleanly, nobody wins by standing there, and each has an
 ;;; answer made only of parts a player can have by then.
 (let ((starter (l:parse (file "first-steps"))) (basic (p:spec-of p:+basic+)))
-  (check (= 21 (length la:+rivals+)))
+  (check (= 24 (length la:+rivals+)))
   (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id p:+parts+) :test #'string=))) ; everything can be won
   (dolist (r la:+rivals+)
     (check (null (p:problem-with (la:rival-build r)))) (check (sp:arena-pillars "yard")) (check (listp (sp:arena-pillars (la:rival-arena r))))

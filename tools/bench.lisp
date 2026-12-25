@@ -350,6 +350,13 @@ helps most and least. A part that helps nowhere is dead weight. One that helps e
           (when (eql 0 (s:fight-winner fight)) (incf won) (incf ticks (s:fight-end fight)))
           (when (or (and (= i 7) (< won 3)) (and (= i 24) (< won 15))) (return-from judge nil)))
         (list (b:word-count text) (p:weight-of build) (round ticks (* 3 (max 1 won))) won)))))
+(defun top-forms (text)
+  "The forms of TEXT as strings, without its comments."
+  (let ((forms '()) (depth 0) (start nil) (text (format nil "~{~a~^ ~}" (mapcar (lambda (line) (subseq line 0 (position #\; line))) (uiop:split-string text :separator '(#\Newline))))))
+    (loop for c across text for i from 0 do
+      (case c (#\( (when (zerop depth) (setf start i)) (incf depth))
+              (#\) (decf depth) (when (and (zerop depth) start) (push (format nil "~{~a~^ ~}" (remove "" (uiop:split-string (subseq text start (1+ i))) :test #'string=)) forms) (setf start nil)))))
+    (nreverse forms)))
 (defun marks-command (rival &optional (rounds "40") (seed "1"))
   "Evolve the shortest, the lightest and the quickest winner against RIVAL."
   (setf (sb-ext:bytes-consed-between-gcs) (* 200 1024 1024)) ; fights are mostly garbage
@@ -357,6 +364,13 @@ helps most and least. A part that helps nowhere is dead weight. One that helps e
     (loop for key in '(0 1 2) for name in '("words" "weight" "tenths") do
       (let ((pool '()))
         (flet ((cost (m) (if (>= (fourth m) 75) (+ (nth key m) (* 0.001 (reduce #'+ (subseq m 0 3)))) (+ 10000 (- 100 (fourth m))))))
+          ;; Start from the proofs there are, so that a change to the rules only asks for a short search.
+          (dolist (which '("words" "weight" "seconds"))
+            (let ((path (format nil "tests/marks/~a-~a.lisp" rival which)))
+              (when (probe-file path)
+                (multiple-value-bind (text build) (b::parse-card (b:read-text path))
+                  (let* ((kid (cons (top-forms text) build)) (m (ignore-errors (judge kid foe))))
+                    (when m (push (cons (cons (cost m) m) kid) pool)))))))
           (loop for round below rounds do
             (let* ((*random-state* (sb-ext:seed-random-state (+ (* 1000 state) (* 100 key) round)))
                    (kids (coerce (loop repeat width collect

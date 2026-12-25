@@ -5,7 +5,7 @@
   (:export :fact :part :part-id :part-slot :part-name :part-weight :part-text :part-words :part-facts :find-part :parts-for
            :+parts+ :+slots+ :+mounts+ :slot-kind :mount-name :+basic+ :build-part :build-chips :fit :fit-chip :weight-of :load-of :problem-with
            :spec :make-spec :spec-of :spec-armor :spec-speed :spec-even-p :spec-turn :spec-jump :spec-glide
-           :spec-dash :spec-dash-heat :spec-dash-rest :spec-cooling :spec-vent :spec-rear :spec-steps :spec-mounts :spec-mount :spec-limbs :spec-guards :spec-energy :spec-charge :spec-dash-energy :spec-vent-energy :weapon-energy :weapon-drain :spec-build :+places+
+           :spec-dash :spec-dash-heat :spec-dash-rest :spec-cooling :spec-vent :spec-rear :spec-steps :spec-mounts :spec-mount :spec-limbs :spec-guards :spec-range :spec-arc :spec-clear :spec-noise :spec-sharp :spec-hidden :spec-jams :spec-energy :spec-charge :spec-dash-energy :spec-vent-energy :weapon-energy :weapon-drain :spec-build :+places+
            :weapon :make-weapon :weapon-kind :weapon-speed :weapon-life :weapon-rest :weapon-heat :weapon-damage
            :weapon-count :weapon-spread :weapon-turn
            :givers :missing :sockets))
@@ -30,6 +30,9 @@
   (limbs (vector 30 30 30 30 50) :type simple-vector)
   ;; Energy, in hundredths: how much the mech holds, what comes back each tick, and what a burst and a vent take.
   (energy 10000 :type fixnum) (charge 46 :type fixnum) (dash-energy 0 :type fixnum) (vent-energy 0 :type fixnum)
+  ;; What the radar sees: how far, how wide each side of the nose, and beyond CLEAR how wrong (in hundredths of the distance).
+  (range 70000 :type fixnum) (arc 1024 :type fixnum) (clear 20000 :type fixnum) (noise 5 :type fixnum) sharp
+  (hidden 100 :type fixnum) (jams (vector 0 0) :type simple-vector) ; how much of a rival's radar range reaches this mech, and what it adds to their noise
   (guards (vector nil nil) :type simple-vector) ; true for an arm that holds a shield
   build)
 (defun spec-mount (spec i) (svref (spec-mounts spec) i))
@@ -62,6 +65,7 @@ Guns that only throw metal take nothing.")
      (:plate "steel" "Steel plate" 18 "The usual." () :armor 100)
      (:plate "slab" "Slab plate" 42 "Forty points more, and you will feel every one of them in the legs." () :armor 140)
      (:plate "turtle" "Turtle plate" 32 "Twenty points more, and the back is as thick as the front, so hits from behind count once." () :armor 120 :rear 1)
+     (:plate "shade" "Shade plate" 10 "80 armor, and radars only see you from 4 tenths as far." () :armor 80 :hidden 40)
      (:plate "cage" "Cage plate" 22 "90 armor on the body, and arms, shoulders and legs that take twice as much." () :armor 90 :limbs 200)
      (:arm "hand" "Empty hand" 0 "Nothing in this hand. Nothing to carry, either." ())
      (:arm "auto" "Autocannon" 10 "Three shells a second. Each takes 3 armor." () :damage 3)
@@ -85,6 +89,9 @@ Guns that only throw metal take nothing.")
       :kind :missile :speed 950 :life 110 :rest 180 :heat 230 :damage 4 :count 4 :spread 420 :turn 42)
      (:shoulder "mines" "Mine rack" 9 "Drops a mine where you stand, one every 3 seconds. It takes 15 armor from whoever walks on it." ()
       :kind :mine :speed 0 :life 900 :rest 90 :heat 60 :damage 15)
+     (:shoulder "decoy" "Decoy" 5 "Drops a beacon that burns for 5 seconds. Missiles and plain radars take it for you while it is the nearer one." ()
+      :kind :decoy :speed 0 :life 150 :rest 240 :heat 30 :damage 0 :energy 8)
+     (:shoulder "jammer" "Jammer" 7 "No weapon. Your rival's radar reads you less exactly, from closer in. It takes 3 energy a second." () :jam 9 :draw 3)
      (:shoulder "tank" "Spare tank" 6 "No weapon: 80 more energy to hold." () :pool 80)
      (:shoulder "mortar" "Mortar" 14 "Lobs a bomb any way, over pillars. It lands 1.5 seconds later and takes 14 armor within 4 metres." ()
       :kind :bomb :speed 700 :life 45 :rest 90 :heat 150 :damage 14 :spread 4000)
@@ -93,10 +100,16 @@ Guns that only throw metal take nothing.")
       :dash 6 :dash-heat 100 :dash-rest 24)
      (:boosters "comet" "Comet boosters" 13 "One burst that crosses half the arena. Hot, and slow to recover." ("boost" "up" "boosters")
       :dash 22 :dash-heat 270 :dash-rest 90)
-     (:radar "eye" "Eye radar" 3 "Sees your rival and the wall." ())
-     (:radar "hound" "Hound radar" 5 "Also hears missiles and mines coming." ("missile" "missiles" "mine" "mines"))
-     (:radar "bat" "Bat radar" 5 "Also feels out the pillars, and knows when one is in the way." ("pillar" "pillars" "clear?"))
-     (:radar "oracle" "Oracle radar" 12 "Sees everything, and which way it is going." ("missile" "missiles" "mine" "mines" "pillar" "pillars" "clear?" "course"))
+     (:radar "eye" "Eye radar" 3 "Sees your rival and the wall: 70 metres ahead, and less exactly beyond 20." ()
+      :range 70 :arc 90 :clear 20 :noise 5)
+     (:radar "hound" "Hound radar" 5 "Also hears missiles and mines coming. A little further and wider than the eye." ("missile" "missiles" "mine" "mines")
+      :range 80 :arc 120 :clear 24 :noise 4)
+     (:radar "bat" "Bat radar" 5 "Also feels out the pillars, and knows when one is in the way. Exact and all round, but only for 40 metres." ("pillar" "pillars" "clear?")
+      :range 40 :arc 180 :clear 40 :noise 0)
+     (:radar "oracle" "Oracle radar" 12 "Sees everything, everywhere, and which way it is going. No decoy fools it." ("missile" "missiles" "mine" "mines" "pillar" "pillars" "clear?" "course")
+      :range 130 :arc 180 :clear 40 :noise 2 :sharp t)
+     (:radar "lens" "Lens radar" 6 "Exact at any distance, and never fooled, but only 30 degrees each side of the nose." ()
+      :range 130 :arc 30 :clear 130 :noise 0 :sharp t :draw 2)
      (:cooler "fan" "Fan cooler" 5 "Cools by 15 a second." ())
      (:cooler "fins" "Fin cooler" 15 "Cools by 21 a second. Heavy, but it never needs asking." () :cooling 7)
      (:cooler "flush" "Flush cooler" 9 "Cools like a fan, and can throw off 40 heat at once every 10 seconds." ("vent" "cooler") :vent 400)
@@ -166,6 +179,9 @@ drops the chips it cannot hold."
                :energy (* 100 (+ (get-fact :generator :pool 100) (get-fact :left-shoulder :pool 0) (get-fact :right-shoulder :pool 0)))
                :charge (max 7 (floor (* 100 (- (get-fact :generator :output 14) (loop for slot in +slots+ sum (get-fact slot :draw 0)))) 30))
                :dash-energy (* 100 (get-fact :boosters :energy 0)) :vent-energy (* 100 (get-fact :cooler :energy 0))
+               :range (* 1000 (get-fact :radar :range 70)) :arc (floor (* 4096 (get-fact :radar :arc 90)) 360)
+               :clear (* 1000 (get-fact :radar :clear 20)) :noise (get-fact :radar :noise 5) :sharp (get-fact :radar :sharp nil)
+               :hidden (get-fact :plate :hidden 100) :jams (vector (get-fact :left-shoulder :jam 0) (get-fact :right-shoulder :jam 0))
                :guards (vector (and (get-fact :left-arm :guard nil) t) (and (get-fact :right-arm :guard nil) t)))))
 
 ;;; Words
