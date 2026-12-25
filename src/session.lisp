@@ -251,6 +251,23 @@ player's save, or NIL to keep nothing."
 (defun reach-of (mech)
   "How far MECH's cannon carries, in metres."
   (let ((gun (p:spec-gun (s:mech-spec mech)))) (floor (* (p:weapon-speed gun) (p:weapon-life gun)) 1000)))
+(defun idle-orders (fight)
+  "The player's own forms that give an order but never had one carried out, in the order they are written."
+  (let ((program (aref (s:fight-programs fight) 0)) (used (make-hash-table :test #'eq)))
+    (loop for f across (s:fight-frames fight) for orders = (aref (s:frame-orders f) 0)
+          do (when orders (dolist (o (l:orders-list orders)) (dolist (n (l:trace-of o)) (setf (gethash n used) t)))))
+    (loop for n across (l:program-nodes program)
+          for text = (if (member (l:node-kind n) '(:prim :call)) (l:node-text n) "")
+          when (and (plusp (length text)) (char= #\( (char text 0)) (not (gethash n used))
+                    (intersection (l:needs (subseq text 1 (or (position-if (lambda (c) (find c " ()")) text :start 1) (length text)))) '("move" "turn" "boost" "fire" "vent") :test #'string=))
+            collect (let ((flat (format nil "~{~a~^ ~}" (words-of text)))) (if (> (length flat) 40) (concatenate 'string (subseq flat 0 37) "...") flat)))))
+(defun ending (fight)
+  "Why the fight ended, unless one mech simply beat the other."
+  (let* ((mechs (s:frame-mechs (s:frame-at fight (s:fight-end fight)))) (mine (s:mech-armor (aref mechs 0))) (theirs (s:mech-armor (aref mechs 1))))
+    (cond ((and (plusp mine) (plusp theirs))
+           (format nil "Time ran out after ~d s. ~a" (round (s:fight-end fight) s:+rate+)
+                   (case (s:fight-winner fight) (0 "You had more armor left, so you win.") (1 "Your rival had more armor left, so it wins.") (t "You both had as much armor left, so it is a draw."))))
+          ((not (or (plusp mine) (plusp theirs))) "You both went down in the same moment, so it is a draw."))))
 (defun report (fight)
   "What decided the fight, as a list of short sentences about the player."
   (let ((shots 0) (landed 0) (hurt 0) (behind 0) (boiled 0) (stalled 0) (stopped 0) (puzzles 0) (puzzle nil) (covered 0) (reach 0) (drift 0) (stall nil) (volleys 0) (caught 0) (near 0) (shells 0) (theirs 0) (ours 0)
@@ -282,7 +299,7 @@ player's save, or NIL to keep nothing."
                    (:overheat (when mine (incf boiled)))))))
     (remove nil
             (list (when (plusp stalled) (format nil "Your program ran out of steps on ~d tick~:p, in ~a." stalled (let ((text (l:node-text stall))) (if (> (length text) 40) (concatenate 'string (subseq text 0 37) "...") text))))
-                  (format nil "~d of your ~d shots hit~:[.~;, fired from about ~d m away.~]" landed shots (and (plusp volleys) (< landed (* 0.6 shots))) (and (plusp volleys) (round reach volleys)))
+                  (if (zerop shots) "You never fired." (format nil "~d of your ~d shots hit~:[.~;, fired from about ~d m away.~]" landed shots (and (plusp volleys) (< landed (* 0.6 shots))) (and (plusp volleys) (round reach volleys))))
                   (when (and (plusp volleys) (< landed (* 0.4 shots)) (>= (round drift volleys) 4) (not (eql 0 (s:fight-winner fight))))
                     (format nil "Your rival was crossing your line of fire at ~d m a second, so the shells passed behind it. Get closer, move along with it, or aim ahead of it with spot." (round drift volleys)))
                   (when (plusp covered) (format nil "~d hit a pillar instead." covered))
@@ -297,4 +314,7 @@ player's save, or NIL to keep nothing."
                   (when puzzle
                     (format nil "~a ~a. That happened on ~d tick~:p." (l:node-text (car puzzle)) (cdr puzzle) puzzles))
                   (when (plusp boiled) (format nil "You overheated ~d time~:p." boiled))
+                  (ending fight)
+                  (let ((idle (idle-orders fight)))
+                    (when idle (format nil "~{~a~^ and ~} never did anything." (subseq idle 0 (min 2 (length idle))))))
 ))))

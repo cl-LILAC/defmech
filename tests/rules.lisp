@@ -308,6 +308,11 @@
 (let* ((build (la:rival-build (la:find-rival "hammer")))
        (f (s:play (l:parse "(advance) (when (< (heat) 70) (fire))") (l:parse "(advance) (fire)") 5 :specs (list (p:spec-of p:+basic+) (p:spec-of build)))))
   (check (find-if (lambda (line) (search "They only reach 19 m, and yours reach 121." line)) (b:report f))))
+;;; A rule that never acted is named, and so is the clock.
+(let ((f (s:play (l:parse "(circle right) (define (hop) (boost up)) (when (> (distance rival) 500) (hop) (dodge left)) (when (> (heat) 200) (fire))") (l:parse "(retreat)") 3)))
+  (let ((text (format nil "~{~a~%~}" (b:report f))))
+    (check (search "Time ran out after 75 s. You both had as much armor left" text)) (check (search "(boost up) and (dodge left) never did anything." text))
+    (check (search "You never fired." text)) (check (not (search "(circle right)" text)))))
 ;;; Bench
 (let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))) (programs (merge-pathnames "programs/rivals/" (uiop:getcwd))))
   (flet ((fresh () (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))
