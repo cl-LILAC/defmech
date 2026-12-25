@@ -5,7 +5,7 @@
   (:export :+arena+ :+full-circle+ :+unit+ :sine :cosine :angle-to :turn-between :clamp :len
            :units :degrees-of :bearing-units
            :thing :thing-p :make-thing :thing-name :thing-x :thing-y :thing-z :thing-heading :thing-vx :thing-vy
-           :thing-heat :thing-armor :thing-middle :thing-part-p :thing-ready
+           :thing-heat :thing-armor :thing-middle :thing-part-p :thing-ready :thing-places :+place-at+
            :+pillars+ :+arenas+ :arena-pillars :+pillar-radius+ :+pillar-height+ :blocked-p))
 (in-package :defmech.space)
 
@@ -38,13 +38,16 @@
 (defun degrees-of (units) (round (* 360 units) +full-circle+))
 
 ;;; Anything with a place. A part has no place, only whether it is ready.
+(defparameter +place-at+ #((-1130 1500) (1130 1500) (-1130 2500) (1130 2500) (0 600) (0 1800))
+  "Where each place on a mech is: millimetres to its right, and above the ground. In the order left arm, right arm, left shoulder, right shoulder, legs, body.")
 (defstruct thing
   (name :spot :type symbol)
   (x 0 :type fixnum) (y 0 :type fixnum) (z 0 :type fixnum) (heading 0 :type fixnum)
   (vx 0 :type fixnum) (vy 0 :type fixnum)
   heat armor                            ; only mechs have these
   (middle 1800 :type fixnum) ; where to aim, above Z
-  part-p ready)
+  part-p ready
+  places)                               ; a mech's armor in each place, in the order of +PLACE-AT+
 (defun bearing-units (from to)
   "How far FROM must turn to face TO."
   (turn-between (thing-heading from) (angle-to (- (thing-x to) (thing-x from)) (- (thing-y to) (thing-y from)))))

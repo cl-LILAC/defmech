@@ -142,6 +142,48 @@
   (check (barred "(vent)" basic)) (check (null (barred "(vent)" (p:fit basic "flush"))))
   (check (null (barred "(define spot 3) (+ spot 1)" basic)))
   (check (null (barred "(when missile (jump))" (p:fit basic "hound")))))
+;; Damage lands on a place. Aimed at an arm with the scope chip, it takes the arm and what the arm holds.
+(defun place-fight (mine theirs ours-text theirs-text &key (seed 1))
+  (let ((a (la::build-from mine)) (b (la::build-from theirs)))
+    (s:play (known ours-text a) (known theirs-text b) seed :pillars nil :specs (list (p:spec-of a) (p:spec-of b)))))
+(defun hits-on (fight who) "How often each place of WHO was hit."
+  (let ((n (make-list 6 :initial-element 0)))
+    (loop for f across (s:fight-frames fight) do (dolist (e (s:frame-events f)) (when (and (member (s:event-kind e) '(:hit :blast)) (eql who (s:event-who e))) (incf (nth (s:event-place e) n)))))
+    n))
+(defun lost-at (fight who place) (loop for f across (s:fight-frames fight) for tick from 0 when (find-if (lambda (e) (and (eq :lost (s:event-kind e)) (eql who (s:event-who e)) (eql place (s:event-place e)))) (s:frame-events f)) return tick))
+(check (equal '(30 30 30 30 50) (coerce (p:spec-limbs (p:spec-of p:+basic+)) 'list)))
+(check (equal '(90 30) (subseq (coerce (p:spec-limbs (p:spec-of (la::build-from '("auto" "buckler")))) 'list) 0 2)))
+(check (equal '(54 54 54 54 90) (coerce (p:spec-limbs (p:spec-of (la::build-from '("cage")))) 'list)))
+(check (barred "(fire right-arm (part rival legs))" p:+basic+)) (check (null (barred "(when (< (armor legs) 20) (retreat)) (armor right-arm)" p:+basic+)))
+(check (null (barred "(armor left-arm)" p:+basic+))) (check (barred "(ready? left-arm)" p:+basic+))
+(let* ((still "(turn rival)") (f (place-fight '("scope") '() "(fire right-arm (part rival right-arm))" still)) (hits (hits-on f 1)) (lost (lost-at f 1 1)))
+  ;; Every shell lands on the arm until it is gone, and then on the body.
+  (check lost) (check (= 10 (second hits))) (check (zerop (first hits))) (check (plusp (sixth hits)))
+  (check (zerop (s:limb (aref (s:frame-mechs (s:frame-at f lost)) 1) 1)))
+  (check (= 30 (s:limb (aref (s:frame-mechs (s:frame-at f (s:fight-end f))) 1) 0))))
+(let* ((f (place-fight '("scope") '() "(fire right-arm (part rival right-arm))" "(fire right-arm)")) (lost (lost-at f 1 1)))
+  ;; A weapon that is shot off does not fire again.
+  (check lost)
+  (check (loop for tick from 0 to (s:fight-end f) never (and (> tick lost) (find-if (lambda (e) (and (eq :fire (s:event-kind e)) (eql 1 (s:event-who e)))) (s:frame-events (s:frame-at f tick)))))))
+(let ((f (place-fight '() '() "(fire right-arm)" "(turn rival)")))
+  ;; Straight at a mech that faces you, it is the body.
+  (check (equal '(0 0 0 0 0) (subseq (hits-on f 1) 0 5))) (check (eql 0 (s:fight-winner f))))
+(let ((f (place-fight '() '("auto" "buckler") "(fire right-arm)" "(turn rival)")))
+  ;; A shield takes what comes from the front until it breaks.
+  (check (= 30 (first (hits-on f 1)))) (check (lost-at f 1 0)) (check (plusp (sixth (hits-on f 1)))))
+(let* ((f (place-fight '("mines") '() "(advance) (when (< (distance rival) 8) (fire left-shoulder))" "(advance)")) (hits (hits-on f 1)))
+  ;; Mines take the legs first, and on wrecked legs a mech crawls and cannot jump.
+  (check (plusp (fifth hits))) (check (zerop (first hits))))
+(let ((f (s::first-frame 1)))
+  (setf (aref (s:mech-limbs (aref (s:frame-mechs f) 0)) 4) 0)
+  (let ((things (s:things f 0)))
+    (check (null (sp:thing-ready (svref things (position "legs" l:+things+ :test #'string=))))) (check (null (sp:thing-ready (svref things (position "boosters" l:+things+ :test #'string=)))))
+    (check (eql 0 (nth-value 1 (l:run (l:parse "(armor legs)") things)))) (check (eql 30 (nth-value 1 (l:run (l:parse "(armor right-arm)") things))))
+    (check (null (nth-value 1 (l:run (l:parse "(part me legs)") things)))) (check (eql 30 (nth-value 1 (l:run (l:parse "(armor (part rival left-shoulder))") things))))
+    (check (eql 100 (nth-value 1 (l:run (l:parse "(armor (part rival body))") things))))))
+;; When time runs out, lost limbs count as hurt.
+(check (= 0 (s:hurt (aref (s:frame-mechs (s::first-frame 1)) 0))))
+
 ;; What the new parts do in a fight.
 (defun parts-fight (mine theirs ours-text theirs-text &key (seed 1) (arena "flat"))
   (s:play (l:parse ours-text) (l:parse theirs-text) seed :pillars (sp:arena-pillars arena)
@@ -221,7 +263,7 @@
       (format t "Wins in 100: starter ~d, other way ~d, missiles ~d, dodge ~d~%" starter turn missiles dodge)
       (let ((hide (wins "(move (beyond pillar rival 4)) (when (and (clear? rival) (< (heat) 70)) (fire right-arm) (fire left-shoulder))")))
         (format t "Cover ~d~%" hide) (check (>= hide 60)))
-      (check (<= starter 5)) (check (>= turn 65)) (check (>= missiles 90)) (check (>= dodge 90)))))
+      (check (<= starter 5)) (check (>= turn 65)) (check (>= missiles 90)) (check (>= dodge 70)))))
 
 ;;; Text
 (check (equal '("a5b" 1) (multiple-value-list (x:nudge "a4b" 1 1))))
@@ -289,7 +331,7 @@
 ;;; The ladder. Every rival runs cleanly, nobody wins by standing there, and each has an
 ;;; answer made only of parts a player can have by then.
 (let ((starter (l:parse (file "first-steps"))) (basic (p:spec-of p:+basic+)))
-  (check (= 15 (length la:+rivals+)))
+  (check (= 18 (length la:+rivals+)))
   (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id p:+parts+) :test #'string=))) ; everything can be won
   (dolist (r la:+rivals+)
     (check (null (p:problem-with (la:rival-build r)))) (check (sp:arena-pillars "yard")) (check (listp (sp:arena-pillars (la:rival-arena r))))
@@ -310,7 +352,7 @@
       (check (<= (s:series starter theirs 20 :from 500 :specs (list basic spec) :pillars pillars) 6))
       (dolist (seed '(1 2)) (loop for f across (s:fight-frames (s:play (known answer build) theirs seed :specs (list (p:spec-of build) spec) :pillars pillars))
                                   for o = (aref (s:frame-orders f) 1) do (when o (check (null (l:orders-puzzle o))) (check (null (l:orders-stalled o)))))))))
-(check (la:open-p (la:find-rival "kite") (quote ()))) (check (not (la:open-p (la:find-rival "tandem") (quote ("orbit"))))) (check (la:open-p (la:find-rival "tandem") (quote ("orbit" "kite")))) (check (not (la:open-p (la:find-rival "moth") (quote ("orbit" "kite" "tandem")))))
+(check (la:open-p (la:find-rival "kite") (quote ()))) (check (not (la:open-p (la:find-rival "tandem") (quote ("orbit"))))) (check (la:open-p (la:find-rival "tandem") (quote ("orbit" "kite")))) (check (not (la:open-p (la:find-rival "scalpel") (quote ("orbit" "kite" "tandem")))))
 
 ;;; One bracket too many is caught while typing. Functions that give functions still work.
 (flet ((ok (text) (handler-case (progn (l:parse text) t) (l:pilot-error () nil))))

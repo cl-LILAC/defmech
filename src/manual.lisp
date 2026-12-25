@@ -62,8 +62,11 @@
       "From 0 to 100. At 100 a mech shuts down for 2.5 seconds and cannot turn. A fan cools it by 15 a second."
       "(when (< (heat) 70) (fire right-arm))" "(heat)" "me")
      (("armor") "(armor)  (armor rival)"
-      "What is left. A steel plate starts at 100, and nothing is left at 0. Hits from behind take double."
+      "What is left of the body. A steel plate starts at 100, and the fight is over at 0. Hits on the body from behind take double."
       "(when (< (armor) (armor rival)) (retreat))" "(armor)" "me")
+     (("legs" "body") "(armor legs)  (armor right-arm)"
+      "Places a hit can land, like an arm or a shoulder. Each has armor of its own. What is shot off stops working, and on wrecked legs you crawl."
+      "(when (< (armor legs) 20) (retreat))" "(armor legs)" "me")
      (("ready?") "(ready? part)"
       "True if a weapon, the boosters or the cooler can be used now. An empty hand or shoulder is never ready."
       "(when (ready? boosters) (boost right))" "(ready? boosters)" "me")
@@ -122,6 +125,9 @@
      (("spot") "(spot thing angle metres)"
       "A place measured from a thing and the way it faces, at the same height. Angles go clockwise: right is 90. You can move, turn or fire at it like any other thing."
       "(move (spot rival back 8))" "(distance (spot rival back 8))" "(spot rival back 8)")
+     (("part") "(part thing place)"
+      "A place on a mech, as a thing. Fire at it to hit that place, or ask how much armor it has left. It is nothing once it is shot off."
+      "(fire right-arm (part rival right-arm))" "(armor (part rival legs))" "(part rival legs)")
      (("least" "most") "(least measure things)"
       "The thing for which a function gives the smallest number, or the largest."
       "(move (most (lambda (p) (distance p rival)) pillars))" "(least distance pillars)" "(least distance pillars)")
@@ -184,13 +190,15 @@
   '(("things" "me" "rival" "wall" "pillar" "pillars")
     ("" "missile" "missiles" "mine" "mines")
     ("radar" "distance" "bearing" "height" "speed" "course" "clear?") ("core" "heat" "armor" "ready?" "vent" "cooler")
+    ("" "legs" "body")
     ("legs" "move" "turn" "ahead" "left" "right" "back") ("boosters" "boost" "up" "boosters")
     ("weapons" "fire" "left-arm" "right-arm")
     ("" "left-shoulder" "right-shoulder")
     ("library" "advance" "retreat" "circle" "dodge" "jump")
     ("" "off-aim" "nearest" "behind?" "beyond" "mod")
     ("computer" "define" "let" "let*" "lambda" "macro" "if" "when" "unless")
-    ("" "cond" "else" "do" "and" "or" "not" "t" "nil" "spot")
+    ("" "cond" "else" "do" "and" "or" "not" "t" "nil")
+    ("" "spot" "part")
     ("" "least" "most" "find" "keep" "count" "abs" "min" "max")
     ("" "state" "set" "clock" "roll" "<" ">" "<=" ">=" "=" "+" "-" "*" "/"))
   "How the words are laid out: a part and what it gives you.")

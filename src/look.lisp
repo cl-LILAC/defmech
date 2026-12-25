@@ -384,7 +384,7 @@
   (let ((a (multiple-value-list (aim-of film tick who))))
     (if (or (zerop part) (>= tick (film-last film))) a (mapcar (lambda (a b) (toward a b part)) a (multiple-value-list (aim-of film (1+ tick) who))))))
 (defun muzzle-of (id) "How far in front of the arm the weapon ID ends."
-  (cond ((equal id "rail") 3380f0) ((equal id "scatter") 1900f0) ((equal id "carbine") 1950f0) ((equal id "lance") 2900f0) ((equal id "hand") 1260f0) (t 2560f0)))
+  (cond ((equal id "buckler") 1100f0) ((equal id "rail") 3380f0) ((equal id "scatter") 1900f0) ((equal id "carbine") 1950f0) ((equal id "lance") 2900f0) ((equal id "hand") 1260f0) (t 2560f0)))
 (defun draw-mech (s film tick who &optional (part 0f0) (frame (film-at film tick)))
   (let* ((m (aref (s:frame-mechs frame) who)) (aim (aim-at film tick part who)) (aim-x (- (first aim) (s:mech-x m))) (aim-y (- (second aim) (s:mech-y m))) (side (aref (film-sides film) who))
          ;; Damage shows: soot first, then plates that are gone.
@@ -392,6 +392,7 @@
          (main (mapcar #'round (blend (side-main side) '(44 36 42) soot))) (trim (mapcar #'round (blend (side-trim side) '(44 36 42) soot))) (dark (side-dark side))
          (side (if (plusp wear) (let ((new (copy-side side))) (setf (side-main new) main (side-trim new) trim) new) side))
          (dead (zerop (s:mech-armor m))) (down (plusp (s:mech-down m))) (limp (or dead down))
+         (gone (loop for i below 5 collect (zerop (s:limb m i)))) (wrecked (fifth gone)) ; what has been shot off
          (since (loop for lane across (aref (film-shots film) who) collect (+ part (aref lane tick)))) (fired (min (first since) (second since)))
          (hurt (+ part (aref (aref (film-hurt film) who) tick))) (burst (+ part (aref (aref (film-burst film) who) tick)))
          (landed (+ part (aref (aref (film-landed film) who) tick)))
@@ -403,10 +404,11 @@
          (boosters (part-of m :boosters "burst")) (radar (part-of m :radar (if (side-halo side) "oracle" "eye"))) (cooler (part-of m :cooler "fan"))
          (vx (f (s:mech-vx m))) (vy (f (s:mech-vy m))) (speed (sqrt (+ (* vx vx) (* vy vy))))
          (dx (if (> speed 1) (/ vx speed) 1f0)) (dy (if (> speed 1) (/ vy speed) 0f0))
-         (dash (plusp (s:mech-dash m))) (amount (if dash 0.25f0 (min 1f0 (/ speed 330f0))))
+         (dash (plusp (s:mech-dash m))) (amount (cond (wrecked 0.12f0) (dash 0.25f0) (t (min 1f0 (/ speed 330f0)))))
          (z (f (s:mech-z m))) (heading (radians (s:mech-heading m)))
          (crouch (cond (dead (* 860f0 sunk)) (down (* 330f0 sunk)) (dash 240f0) ((and (zerop z) (< burst 3)) 260f0)
                        ((< landed 9) (* 420f0 (expt (- 1f0 (/ landed 9f0)) 2))) (t 0f0)))
+         (crouch (if (and wrecked (not dead)) (max crouch 520f0) crouch)) ; on wrecked legs it drags itself along
          (base (frame (s:mech-x m) (s:mech-y m) z heading))
          (ahead (+ (* dx (aref base 3)) (* dy (aref base 4)))) (across (+ (* dx (aref base 6)) (* dy (aref base 7))))
          (lean (* (min 1f0 (/ speed 420f0)) (if dash 0.34f0 0.13f0)))
@@ -470,10 +472,10 @@
               for weapon = (p:spec-mount (s:mech-spec m) mount) for ready = (>= (nth mount since) (if weapon (max 10 (- (p:weapon-rest weapon) 20)) 999)) do
           (flet ((sbox (texture colour x0 x1 y0 y1 z0 z1 &rest keys)
                    (if (minusp sign) (apply #'box s sh texture colour x0 x1 y0 y1 z0 z1 keys) (apply #'box s sh texture colour x0 x1 (- y1) (- y0) z0 z1 keys))))
-            (if (or (plusp sign) (< wear 0.55f0))
+            (if (and (not (nth mount gone)) (or (plusp sign) (< wear 0.55f0)))
                 (sbox *plate* main (- -440 big) (+ 440 big) (- -420 big) 260 -180 (+ 380 big) :in-x 130 :in-y 60)
                 (sbox *vents* dark -300 300 -250 260 -160 240 :in-x 40 :in-y 40)) ; only the joint is left
-            (cond ((equal load "none"))
+            (cond ((or (equal load "none") (nth mount gone)))
                   ((equal load "swarm")
                    (sbox *plate* trim -480 560 -420 300 380 1120 :in-x 40 :in-y 30)
                    (dolist (y '(-240 120)) (dolist (z '(570 900)) (sbox *plain* (if ready (side-eye side) '(70 60 70)) 540 580 (- y 110) (+ y 110) (- z 110) (+ z 110) :bright ready))))
@@ -497,8 +499,13 @@
       (loop for sign in '(-1 1) for mount in '(0 1) for arm in arms for gun = (nth mount kit) for fired = (nth mount since) do
         (flet ((abox (texture colour x0 x1 y0 y1 z0 z1 &rest keys)
                  (if (plusp sign) (apply #'box s arm texture colour x0 x1 y0 y1 z0 z1 keys) (apply #'box s arm texture colour x0 x1 (- y1) (- y0) z0 z1 keys))))
-          (abox *vents* dark -260 520 -110 330 -560 -120 :in-x 60 :in-y 60)
-          (cond ((equal gun "hand")         ; a forearm and a fist
+          (abox *vents* dark -260 (if (nth mount gone) 260 520) -110 330 -560 -120 :in-x 60 :in-y 60)
+          (cond ((nth mount gone))        ; only the stump is left
+                ((equal gun "buckler")     ; a slab held out in front, as tall as the chest
+                 (abox *plate* trim 380 900 -40 260 -520 -170 :in-y 40)
+                 (abox *plate* main 900 1080 -520 420 -1150 420 :in-x 0 :in-y 90)
+                 (abox *hazard* (side-trim side) 1080 1110 -300 200 -700 -40))
+                ((equal gun "hand")         ; a forearm and a fist
                  (abox *plate* trim 380 980 -40 260 -520 -170 :in-y 40)
                  (abox *vents* dark 980 1260 -10 230 -480 -210 :in-x 40 :in-y 30))
                 ((equal gun "scatter")      ; short, wide, three mouths
@@ -522,6 +529,9 @@
       (list :muzzles (list (multiple-value-list (at (first arms) (muzzle-of (nth 0 kit)) -110f0 -340f0)) (multiple-value-list (at (second arms) (muzzle-of (nth 1 kit)) 110f0 -340f0))
                            (multiple-value-list (at left 700f0 -60f0 700f0)) (multiple-value-list (at right 700f0 60f0 700f0)))
             :since since :kit kit
+            :stumps (append (loop for i in '(0 1) for arm in arms when (nth i gone) collect (multiple-value-list (at arm 260f0 (if (zerop i) -110f0 110f0) -340f0)))
+                            (loop for i in '(2 3) for sh in (list left right) when (nth i gone) collect (multiple-value-list (at sh 0f0 0f0 300f0)))
+                            (and wrecked (not dead) (list (multiple-value-list (at hips 0f0 0f0 -300f0)))))
             :left (multiple-value-list (at torso -1240f0 -330f0 60f0)) :right (multiple-value-list (at torso -1240f0 330f0 60f0))
             :back (list (- (aref torso 3)) (- (aref torso 4))) :chest (multiple-value-list (at torso 0f0 0f0 500f0))
             :fired fired :dash dash :rising (and (not dead) (plusp z) (plusp (s:mech-vz m))) :limp limp :dead dead :side side
@@ -810,8 +820,12 @@
                   (streak s *ribbon* x y z (+ x (* bx long)) (+ y (* by long)) (- z drop) 620f0 60f0 (f r) (f g) (f b))
                   (sprite s *glow* x y z 1500f0 (f r) (f g) (f b))
                   (when (eq nozzle :left) (pool s x y z 5200f0 (* 0.5f0 r) (* 0.5f0 g) (* 0.5f0 b))))))))
+        ;; What has been shot off goes on sparking.
+        (loop for (x y z) in (getf p :stumps) for k from 0 do
+          (when (and (not (getf p :dead)) (< (mod (+ tick (* 5 k) (* 3 who)) 7) 2))
+            (sprite s *glow* x y z (if (evenp tick) 520f0 340f0) 255f0 190f0 90f0)))
         (loop for since in (getf p :since) for id in (getf p :kit) for (x y z) in (getf p :muzzles) do
-          (when (and (< since 2) (not (member id '("mines" "lance") :test #'equal)))
+          (when (and (< since 2) (not (member id '("mines" "lance" "buckler" "hand" "none") :test #'equal)))
             (sprite s *burst* x y z (- 1500f0 (* 500f0 since)) 255f0 176f0 84f0)
             (sprite s *glow* x y z 1900f0 (f r) (f g) (f b))
             (pool s x y z 6000f0 130f0 82f0 36f0)))))

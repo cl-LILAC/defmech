@@ -48,6 +48,14 @@ each one. After changing a number, run `tools/bench answers` and
 | The garage lists the places on the mech, and the parts for the place you chose | One row per place would not hold 100 parts | `draw-garage` in `client/rooms.lisp` |
 | When time runs out, whoever was hurt less wins | A thick plate and a program that never fired beat rivals by waiting. Old answers that hid until the end had to change (MAGPIE) | `verdict` in `src/sim.lisp` |
 | The list of rivals shows one group at a time | Fifteen did not fit, and there will be 36 | `draw-rivals` in `client/rooms.lisp` |
+| Hits land on a place: arms, shoulders, legs or body. A limb has its own armor (30% of the plate, legs 50%), and a hit on it does not hurt the body | The user chose damage by place over damage by kind. Shooting a gun off is a trade: it disarms but does not kill | `place-hit` and `land-hit` in `src/sim.lisp`, `:limbs` in `spec-of` |
+| The place is the one nearest to where the shot met the mech, and the body counts as 65 cm nearer | Untargeted fire should mostly find the body. Without the bonus every fight ended with both guns shot off | the `650` in `place-hit` |
+| A shot-off arm or shoulder cannot fire, wrecked legs crawl at 35% and cannot burst, the body at 0 ends the fight | My assumption from the design talk, not confirmed by the user | `act` and `steer` in `src/sim.lisp` |
+| Mines and mortar bombs always land on the legs | They come from the ground. It gives both a job that no gun has | `land-hit` |
+| `(part thing place)` needs the scope chip. Asking about your own places with `(armor legs)` does not | Aiming is the skill to win; knowing your own state is not | `:part` in `src/lang.lisp` |
+| A shield covers the front on its side and a little past the middle | Geometry alone let too much past it | the `600`s in `place-hit` |
+| Three rivals in a group called the range: SCALPEL shoots weapons off, CALTROP wrecks legs, BULWARK hides behind a shield | Prizes: scope, cage, buckler | `src/ladder.lisp` |
+| No simple test-player program should beat more than 13 of 18 (was 8 of 12) | `backing-off` beats 13: slab, missiles and retreating got stronger. To look at again when power and sensing arrive | `AGENTS.md` |
 
 ## Language
 

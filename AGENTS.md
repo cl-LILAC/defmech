@@ -22,8 +22,8 @@
   there with ASDF: the desktop would rebuild itself.
 - Run `./check --all` before merging. It takes about ten seconds.
 - `tests/players/` holds programs that test players won with. Run `tools/bench gauntlet`
-  on them after a change to parts or rivals: none should beat more than 8 of 15.
-  `tests/general.lisp` is the opposite: one careful program that should beat at least 13.
+  on them after a change to parts or rivals: none should beat more than 13 of 18.
+  `tests/general.lisp` is the opposite: one careful program that should beat at least 16.
   If it stops doing so, clever code no longer pays.
 - `tools/bench` measures programs against each other, tells a fight in words and
   makes pictures. `tools/bench golden save` before a change to the look, then

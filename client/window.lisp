@@ -390,6 +390,12 @@
     (put v c x y (if (zerop who) +ours+ +theirs+) (if (zerop who) "YOU" (let ((name (b:rival-name b))) (subseq name 0 (min 8 (length name))))))
     (let* ((name (* 9 (cell v))) (half (floor (- w name) 2)))
       (draw-gauge v c (+ x name) y half "armor" (s:mech-armor m) (if (zerop who) +ours+ +theirs+) full (armor-before v who))
+      ;; Under the armor: left arm, right arm, left shoulder, right shoulder and legs. Bright is whole, gold is hurt, dark is gone.
+      (let* ((left (+ x name (* 6 (cell v)))) (wide (- half (* 10 (cell v)))) (step (floor wide 5)) (limbs (p:spec-limbs (s:mech-spec m))))
+        (dotimes (i 5)
+          (let ((now (s:limb m i)) (whole (svref limbs i)))
+            (canvas-fill-rect c (+ left (* i step)) (+ y 15) (- step 2) 3
+                              (cond ((zerop now) #x5a2430ff) ((< now whole) +gold+) ((zerop who) +ours+) (t +theirs+))))))
       (draw-gauge v c (+ x name 10 half) y (- half 10) "heat" (floor (s:mech-heat m) 10)
                   (if (> (s:mech-heat m) 800) +theirs+ +gold+)))
     (setf row (+ y 21))
