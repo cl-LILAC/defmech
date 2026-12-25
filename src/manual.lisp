@@ -77,7 +77,7 @@
       "Names for the angles 0, -90, 90 and 180, measured from your nose. Add them to a bearing."
       "(move (+ (bearing rival) left))")
      (("boost") "(boost direction)  (boost up)"
-      "A burst at three times running speed, or a jump. The heavier you are, the shorter the burst. Plain boosters take 16 heat and need 1.5 seconds between bursts."
+      "A burst at three times running speed, or a jump. The heavier you are, the shorter the burst. Plain boosters take 16 heat and need 1.5 seconds on the ground between bursts."
       "(when (< (distance missile) 12) (boost up))")
      (("up") "(boost up)"
       "The one direction that is not an angle. Only boosters understand it."
@@ -112,8 +112,10 @@
      (("behind?") "(behind? a b)" "True if a is at b's back." "(when (behind? rival me) (dodge left))" "(behind? me rival)" "rival")
      (("beyond") "(beyond a b metres)" "The spot past a, as b sees it. Past a pillar, that is where b cannot see you."
       "(move (beyond pillar rival 4))" "(distance (beyond pillar rival 4))" "(beyond pillar rival 4)")
+     (("mod") "(mod a b)" "What is left of a after taking out b as often as it fits. With clock it makes things take turns."
+      "(circle (if (< (mod (clock) 60) 30) left right))" "(mod 17 5)")
      (("spot") "(spot thing angle metres)"
-      "A place measured from a thing and the way it faces. You can move, turn or fire at it like any other thing."
+      "A place measured from a thing and the way it faces, at the same height. You can move, turn or fire at it like any other thing."
       "(move (spot rival back 8))" "(distance (spot rival back 8))" "(spot rival back 8)")
      (("least" "most") "(least measure things)"
       "The thing for which a function gives the smallest number, or the largest."
@@ -180,7 +182,7 @@
     ("legs" "move" "turn" "ahead" "left" "right" "back") ("boosters" "boost" "up" "boosters")
     ("weapons" "fire" "cannon" "rack")
     ("library" "advance" "retreat" "circle" "dodge" "jump")
-    ("" "launch" "off-aim" "nearest" "behind?" "beyond")
+    ("" "launch" "off-aim" "nearest" "behind?" "beyond" "mod")
     ("computer" "define" "let" "let*" "lambda" "macro" "if" "when" "unless")
     ("" "cond" "else" "do" "and" "or" "not" "t" "nil" "spot")
     ("" "least" "most" "find" "keep" "count" "abs" "min" "max")

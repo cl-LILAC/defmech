@@ -15,4 +15,5 @@
 (define (behind? a b) (> (abs (bearing b a)) 120))
 (define (beyond a b metres)
   (spot b (bearing b a) (+ (distance b a) metres)))
+(define (mod a b) (- a (* b (/ a b))))
 ")

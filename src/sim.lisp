@@ -264,7 +264,8 @@
 (defun cool (frame who)
   (let ((me (aref (frame-mechs frame) who)))
     (macrolet ((tick (place) `(setf ,place (max 0 (1- ,place)))))
-      (tick (mech-vent me)) (tick (mech-gun me)) (tick (mech-rack me)) (tick (mech-legs me))
+      (tick (mech-vent me)) (tick (mech-gun me)) (tick (mech-rack me))
+      (when (zerop (mech-z me)) (tick (mech-legs me))) ; boosters recover on the ground
       (cond ((plusp (mech-down me))
              (setf (mech-heat me) (max 0 (- (mech-heat me) 9)))
              (tick (mech-down me)))

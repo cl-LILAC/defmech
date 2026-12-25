@@ -503,7 +503,9 @@
           (with-widget-clip (c (1+ x) y (- w 2) h)
             (loop for (start . end) in (nthcdr (reading v) lines) for row from 0 below rows
                   do (draw-line-of-code v c (+ x 10) (+ y 28 (* row +line+)) text start end (- w 16)))))
-        (loop for (text . rgba) in (append (if (over-p v) (mapcar (lambda (s) (cons s +ink+)) (summary v)) (list (cons "Watch it to the end, or press End." +ink+)))
+        (loop for (text . rgba) in (append (when (b:bench-problem b) (list (cons "Your program has a mistake. This is about the last fight." +gold+)))
+                                           (if (over-p v) (mapcar (lambda (s) (cons s +ink+)) (summary v)) (list (cons "Watch it to the end, or press End." +ink+)))
+                                           (when (and (over-p v) (not (eql 0 (s:fight-winner (b:bench-fight b))))) (list (cons "Fight plays this same start again. New start brings another." +dim+)))
                                            (unless won (list (cons (rival-kit b) +dim+)
                                                              (cons (format nil "Win ~r starts in a row with one program to read its program and take its parts." b:+rounds+) +dim+))))
               with row = 0
