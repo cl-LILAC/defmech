@@ -49,4 +49,4 @@ Each stage lands on `main` when `./check --all` passes, and adds its group of ri
 - [x] 4. Sensing: radar range, width and noise, decoys, a jammer, shade plate. Three new rivals in a group called the fog
 - [x] 5. Computers: thinking rate, memory size, a second computer, reflexes. Three new rivals in a group called the mill
 - [x] 6. Makers and variants, and the ladder at 36 rivals: 98 kinds of part, 99 makers' versions, six groups of six
-- [ ] 7. Three passes on animation, art and juice
+- [x] 7. Passes on animation, art and juice, and a round of blind test players

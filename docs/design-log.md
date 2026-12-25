@@ -116,6 +116,15 @@ each one. After changing a number, run `tools/bench answers` and
 | The last blow is shown at a quarter speed, and any blow of 12 armor or more holds for a tenth of a second | The moments that decide a fight went by as fast as the rest | `make-clock` in `src/look.lisp`. Sound follows the same clock, and the fight does not change |
 | From outside, the near wall is only a stripe on the ground | At the wall the camera climbed over it, and the picture was half wall without a sky | `draw-wall` and the `:side` part of `aim-camera`, `src/look.lisp` |
 | The camera flies in at the start | It shows the arena before the fight fills the picture | `opening` in `aim-camera` |
+| Every kind of part has its own shape, and each maker a colour: Kestrel teal, Brandt rust, Lumen pale gold | With 98 kinds, borrowed shapes made two different mechs look the same | `own-of`, `maker-trim`, `draw-crab` and the branches of `draw-mech`, `src/look.lisp` |
+| A beam is drawn whole from the gun, lightning never the same way twice, flame swells and reddens | They were all the same white dash as a shell | the shot branch of `draw-effects` |
+| A sound for each new weapon; a maker's part sounds like the plain one | Fourteen weapons borrowed the autocannon's sound | `recipes`, `gun-sound` in `src/sound.lisp` |
+| A mech breathes when it stands, steps when it turns, looks about when it has lost its rival, and lifts its guns when it has won | Standing still looked like a paused picture | `idle`, `spin`, `blind`, `cheer` in `draw-mech`; the turning term in `make-film*` |
+| A part that is shot off flies off. Heat near shutdown glows. Lights flicker when energy is nearly gone | Damage by place, heat and energy could only be read off the gauges | `draw-effects`, `lit` in `draw-mech` |
+| A mark on the ground where each mech believes its rival is, when that is wrong | Radar noise and decoys worked but could not be seen | `draw-effects` |
+| Words over a mech for a lost limb, empty energy and lost sight | The new systems decide fights without a visible moment | the callouts in `draw-stage`, `client/window.lisp` |
+| Energy has its own gauge beside armor and heat | A test player took the thin line under the heat for decoration, and their lasers starved | `draw-status` |
+| The manual gets more room and a shorter word list | The last rows, with `second`, `on` and `state`, were below the edge and could not be opened | `+shelves+`, `paint-arena` |
 
 ## What the test players struggled with
 
@@ -127,7 +136,9 @@ Four rounds of blind players on cheaper models, twelve in all. They saw only the
 | 2 | 1 (ORBIT) | 12, nine of them with one line | 9, stopped early |
 | 3 | 2 (ORBIT, HAMMER) | 12, the last by trying new starts | the last 4 |
 | 4 | 5, helped by the advice about parts | 10, seven of them mastered | none of the last 4, but found a circle among the cards |
+| 5, ladder of 36 | 7 from nothing (the yard and one more) | started at the grid: all 6 of it, four with a claw and two words | started at the fog: all but DUET and ECHO, four with eleven lines and a laser |
 
+- Round 5: a missed mark shown in green, advice that named a rival where it meant a part, a radar's range printed as its energy, and a manual whose last rows could not be reached. All fixed. Two things are not: the grid can be won without thinking about energy, and beams are strong against the mill. Both are in the table above as open.
 - Not knowing why they lost. The report now gives range, misses, damage, rules that never acted and why the fight ended.
 - Lazy programs that won too much. See the rules above.
 - Predictions nobody could see. Hence the cross and the shell speeds.
