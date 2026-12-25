@@ -230,6 +230,36 @@
 (check (equalp (aref (s:frame-seen (s:frame-at (place-fight '() '("jammer") "(advance)" "(circle left)" :seed 7) 200)) 0)
                (aref (s:frame-seen (s:frame-at (place-fight '() '("jammer") "(advance)" "(circle left)" :seed 7) 200)) 0)))
 
+;; Computers: how often they think, how much they keep, a second one, and reflexes.
+(flet ((fires (f who) (loop for fr across (s:fight-frames f) sum (count-if (lambda (e) (and (member (s:event-kind e) '(:fire :launch)) (eql who (s:event-who e)))) (s:frame-events fr))))
+       (first-of (f kind who) (loop for fr across (s:fight-frames f) when (find-if (lambda (e) (and (eq kind (s:event-kind e)) (eql who (s:event-who e)))) (s:frame-events fr)) return (s:frame-tick fr))))
+  (check (= 3 (p:spec-every (p:spec-of p:+basic+)))) (check (= 1 (p:spec-every (p:spec-of (la::build-from '("glass"))))))
+  ;; Orders stand between two thoughts: the first mech still fires as fast as its gun allows.
+  (check (> (fires (place-fight '() '() "(fire right-arm)" "(turn rival)") 0) 30))
+  ;; Room for values.
+  (check (barred "(state a 0) (state b 0) (state c 0) (advance)" (la::build-from '("memory"))))
+  (check (null (barred "(state a 0) (state b 0) (advance)" (la::build-from '("memory")))))
+  (check (null (barred "(state a 0) (state b 0) (state c 0) (advance)" (la::build-from '("memory" "brass")))))
+  ;; A second computer needs the part, belongs at the top, and fills in what the first left open.
+  (check (barred "(second (fire right-arm))" p:+basic+)) (check (barred "(when (heat) (second (fire right-arm)))" (la::build-from '("page"))))
+  (check (barred "(second fire)" (la::build-from '("page"))))
+  (let ((f (place-fight '("page") '() "(advance) (second (fire right-arm) (retreat))" "(turn rival)")))
+    (check (> (fires f 0) 30))
+    (flet ((apart (tick) (let ((m (s:frame-mechs (s:frame-at f tick)))) (sp:len (- (s:mech-x (aref m 0)) (s:mech-x (aref m 1))) (- (s:mech-y (aref m 0)) (s:mech-y (aref m 1)))))))
+      (check (< (apart 100) (apart 0)))))
+  ;; Its steps are its own: 24 are not enough for much.
+  (check (zerop (fires (place-fight '("page") '() "(advance) (second (when (and (< (off-aim) 25) (< (heat) 70) (> (energy) 10) (> (armor) 10) (< (distance rival) 90) (> (armor rival) 0) (< (heat rival) 200) (> (distance wall) 0)) (fire right-arm)))" "(turn rival)") 0)))
+  ;; Without the part for it, a block is refused, and the main computer never runs one.
+  (check (barred "(on hit (dodge left))" p:+basic+)) (check (barred "(on rain (dodge left))" (la::build-from '("reflex"))))
+  ;; A reflex answers in the tick after it happened, between two thoughts.
+  (let* ((f (place-fight '("reflex") '("missile") "(turn rival) (on launch (dodge left))" "(fire left-shoulder)")) (launch (first-of f :launch 1)))
+    (check launch) (check (plusp (s:mech-dash (aref (s:frame-mechs (s:frame-at f (+ launch 2))) 0))))
+    (check (zerop (s:mech-dash (aref (s:frame-mechs (s:frame-at f launch)) 0)))))
+  (let* ((f (place-fight '("reflex") '() "(turn rival) (on hit (dodge right))" "(fire right-arm)")) (hit (first-of f :hit 0)))
+    (check hit) (check (plusp (s:mech-dash (aref (s:frame-mechs (s:frame-at f (+ hit 2))) 0))))
+    ;; The order can be traced to the reflex that gave it.
+    (let ((o (aref (s:frame-orders (s:frame-at f (+ hit 1))) 0))) (check (l:orders-boost o)) (check (some (lambda (n) (search "dodge right" (l:node-text n))) (l::trace-of (l:orders-boost o)))))))
+
 ;; What the new parts do in a fight.
 (defun parts-fight (mine theirs ours-text theirs-text &key (seed 1) (arena "flat"))
   (s:play (l:parse ours-text) (l:parse theirs-text) seed :pillars (sp:arena-pillars arena)
@@ -247,7 +277,9 @@
 (let ((f (parts-fight '("flush") '() "(fire right-arm) (when (> (heat) 80) (vent))" "()"))) (check (plusp (events f :vent 0))) (check (zerop (events f :overheat 0))))
 (check (> (s:mech-armor (aref (s:frame-mechs (s:frame-at (parts-fight '("slab") '() "(fire right-arm)" "()") 0)) 0)) 130))
 ;; Memory is part of the replay, and a new program starts with none.
-(let* ((text "(state n 0) (set n (+ n 1)) (when (> n 100) (fire right-arm))") (f (parts-fight '() '() text "()")) (ours (aref (s:fight-programs f) 0)))
+(let* ((text "(state n 0) (set n (+ n 1)) (when (> n 100) (fire right-arm))") (f (parts-fight '("glass") '() text "()")) (ours (aref (s:fight-programs f) 0)))
+  ;; A tin computer thinks every third tick, so it counts a third as fast.
+  (check (= 300 (loop for x across (s:fight-frames (parts-fight '() '() text "()")) while (null (find :fire (s:frame-events x) :key #'s:event-kind)) maximize (s:frame-tick x))))
   (check (= 100 (loop for x across (s:fight-frames f) while (null (find :fire (s:frame-events x) :key #'s:event-kind)) maximize (s:frame-tick x))))
   (flet ((first-shot (f) (loop for x across (s:fight-frames f) when (find :fire (s:frame-events x) :key #'s:event-kind) return (s:frame-tick x))))
     (check (= 101 (first-shot (s:resume f 50 ours)))) (check (= 151 (first-shot (s:resume f 50 (l:parse text)))))))
@@ -377,7 +409,7 @@
 ;;; The ladder. Every rival runs cleanly, nobody wins by standing there, and each has an
 ;;; answer made only of parts a player can have by then.
 (let ((starter (l:parse (file "first-steps"))) (basic (p:spec-of p:+basic+)))
-  (check (= 24 (length la:+rivals+)))
+  (check (= 27 (length la:+rivals+)))
   (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id p:+parts+) :test #'string=))) ; everything can be won
   (dolist (r la:+rivals+)
     (check (null (p:problem-with (la:rival-build r)))) (check (sp:arena-pillars "yard")) (check (listp (sp:arena-pillars (la:rival-arena r))))

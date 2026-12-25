@@ -49,7 +49,8 @@
 ;; ORDERS are the ones that produced this frame from the previous one.
 (defstruct frame (tick 0 :type fixnum) mechs shots (orders (vector nil nil)) events (rng 1 :type fixnum)
   (pillars +pillars+) (memory (vector nil nil)) ; what each program told itself to remember
-  (seen (vector nil nil)))                      ; where each radar puts its rival
+  (seen (vector nil nil))                       ; where each radar puts its rival
+  (thought (vector nil nil)))                   ; what each main computer last ordered, until it thinks again
 (defstruct sight (x 0 :type fixnum) (y 0 :type fixnum) (z 0 :type fixnum) (vx 0 :type fixnum) (vy 0 :type fixnum) (heading 0 :type fixnum) (seen t))
 (defstruct fight programs seed frames winner)
 (defun fight-end (fight) (1- (length (fight-frames fight))))
@@ -138,11 +139,31 @@ clear distance the place is a little wrong, and wrong the same way for a fifth o
             (first mines) mines
             (part-thing :cooler (and (p:spec-vent (mech-spec me)) (zerop (mech-vent me)) (>= (mech-energy me) (p:spec-vent-energy (mech-spec me)))))
             (part-thing :legs (plusp (limb me 4)) (limb me 4)) (part-thing :body t (mech-armor me)))))
+(defun happened (frame who)
+  "What happened to WHO in the last tick that a reflex can answer."
+  (let ((found '()))
+    (dolist (e (frame-events frame) found)
+      (let ((what (case (event-kind e) ((:hit :blast) (and (eql who (event-who e)) :hit)) (:lost (and (eql who (event-who e)) :loss))
+                    (:launch (and (not (eql who (event-who e))) :launch)))))
+        (when what (pushnew what found))))))
 (defun think (frame who program)
-  "What PROGRAM wants at this moment, its last value and what it would remember."
-  (l:run program (things frame who) :budget (p:spec-steps (mech-spec (aref (frame-mechs frame) who)))
-                                    :memory (aref (frame-memory frame) who) :clock (frame-tick frame)
-                                    :luck (logand #xffffffff (+ (* 69069 (frame-rng frame)) (* 7919 who) (* 104729 (frame-tick frame))))))
+  "What PROGRAM wants at this moment, its last value, what it would remember and what the main computer ordered.
+The main computer thinks every few ticks and its orders stand until it thinks again. A second computer runs every tick and
+fills in what the first left open. A reflex runs in the tick after something happened, and its orders come first."
+  (let* ((spec (mech-spec (aref (frame-mechs frame) who))) (things (things frame who)) (memory (aref (frame-memory frame) who))
+         (luck (logand #xffffffff (+ (* 69069 (frame-rng frame)) (* 7919 who) (* 104729 (frame-tick frame)))))
+         (main (aref (frame-thought frame) who)) (value nil))
+    (when (or (null main) (zerop (mod (frame-tick frame) (p:spec-every spec))))
+      (multiple-value-setq (main value memory) (l:run program things :budget (p:spec-steps spec) :memory memory :clock (frame-tick frame) :luck luck)))
+    (let ((orders main))
+      (flet ((also (mode budget first-p)
+               (when (l:blocks-p program mode)
+                 (multiple-value-bind (more v kept) (l:run program things :budget budget :memory memory :clock (frame-tick frame) :luck luck :mode mode)
+                   (declare (ignore v))
+                   (setf memory kept orders (if first-p (l:merge-orders more orders) (l:merge-orders orders more)))))))
+        (when (plusp (p:spec-second spec)) (also :second (p:spec-second spec) nil))
+        (when (plusp (p:spec-reflex spec)) (dolist (what (happened frame who)) (also what (p:spec-reflex spec) t))))
+      (values orders value memory main))))
 (defun consult (frame who program)
   "What PROGRAM's last form comes to at this moment. Nothing is changed."
   (nth-value 1 (l:run program (things frame who) :clock (frame-tick frame))))
@@ -379,9 +400,9 @@ side finds an arm before it finds the body. A shield takes what comes from the f
     ;; Both programs read the same moment. Neither gets to react first.
     (dotimes (who 2)
       (when (zerop (mech-down (aref before who)))
-        (multiple-value-bind (orders value memory) (think old who (aref programs who))
+        (multiple-value-bind (orders value memory main) (think old who (aref programs who))
           (declare (ignore value))
-          (setf (aref (frame-orders new) who) orders (aref (frame-memory new) who) memory))))
+          (setf (aref (frame-orders new) who) orders (aref (frame-memory new) who) memory (aref (frame-thought new) who) main))))
     (dotimes (who 2) (steer (aref mechs who) (let ((sight (aref (frame-seen old) who))) (if sight (angle-to (- (sight-x sight) (mech-x (aref mechs who))) (- (sight-y sight) (mech-y (aref mechs who)))) (bearing (aref mechs who) (aref before (- 1 who))))) (aref (frame-orders new) who)))
     (dotimes (who 2)
       (let ((orders (aref (frame-orders new) who))) (when orders (act new who orders))))

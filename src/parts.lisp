@@ -5,7 +5,7 @@
   (:export :fact :part :part-id :part-slot :part-name :part-weight :part-text :part-words :part-facts :find-part :parts-for
            :+parts+ :+slots+ :+mounts+ :slot-kind :mount-name :+basic+ :build-part :build-chips :fit :fit-chip :weight-of :load-of :problem-with
            :spec :make-spec :spec-of :spec-armor :spec-speed :spec-even-p :spec-turn :spec-jump :spec-glide
-           :spec-dash :spec-dash-heat :spec-dash-rest :spec-cooling :spec-vent :spec-rear :spec-steps :spec-mounts :spec-mount :spec-limbs :spec-guards :spec-range :spec-arc :spec-clear :spec-noise :spec-sharp :spec-hidden :spec-jams :spec-energy :spec-charge :spec-dash-energy :spec-vent-energy :weapon-energy :weapon-drain :spec-build :+places+
+           :spec-dash :spec-dash-heat :spec-dash-rest :spec-cooling :spec-vent :spec-rear :spec-steps :spec-mounts :spec-mount :spec-limbs :spec-guards :spec-every :spec-memory :spec-second :spec-reflex :spec-range :spec-arc :spec-clear :spec-noise :spec-sharp :spec-hidden :spec-jams :spec-energy :spec-charge :spec-dash-energy :spec-vent-energy :weapon-energy :weapon-drain :spec-build :+places+
            :weapon :make-weapon :weapon-kind :weapon-speed :weapon-life :weapon-rest :weapon-heat :weapon-damage
            :weapon-count :weapon-spread :weapon-turn
            :givers :missing :sockets))
@@ -33,6 +33,8 @@
   ;; What the radar sees: how far, how wide each side of the nose, and beyond CLEAR how wrong (in hundredths of the distance).
   (range 70000 :type fixnum) (arc 1024 :type fixnum) (clear 20000 :type fixnum) (noise 5 :type fixnum) sharp
   (hidden 100 :type fixnum) (jams (vector 0 0) :type simple-vector) ; how much of a rival's radar range reaches this mech, and what it adds to their noise
+  ;; The computer: it thinks every so many ticks and keeps so many values. A second one and reflexes have steps of their own.
+  (every 1 :type fixnum) (memory 1 :type fixnum) (second 0 :type fixnum) (reflex 0 :type fixnum)
   (guards (vector nil nil) :type simple-vector) ; true for an arm that holds a shield
   build)
 (defun spec-mount (spec i) (svref (spec-mounts spec) i))
@@ -118,15 +120,21 @@ Guns that only throw metal take nothing.")
      (:generator "bank" "Bank generator" 7 "Holds 250 energy and makes only 9 a second. A long first minute." () :pool 250 :output 9)
      (:generator "reactor" "Reactor" 24 "Holds 160 energy and makes 34 a second. You will carry little else." () :pool 160 :output 34)
      (:second "solo" "No second computer" 0 "One computer does all the thinking." ())
-     (:computer "tin" "Tin computer" 8 "64 steps a tick, and room for one chip. A step is one word or number your program looks at." () :steps 64 :sockets 1)
-     (:computer "brass" "Brass computer" 11 "140 steps and two chips." () :steps 140 :sockets 2)
-     (:computer "glass" "Glass computer" 15 "300 steps and three chips." () :steps 300 :sockets 3)
-     (:computer "obsidian" "Obsidian computer" 21 "700 steps and five chips." () :steps 700 :sockets 5)
+     (:second "page" "Page" 3 "A second computer of 24 steps that runs 30 times a second, whatever the first one is doing." ("second") :co 24 :draw 1)
+     (:second "squire" "Squire" 6 "A second computer of 70 steps that runs 30 times a second." ("second") :co 70 :draw 2)
+     (:computer "tin" "Tin computer" 8 "Thinks 10 times a second, 64 steps each time, one chip. A step is one word or number it looks at." ()
+      :steps 64 :sockets 1 :every 3 :memory 2)
+     (:computer "quartz" "Quartz computer" 9 "Thinks 30 times a second, but only 40 steps, with one chip. Quick and simple." () :steps 40 :sockets 1 :every 1 :memory 1)
+     (:computer "brass" "Brass computer" 11 "Thinks 15 times a second, 140 steps, two chips." () :steps 140 :sockets 2 :every 2 :memory 4)
+     (:computer "abacus" "Abacus computer" 9 "Thinks 6 times a second, but 500 steps, with four chips and a long memory." () :steps 500 :sockets 4 :every 5 :memory 16)
+     (:computer "glass" "Glass computer" 15 "Thinks 30 times a second, 300 steps, three chips." () :steps 300 :sockets 3 :every 1 :memory 8)
+     (:computer "obsidian" "Obsidian computer" 21 "Thinks 30 times a second, 700 steps, five chips." () :steps 700 :sockets 5 :every 1 :memory 16)
      (:chip "survey" "Survey chip" 1 "Names places, like 8 metres behind your rival. Move there, or fire at where it will be." ("spot"))
      (:chip "sorter" "Sorter chip" 1 "Picks one of several things, like the pillar furthest from your rival. You write the test." ("least" "most" "find" "keep" "count"))
      (:chip "memory" "Memory chip" 1 "Your program forgets everything 30 times a second. This lets it keep what you name." ("state" "set"))
      (:chip "dice" "Dice chip" 1 "A clock to do things in turn, and a die to be hard to predict." ("clock" "roll"))
      (:chip "scope" "Scope chip" 2 "Names the places on a mech, so you can aim at one or ask how much of it is left." ("part"))
+     (:chip "reflex" "Reflex chip" 2 "Acts at once when you are hit, lose a limb or your rival launches, even between two thoughts." ("on"))
      (:chip "macro" "Macro chip" 1 "Lets you add forms of your own to the language, such as an order that waits until it can hit." ("macro")))))
 (defun find-part (id) (or (find id +parts+ :key #'part-id :test #'string=) (error "No part called ~a" id)))
 (defun parts-for (slot) "The parts that fit SLOT." (remove (slot-kind slot) +parts+ :key #'part-slot :test-not #'eq))
@@ -182,6 +190,8 @@ drops the chips it cannot hold."
                :range (* 1000 (get-fact :radar :range 70)) :arc (floor (* 4096 (get-fact :radar :arc 90)) 360)
                :clear (* 1000 (get-fact :radar :clear 20)) :noise (get-fact :radar :noise 5) :sharp (get-fact :radar :sharp nil)
                :hidden (get-fact :plate :hidden 100) :jams (vector (get-fact :left-shoulder :jam 0) (get-fact :right-shoulder :jam 0))
+               :every (get-fact :computer :every 1) :memory (get-fact :computer :memory 2) :second (get-fact :second :co 0)
+               :reflex (if (member "reflex" build :test #'same-id) 30 0)
                :guards (vector (and (get-fact :left-arm :guard nil) t) (and (get-fact :right-arm :guard nil) t)))))
 
 ;;; Words
@@ -191,6 +201,9 @@ drops the chips it cannot hold."
 (defun missing (word build)
   "What to say if BUILD has no part for WORD, or NIL if it can be used."
   (let ((givers (givers word)) (mount (and (> (length word) 5) (string-equal "fire " (subseq word 0 5)) (find (subseq word 5) +mounts+ :key #'mount-name :test #'string-equal))))
+    (when (and (> (length word) 6) (string-equal "state " (subseq word 0 6)))
+      (let ((count (parse-integer word :start 6)) (room (fact (build-part build :computer) :memory 2)))
+        (return-from missing (and (> count room) (format nil "This program keeps ~d values with state, and the ~a has room for ~d." count (string-downcase (part-name (build-part build :computer))) room)))))
     (when (and mount (null (weapon-of (build-part build mount))))
       (return-from missing (format nil "the ~a is empty. Fit something there in the garage." (substitute #\Space #\- (mount-name mount)))))
     (unless (or (null givers) (some (lambda (p) (member (part-id p) build :test #'same-id)) givers))

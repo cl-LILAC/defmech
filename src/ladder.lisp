@@ -19,7 +19,7 @@ the left; the first thing for a shoulder goes on the left and the second on the 
                     (:chip (p:fit-chip build id))
                     (:arm (p:fit build id (or (pop arms) :left-arm))) (:shoulder (p:fit build id (or (pop shoulders) :right-shoulder)))
                     (t (p:fit build id)))))))
-(defparameter +groups+ '("The yard" "The docks" "The range" "The grid" "The fog" "The works" "The towers" "The cellar"))
+(defparameter +groups+ '("The yard" "The docks" "The range" "The grid" "The fog" "The mill" "The works" "The towers" "The cellar"))
 ;; Colours: body, trim, frame, eye, flame.
 (defparameter +paints+
   '(("orbit" (232 92 54) (96 84 92) (66 58 66) (255 214 90) (255 150 70)) ("hammer" (214 168 58) (70 66 70) (58 54 58) (255 96 70) (255 190 80))
@@ -31,6 +31,8 @@ the left; the first thing for a shoulder goes on the left and the second on the 
     ("turbine" (170 84 50) (90 96 108) (56 50 50) (255 200 120) (255 150 80))
     ("ghost" (52 58 70) (36 40 50) (30 32 40) (120 140 170) (150 170 210)) ("mirage" (214 170 120) (240 220 180) (110 80 60) (255 220 150) (255 190 120))
     ("static" (90 90 96) (150 150 156) (44 44 48) (240 240 255) (200 220 255))
+    ("twitch" (236 96 150) (250 240 120) (70 40 60) (255 150 200) (255 200 120)) ("duet" (80 150 200) (230 120 70) (40 60 80) (160 220 255) (255 190 140))
+    ("ponder" (120 100 80) (200 180 140) (60 50 44) (255 230 170) (230 200 150))
     ("kite" (226 226 230) (214 74 78) (78 84 98) (110 200 255) (140 190 255)) ("moth" (118 150 138) (222 214 180) (54 62 66) (255 240 150) (170 255 200))
     ("lurker" (84 104 76) (52 58 52) (44 50 46) (200 255 120) (190 230 120)) ("furnace" (120 52 44) (232 140 52) (48 40 42) (255 170 60) (255 120 40))
     ("parallax" (72 110 178) (232 232 220) (52 58 76) (255 120 120) (130 200 255)) ("hive" (240 186 60) (44 40 44) (62 54 48) (255 90 60) (255 210 90))
@@ -57,6 +59,9 @@ the left; the first thing for a shoulder goes on the left and the second on the 
     ("ghost" "Your radar loses me at 28 metres. Your ears do not need a radar, close up.")
     ("mirage" "The beacon is brighter than I am. To a plain radar, anyway.")
     ("static" "It is only loud from far away. Come close and you will see me perfectly well.")
+    ("twitch" "I jump when you launch. I cannot help it. I jump when you launch.")
+    ("duet" "One of us walks and one of us shoots. Take an arm, and one of us is out of work.")
+    ("ponder" "I think six times a second. Much can happen in a sixth of a second, up close.")
     ("moth" "Missiles I can hear coming. Little shells, not so much.")
     ("lurker" "I only look out when my missile is ready. Please do not be standing there.")
     ("furnace" "Come closer, stay in front of me. Never move sideways. That is how I like it.")
@@ -82,6 +87,9 @@ the left; the first thing for a shoulder goes on the left and the second on the 
     ("ghost" 99 99 999)
     ("mirage" 99 99 999)
     ("static" 99 99 999)
+    ("twitch" 99 99 999)
+    ("duet" 99 99 999)
+    ("ponder" 99 99 999)
     ("kite" 3 55 175)
     ("moth" 5 45 115)
     ("lurker" 17 50 340)
@@ -145,31 +153,40 @@ the left; the first thing for a shoulder goes on the left and the second on the 
      ("static" "Hiss" 4 "ring" :storm ("rail" "jammer" "missile" "lens" "treads" "dynamo") ("jammer")
       "Kssshhh. Sorry, were you trying to aim?"
       "You came close enough to hear me properly.")
-     ("moth" "Ilse" 5 "ring" :night ("hound" "springer" "flicker" "missile" "brass") ("hound" "springer" "flicker")
+     ("twitch" "Pip" 5 "flat" :noon ("carbine" "scatter" "quartz" "reflex" "skater" "flicker") ("quartz" "reflex")
+      "Was that you? Was that a missile? I am ready. I think I am ready."
+      "I did not even see that one. That is not fair.")
+     ("duet" "Ada and Bo" 5 "grove" :dusk ("auto" "carbine" "missile" "squire" "dice" "fins") ("page" "squire")
+      "You walk, I shoot. No, you shoot. Fine, we both shoot."
+      "I told you to dodge. I told YOU to dodge.")
+     ("ponder" "Old Tam" 5 "ring" :dusk ("rail" "mortar" "abacus" "survey" "oracle" "dynamo" "treads" "slab") ("abacus")
+      "Let me think about that. No, do not rush me."
+      "Hm. I had not finished thinking.")
+     ("moth" "Ilse" 6 "ring" :night ("hound" "springer" "flicker" "missile" "brass") ("hound" "springer" "flicker")
       "Do throw something at me."
       "I was watching your hands and not your feet.")
-     ("lurker" "Tamsin" 5 "grove" :fog ("bat" "brass" "survey" "sorter" "missile") ("bat" "sorter")
+     ("lurker" "Tamsin" 6 "grove" :fog ("bat" "brass" "survey" "sorter" "missile") ("bat" "sorter")
       "I am not here."
       "All right. I was here.")
-     ("furnace" "Ruk" 5 "gate" :ember ("slab" "fins" "brass") ("slab" "fins" "flush")
+     ("furnace" "Ruk" 6 "gate" :ember ("slab" "fins" "brass") ("slab" "fins" "flush")
       "You will melt before I do."
       "Hm. Warm in here.")
-     ("parallax" "Odile" 6 "spine" :noon ("rail" "brass" "memory" "survey" "slab") ("rail" "memory")
+     ("parallax" "Odile" 7 "spine" :noon ("rail" "brass" "memory" "survey" "slab") ("rail" "memory")
       "I do not aim at you. I aim at where you will be."
       "You were not where you were going to be.")
-     ("hive" "Juniper" 6 "yard" :dawn ("swarm" "glass" "sorter" "survey" "oracle") ("swarm" "glass" "foil")
+     ("hive" "Juniper" 7 "yard" :dawn ("swarm" "glass" "sorter" "survey" "oracle") ("swarm" "glass" "foil")
       "One is a gift. Four is a conversation."
       "You counted. Nobody counts.")
-     ("anvil" "Marl" 6 "flat" :storm ("treads" "turtle" "missile" "brass" "macro" "survey" "oracle") ("treads" "turtle" "macro")
+     ("anvil" "Marl" 7 "flat" :storm ("treads" "turtle" "missile" "brass" "macro" "survey" "oracle") ("treads" "turtle" "macro")
       "Walk around me. Go on. See if there is a soft side."
       "There was no soft side. You just kept hitting.")
-     ("magpie" "Pim" 7 "grove" :dusk ("mines" "glass" "dice" "memory" "survey" "flicker" "oracle" "fins") ("mines" "dice")
+     ("magpie" "Pim" 8 "grove" :dusk ("mines" "glass" "dice" "memory" "survey" "flicker" "oracle" "fins") ("mines" "dice")
       "Mind your step! No, not that one."
       "Now who is going to pick all these up?")
-     ("echo" "Ash" 7 "ring" :night ("oracle" "glass" "memory" "sorter" "survey" "missile" "flush" "turtle") ("oracle")
+     ("echo" "Ash" 8 "ring" :night ("oracle" "glass" "memory" "sorter" "survey" "missile" "flush" "turtle") ("oracle")
       "Do that again. I was not ready. Now I am."
       "I remember every one of them. I will remember this one too.")
-     ("eval" "nobody" 7 "spine" :void ("obsidian" "macro" "memory" "sorter" "survey" "dice" "oracle" "flush" "rail" "swarm" "treads" "slab") ("obsidian")
+     ("eval" "nobody" 8 "spine" :void ("obsidian" "macro" "memory" "sorter" "survey" "dice" "oracle" "flush" "rail" "swarm" "treads" "slab") ("obsidian")
       "NO PILOT FOUND. EVALUATING."
       "=> NIL"))))
 (defun make-card (name build text)

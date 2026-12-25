@@ -150,8 +150,14 @@
      (("lambda") "(lambda (inputs) ...)"
       "A function without a name, to hand to least, most, find or keep, or to your own functions."
       "(move (least (lambda (p) (distance p rival)) pillars))")
+     (("second") "(second form ...)"
+      "What the second computer runs. It has few steps, but runs 30 times a second whatever the first one does, and fills in the orders the first left open."
+      "(second (when (ready? right-arm) (fire right-arm)))")
+     (("on") "(on hit form ...)  (on launch ...)  (on loss ...)"
+      "A reflex. It runs once, the moment you are hit, your rival launches, or you lose a limb. Its orders come before all others for that tick."
+      "(on launch (dodge left))")
      (("state") "(state name value)"
-      "A value kept from tick to tick. It starts as given and changes only with set. Everything else is forgotten 30 times a second."
+      "A value kept from thought to thought. It starts as given and changes only with set. A computer has room for only so many."
       "(state side left) (circle side)")
      (("set") "(set name value)"
       "Change something made with state. You can keep numbers, things, even functions. A kept thing stays where it was."
@@ -206,6 +212,7 @@
     ("" "cond" "else" "do" "and" "or" "not" "t" "nil")
     ("" "spot" "part")
     ("" "least" "most" "find" "keep" "count" "abs" "min" "max")
+    ("" "second" "on")
     ("" "state" "set" "clock" "roll" "<" ">" "<=" ">=" "=" "+" "-" "*" "/"))
   "How the words are laid out: a part and what it gives you.")
 
