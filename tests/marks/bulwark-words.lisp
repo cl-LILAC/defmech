@@ -1,2 +1,2 @@
-;mech: walker steel buckler scatter none none burst hound fins cell tin solo survey
-(fire right-arm) (move (+ (bearing rival) 70))
+;mech: walker steel buckler lance none none burst hound fan cell brass solo
+(fire right-arm) (move (+ (bearing rival) 49))

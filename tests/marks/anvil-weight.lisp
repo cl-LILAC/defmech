@@ -1,2 +1,2 @@
-;mech: walker foil scatter carbine none none flicker bat fan cell tin solo
-(advance) (move (+ (bearing rival) 60)) (jump) (move (+ (bearing rival) 60)) (fire right-arm) (if (> (distance rival) 28) (advance) (move (+ (bearing rival) 109)))
+;mech: treads steel buckler auto missile none burst bat fins cell tin solo memory
+(if (> (distance rival) 10) (advance) (move (+ (bearing rival) 131))) (when (< (heat) 93) (fire right-arm)) (fire left-shoulder)

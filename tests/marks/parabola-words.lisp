@@ -1,2 +1,2 @@
-;mech: springer foil buckler rail none none flicker bat fins cell tin solo dice
-(boost rival) (fire right-arm)
+;mech: walker foil hand hand swarm none flicker hound fan cell tin page memory
+(dodge right) (fire left-shoulder)

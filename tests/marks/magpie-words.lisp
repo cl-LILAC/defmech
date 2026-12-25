@@ -1,2 +1,2 @@
-;mech: treads cage buckler rail missile none flicker hound fan cell glass solo survey dice memory
-(fire left-shoulder) (fire right-arm)
+;mech: treads steel buckler laser jammer missile comet oracle flush reactor quartz page dice
+(move (+ (bearing rival) 30)) (when (< (heat) 65) (fire right-arm))
