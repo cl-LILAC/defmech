@@ -14,6 +14,10 @@ each one. After changing a number, run `tools/bench answers` and
 | "Try them all" runs one program against every beaten rival | The game had no goal after the last win, and general programs are what clever code is good at | `try-ladder` in `src/session.lisp` and its button in `client/rooms.lisp` |
 | Beating two of three opens the next group | One rival you cannot beat never stops you | `open-p` in `src/ladder.lisp` |
 | Choosing the same rival again keeps the start | It used to jump back to start 1 | `face` in `client/rooms.lisp` |
+| "Watch a loss" replays starts that the 100 did not win | A score says how often a program fails, but not how. A test player asked | `watch-loss` in `src/session.lisp` |
+| End shows the verdict at once and plays the last blow behind it | Whoever pressed End never saw a kill | `go-to-end` in `client/window.lisp` |
+| New parts are marked in the garage and not fitted for you | A button called "Fit them" fitted nothing. Fitting is a choice, since parts have weight | `fresh` in `client/rooms.lisp` |
+| A rival's program stays hidden until the win has been watched | It gave the result away | `revealed-p` in `client/window.lisp` |
 | Mechs can be kept as cards, which are files | After the ladder there was nobody left to beat. Now there is your older self, and anyone who sends you a file | the Cards tab: `draw-cards` in `client/rooms.lisp` |
 | Cards give no parts and no progress | They would be a way round the ladder | `finish` in `src/session.lisp` |
 | HIVE, ANVIL, MAGPIE, ECHO and EVAL aim ahead | One line of boosting and circling beat 9 of 12 | the rivals' files, before `fcbb85d` |
@@ -58,19 +62,20 @@ each one. After changing a number, run `tools/bench answers` and
 
 ## What the test players struggled with
 
-Three rounds of blind players on cheaper models, nine in all. They saw only the game.
+Four rounds of blind players on cheaper models, twelve in all. They saw only the game.
 
 | Round | Beginner | Programmer | Expert |
 |---|---|---|---|
 | 1 | beat none | 6 of 12 | 12 of 12 |
 | 2 | 1 (ORBIT) | 12, nine of them with one line | 9, stopped early |
 | 3 | 2 (ORBIT, HAMMER) | 12, the last by trying new starts | the last 4 |
+| 4 | 5, helped by the advice about parts | 10, seven of them mastered | EXPERT4 |
 
 - Not knowing why they lost. The report now gives range, misses, damage, rules that never acted and why the fight ended.
 - Lazy programs that won too much. See the rules above.
 - Predictions nobody could see. Hence the cross and the shell speeds.
 - Luck. Hence the longer streaks.
-- Parts that decided a fight without anyone noticing. Hence the advice, which no player has tried yet.
+- Parts that decided a fight without anyone noticing. Hence the advice. In round 4 it took the beginner past KITE and the programmer from 74 to 96 against PARALLAX.
 
 ## Not on main
 

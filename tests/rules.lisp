@@ -321,7 +321,7 @@
 ;;; A rule that never acted is named, and so is the clock.
 (let ((f (s:play (l:parse "(circle right) (define (hop) (boost up)) (when (> (distance rival) 500) (hop) (dodge left)) (when (> (heat) 200) (fire))") (l:parse "(retreat)") 3)))
   (let ((text (format nil "~{~a~%~}" (b:report f))))
-    (check (search "Time ran out after 75 s. You both had as much armor left" text)) (check (search "(boost up) and (dodge left) never did anything." text))
+    (check (search "Time ran out after 75 s. You both had as much armor left" text)) (check (search "(boost up) on line 1 and (dodge left) on line 1 never did anything." text))
     (check (search "You never fired." text)) (check (not (search "(circle right)" text)))))
 ;;; Bench
 (let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))) (programs (merge-pathnames "programs/rivals/" (uiop:getcwd))))
@@ -341,6 +341,7 @@
       (b:new-start b) (check (not (b:beaten-p b))) (b:fight b) (check (<= (b:rounds-won b) 1)) (loop until (b:beaten-p b) repeat 15 do (b:new-start b))
       (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey") (b:bench-prizes b) :test #'string=)))
       (check (= 100 (reduce #'+ (subseq (b:try-many b) 0 3)))) (check (= 4 (length (b:bench-score b)))) (b:edit b (format nil "~a " (b:bench-text b)) 0) (check (= 6 (length (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
+      (when (b:bench-lost b) (check (= (length (b:bench-lost b)) (- 100 (first (b:bench-score b))))) (check (b:watch-loss b)) (check (not (eql 0 (s:fight-winner (b:bench-fight b))))) (check (<= 1000 (b:bench-seed b) 1099)))
       (check (equal "orbit" (car (first (b:try-ladder b))))) (check (= 1 (length (b:bench-sweep b)))) (check (= 1 (b:bench-whole b)))
       ;; A new part, a new word, and what happens when it goes.
       (check (null (b:rebuilt-p b))) (b:refit b "skater") (check (b:rebuilt-p b)) (check (null (b:fight-on b))) (check (b:fight b)) (check (b:bench-prizes b)) (b:prizes-seen b) (check (null (b:bench-prizes b)))

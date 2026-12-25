@@ -4,7 +4,7 @@
                                (:p :defmech.parts) (:la :defmech.ladder) (:sp :defmech.space))
   (:export :bench :make-bench :open-bench :bench-text :bench-caret :bench-program :bench-problem
            :bench-problem-at :bench-fight :bench-tick :bench-seed :bench-beaten :bench-rival-text
-           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
+           :bench-score :bench-lost :watch-loss :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
            :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :ready-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
            :cards :card-lines :card-folder :make-card :card-name :use-card :card-problem :try-cards :bench-duels :now :explain :report :advice :save :read-text :modernise))
@@ -17,6 +17,7 @@
   programs entry                        ; where the rivals' programs are, and the LADDER:RIVAL being fought
   (losses 0) (best '())                 ; fights lost in a row to this rival. Best results of TRY-MANY, as (id . wins)
   round                                 ; the program, the build and the starts it has won in a row, before the rival gives in
+  lost                                  ; seeds that TRY-MANY did not win
   sweep (whole 0)                       ; TRY-LADDER's last result, and the most rivals one program has beaten
   (cards :unread) duels                 ; rivals out of files, and TRY-CARDS's last result
   quiet                                 ; true if the player wants no sound
@@ -277,6 +278,7 @@ player's save, or NIL to keep nothing."
   "Fight from 100 other starts and remember (wins losses draws armor-left)."
   (when (ready-p bench)
     (let ((score (multiple-value-list (s:series (bench-program bench) (bench-rival bench) 100 :from 1000 :specs (specs bench) :pillars (pillars bench)))) (id (rival-id bench)))
+      (setf (bench-lost bench) (fifth score) score (subseq score 0 4))
       (when (> (first score) (or (best-of bench id) 0))
         (setf (bench-best bench) (acons id (first score) (remove id (bench-best bench) :key #'car :test #'string=)))
         (save bench))
@@ -284,6 +286,12 @@ player's save, or NIL to keep nothing."
       (setf (bench-score bench) (append score (bench-scored bench)) (bench-scored bench) (list (first score) (fourth score)))
       (bench-score bench))))
 
+(defun watch-loss (bench)
+  "Fight from a start that TRY-MANY did not win. Each call takes the next one."
+  (when (and (ready-p bench) (bench-lost bench))
+    (let ((seed (pop (bench-lost bench))))
+      (setf (bench-lost bench) (append (bench-lost bench) (list seed)) (bench-seed bench) seed)
+      (fight bench))))
 (defconstant +sweep+ 20 "Starts against each rival in TRY-LADDER.")
 (defun held (sweep) "How many rivals lost most of their starts." (count-if (lambda (r) (> (* 2 (cdr r)) +sweep+)) sweep))
 (defun against (bench rivals)
@@ -340,7 +348,7 @@ player's save, or NIL to keep nothing."
           for text = (if (member (l:node-kind n) '(:prim :call)) (l:node-text n) "")
           when (and (plusp (length text)) (char= #\( (char text 0)) (not (gethash n used))
                     (intersection (l:needs (subseq text 1 (or (position-if (lambda (c) (find c " ()")) text :start 1) (length text)))) '("move" "turn" "boost" "fire" "vent") :test #'string=))
-            collect (let ((flat (format nil "~{~a~^ ~}" (words-of text)))) (if (> (length flat) 40) (concatenate 'string (subseq flat 0 37) "...") flat)))))
+            collect (let ((flat (format nil "~{~a~^ ~}" (words-of text)))) (format nil "~a on line ~d" (if (> (length flat) 40) (concatenate 'string (subseq flat 0 37) "...") flat) (1+ (count #\Newline (l:program-source program) :end (l:node-start n))))))))
 (defun ending (fight)
   "Why the fight ended, unless one mech simply beat the other."
   (let* ((mechs (s:frame-mechs (s:frame-at fight (s:fight-end fight)))) (mine (s:mech-armor (aref mechs 0))) (theirs (s:mech-armor (aref mechs 1))))
@@ -364,9 +372,11 @@ player's save, or NIL to keep nothing."
       (flet ((has (&rest ids) (intersection ids build :test #'string=))
              (offer (id why does)
                (let* ((owned (member id (bench-owned bench) :test #'string=)) (name (p:part-name (p:find-part id)))
+                      (old (p:build-part build (p:part-slot (p:find-part id))))
+                      (gone (remove-if (lambda (w) (member w (p:part-words (p:find-part id)) :test #'string=)) (p:part-words old)))
                       (from (find-if (lambda (r) (and (member id (la:rival-prizes r) :test #'string=) (open-p bench r))) la:+rivals+)))
                  (when (or owned from)
-                   (return-from advice (format nil "~a ~a ~a ~a. ~:[~a has one to win.~;You have one in the garage.~]" why (if (find (char name 0) "AEIOU") "An" "A") name does owned (and from (la:rival-name from))))))))
+                   (return-from advice (format nil "~a ~a ~a ~a. ~:[~a has one to win.~;You have one in the garage.~]~@[ It takes the place of your ~a.~]" why (if (find (char name 0) "AEIOU") "An" "A") name does owned (and from (la:rival-name from)) (and gone (format nil "~a, so you lose ~{~a~^ and ~}" (p:part-name old) (subseq gone 0 (min 2 (length gone)))))))))))
         (declare (ftype function offer))
         (macrolet ((offers (test why does &rest ids) `(when ,test (dolist (id ',ids) (offer id ,why ,does)))))
           (when (> stalled 10)
