@@ -2,10 +2,12 @@
 ; They all watch the heat. I bought a bigger radiator.
 
 (cond
-  ((> (distance rival) 12) (advance))
-  (else (circle right)))
+  ((> (distance rival) 5) (advance))
+  (else (circle left)))
 
-(when (and (> (distance rival) 16) (< (heat) 40)) (boost rival))
+(when (and (> (distance rival) 20) (< (heat) 45))
+  (boost rival))
 
-(when (and (< (distance rival) 17) (< (off-aim) 28) (< (heat) 86))
+; Nose to nose, and never stop.
+(when (and (< (off-aim) 28) (< (heat) 88))
   (fire))

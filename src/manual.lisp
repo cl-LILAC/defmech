@@ -41,7 +41,7 @@
       "Every pillar in this arena, nearest first."
       "(move (least (lambda (p) (distance p rival)) pillars))" "(count pillars)" "pillar")
      (("distance") "(distance thing)  (distance a b)"
-      "Metres from you to a thing, or between two things. nil if there is nothing there."
+      "Metres from you to a thing, or between two things. If the thing is not there, any test of its distance fails."
       "(when (< (distance rival) 12) (retreat))" "(distance rival)" "rival")
      (("bearing") "(bearing thing)  (bearing from to)"
       "Degrees you must turn to face a thing: 0 ahead, 90 right, -90 left. With two, how far the first must turn to face the second."
@@ -146,7 +146,7 @@
      (("macro") "(macro (name inputs) form)"
       "A form of your own. The inputs are put into it as they are written, not worked out first, so they can be orders."
       "(macro (safely order) (when (< (heat) 70) order)) (safely (fire))")
-     (("when" "unless") "(when test order ...)"
+     (("when" "unless") "(when test order ...)  (unless test order ...)"
       "Give the orders only if the test is true. unless gives them only if it is false."
       "(when (< (heat) 70) (fire))")
      (("if") "(if test this that)"
@@ -187,6 +187,15 @@
     ("" "state" "set" "clock" "roll" "<" ">" "<=" ">=" "=" "+" "-" "*" "/"))
   "How the words are laid out: a part and what it gives you.")
 
+(setf l:*usage*
+      (lambda (word)
+        (let ((e (lookup word)))
+          (when e
+            (flet ((names-it (text) (and text (search (format nil "(~a " word) text) (not (search "  " text)) text)))
+              (or (names-it (entry-probe e)) (names-it (entry-example e))
+                  ;; An entry for several words shows the first. The others are written the same way.
+                  (let* ((u (entry-usage e)) (from (search (format nil "(~a " word) u)) (u (subseq u (or from 0) (search "  " u :start2 (or from 0)))) (gap (position #\Space u)))
+                    (and gap (char= #\( (char u 0)) (format nil "(~a~a" word (subseq u gap))))))))))
 (defun lookup (word) (find-if (lambda (e) (member word (entry-words e) :test #'string-equal)) +entries+))
 
 (defun plain-p (c) (not (find c '(#\Space #\Newline #\Tab #\( #\) #\;))))

@@ -4,7 +4,7 @@
                                (:p :defmech.parts) (:la :defmech.ladder) (:sp :defmech.space))
   (:export :bench :make-bench :open-bench :bench-text :bench-caret :bench-program :bench-problem
            :bench-problem-at :bench-fight :bench-tick :bench-seed :bench-beaten :bench-rival-text
-           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-entry
+           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :+rounds+ :best-of :bench-entry
            :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
            :now :explain :report :save :read-text :modernise))
@@ -15,6 +15,8 @@
   program problem (problem-at 0)        ; the newest text, or why it cannot run
   (build p:+basic+) (extra '())         ; ids of the parts fitted, and of parts owned without winning them
   programs entry                        ; where the rivals' programs are, and the LADDER:RIVAL being fought
+  (losses 0) (best '())                 ; fights lost in a row to this rival. Best results of TRY-MANY, as (id . wins)
+  round                                 ; the program, the build and the starts it has won in a row, before the rival gives in
   quiet                                 ; true if the player wants no sound
   prizes prized                         ; parts won and not yet shown to the player, and who from
   rival (rival-text "") fight (tick 0 :type fixnum) (seed 0 :type fixnum)
@@ -41,7 +43,7 @@
   (when (bench-directory bench)
     (write-text (save-file bench "pilot.lisp") (bench-text bench))
     (write-text (save-file bench "garage.txt")
-                (format nil "rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%~:[~;sound off~%~]" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench) (bench-quiet bench)))))
+                (format nil "rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%best~{ ~a~}~%~:[~;sound off~%~]" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench) (loop for (id . wins) in (bench-best bench) collect id collect wins) (bench-quiet bench)))))
 (defun words-of (line) (remove "" (uiop:split-string line :separator '(#\Space #\Newline #\Return)) :test #'string=))
 (defun known-part (id) (find id p:+parts+ :key #'p:part-id :test #'string=))
 (defun good-build-p (ids)
@@ -57,6 +59,8 @@
           (cond ((equal key "rival") (setf rival (first ids)))
                 ((equal key "beaten") (setf (bench-beaten bench) (remove-if-not #'la:find-rival ids)))
                 ((equal key "extra") (setf (bench-extra bench) (remove-if-not #'known-part ids)))
+                ((equal key "best")
+                 (setf (bench-best bench) (loop for (id wins) on ids by #'cddr for n = (and wins (parse-integer wins :junk-allowed t)) when (and n (<= 0 n 100) (la:find-rival id)) collect (cons id n))))
                 ((equal key "sound") (setf (bench-quiet bench) (equal ids '("off"))))
                 ((equal key "build") (when (good-build-p ids) (setf (bench-build bench) ids)))))))
     rival))
@@ -107,7 +111,7 @@
 (defun choose (bench id)
   "Face the rival ID. The program and the build stay as they are."
   (let ((text (read-text (merge-pathnames (format nil "~a.lisp" id) (bench-programs bench)))) (entry (la:find-rival id)))
-    (setf (bench-entry bench) entry (bench-rival-text bench) text (bench-rival bench) (l:parse text) (bench-score bench) nil (bench-seed bench) 0)))
+    (setf (bench-entry bench) entry (bench-rival-text bench) text (bench-rival bench) (l:parse text) (bench-score bench) nil (bench-seed bench) 0 (bench-losses bench) 0 (bench-round bench) nil)))
 (defun open-bench (&key starter programs directory)
   "STARTER is program text and PROGRAMS the directory of the rivals'. DIRECTORY holds the
 player's save, or NIL to keep nothing."
@@ -167,17 +171,29 @@ player's save, or NIL to keep nothing."
   "Go back to the program and parts that beat this rival."
   (multiple-value-bind (text build) (winning-program bench)
     (when text (setf (bench-build bench) build) (edit bench text 0) (check-text bench) t)))
+(defconstant +rounds+ 2 "Starts one program has to win in a row to beat a rival. One could be luck.")
+(defun rounds-won (bench) (length (third (bench-round bench))))
+(defun count-round (bench fight)
+  "Note the result of a whole FIGHT. True if the rival gives in."
+  (destructuring-bind (&optional text build starts) (bench-round bench)
+    (let ((now (l:program-source (aref (s:fight-programs fight) 0))))
+      (setf (bench-round bench)
+            (and (eql 0 (s:fight-winner fight))
+                 (list now (bench-build bench) (if (and (equal text now) (equal build (bench-build bench))) (adjoin (bench-seed bench) starts) (list (bench-seed bench))))))
+      (>= (rounds-won bench) +rounds+))))
 (defun finish (bench fight)
   (setf (bench-fight bench) fight)
-  ;; A win joined halfway is practice. A whole fight earns the rival's program and parts.
-  (when (and (eql 0 (s:fight-winner fight)) (null (bench-joined bench)))
+  ;; A win joined halfway is practice. Whole fights earn the rival's program and parts.
+  (when (and (null (bench-joined bench)) (or (count-round bench fight) (and (beaten-p bench) (eql 0 (s:fight-winner fight)))))
     (unless (beaten-p bench)
       (let ((had (bench-owned bench)))
         (setf (bench-beaten bench) (append (bench-beaten bench) (list (rival-id bench)))
               (bench-prized bench) (bench-entry bench)
               (bench-prizes bench) (append (bench-prizes bench) (set-difference (la:rival-prizes (bench-entry bench)) had :test #'string=)))))
+    (setf (bench-losses bench) 0)
     (when (bench-directory bench)
       (write-text (save-file bench (winner-file (rival-id bench))) (format nil ";parts:~{ ~a~}~%~a" (bench-build bench) (l:program-source (aref (s:fight-programs fight) 0))))))
+  (when (and (eql 1 (s:fight-winner fight)) (null (bench-joined bench))) (incf (bench-losses bench)))
   (save bench)
   fight)
 (defun prizes-seen (bench) (setf (bench-prizes bench) nil))
@@ -194,11 +210,16 @@ player's save, or NIL to keep nothing."
       (finish bench (s:resume (bench-fight bench) tick (bench-program bench))))))
 (defun new-start (bench)
   (when (ready-p bench) (incf (bench-seed bench)) (fight bench)))
-(defun try-many (bench &optional (count 100))
-  "Fight from COUNT other starts and remember (wins losses draws)."
+(defun best-of (bench id) "The most of 100 starts the player ever won against the rival ID, or NIL." (cdr (assoc id (bench-best bench) :test #'string=)))
+(defun try-many (bench)
+  "Fight from 100 other starts and remember (wins losses draws)."
   (when (ready-p bench)
-    (setf (bench-score bench)
-          (multiple-value-list (s:series (bench-program bench) (bench-rival bench) count :from 1000 :specs (specs bench) :pillars (pillars bench))))))
+    (let ((score (multiple-value-list (s:series (bench-program bench) (bench-rival bench) 100 :from 1000 :specs (specs bench) :pillars (pillars bench)))) (id (rival-id bench)))
+      (when (> (first score) (or (best-of bench id) 0))
+        (setf (bench-best bench) (acons id (first score) (remove id (bench-best bench) :key #'car :test #'string=)))
+        (save bench))
+      ;; The fourth number is the wins of the try before this one, to compare with.
+      (setf (bench-score bench) (append score (and (bench-score bench) (list (first (bench-score bench)))))))))
 
 (defun now (bench) (s:frame-at (bench-fight bench) (bench-tick bench)))
 (defun seek (bench tick)
@@ -229,11 +250,11 @@ player's save, or NIL to keep nothing."
 
 (defun report (fight)
   "What decided the fight, as a list of short sentences about the player."
-  (let ((shots 0) (landed 0) (hurt 0) (behind 0) (boiled 0) (stalled 0) (stopped 0) (puzzles 0) (puzzle nil) (covered 0) (reach 0) (volleys 0) (caught 0)
+  (let ((shots 0) (landed 0) (hurt 0) (behind 0) (boiled 0) (stalled 0) (stopped 0) (puzzles 0) (puzzle nil) (covered 0) (reach 0) (drift 0) (stall nil) (volleys 0) (caught 0)
         (harm (list :shell 0 :missile 0 :mine 0)))
     (loop for f across (s:fight-frames fight)
           for orders = (aref (s:frame-orders f) 0) for (me foe) = (coerce (s:frame-mechs f) 'list)
-          do (when (and orders (l:orders-stalled orders)) (incf stalled))
+          do (when (and orders (l:orders-stalled orders)) (incf stalled) (unless stall (setf stall (l:orders-stalled orders))))
              (when (and orders (l:orders-puzzle orders)) (incf puzzles) (unless puzzle (setf puzzle (l:orders-puzzle orders))))
              (dolist (e (s:frame-events f))
                (let ((mine (eql 0 (s:event-who e))))
@@ -244,14 +265,20 @@ player's save, or NIL to keep nothing."
                     ;; Every pellet counts, since every pellet can hit.
                     (when mine
                       (let ((weapon (funcall (if (eq :fire (s:event-kind e)) #'p:spec-gun #'p:spec-rack) (s:mech-spec me)))) (incf shots (p:weapon-count weapon)))
-                      (incf volleys) (incf reach (floor (sp:len (- (s:mech-x me) (s:mech-x foe)) (- (s:mech-y me) (s:mech-y foe))) 1000))))
+                      (let* ((dx (- (s:mech-x foe) (s:mech-x me))) (dy (- (s:mech-y foe) (s:mech-y me))) (gap (max 1 (sp:len dx dy))))
+                        (incf volleys) (incf reach (floor gap 1000))
+                        ;; How fast the rival was crossing the line of fire, in metres a second
+                        (incf drift (floor (* 30 (abs (- (* dx (s:mech-vy foe)) (* dy (s:mech-vx foe))))) (* 1000 gap))))))
                    ((:hit :blast)
                     (cond (mine (incf hurt) (when (s:event-rear e) (incf behind)) (incf (getf harm (s:event-weapon e) 0) (s:event-amount e)))
                           ((eq :mine (s:event-weapon e)) (incf caught))
                           (t (incf landed))))
                    (:overheat (when mine (incf boiled)))))))
     (remove nil
-            (list (format nil "~d of your ~d shots hit~:[.~;, fired from about ~d m away.~]" landed shots (and (plusp volleys) (< landed (* 0.6 shots))) (and (plusp volleys) (round reach volleys)))
+            (list (when (plusp stalled) (format nil "Your program ran out of steps on ~d tick~:p, in ~a." stalled (let ((text (l:node-text stall))) (if (> (length text) 40) (concatenate 'string (subseq text 0 37) "...") text))))
+                  (format nil "~d of your ~d shots hit~:[.~;, fired from about ~d m away.~]" landed shots (and (plusp volleys) (< landed (* 0.6 shots))) (and (plusp volleys) (round reach volleys)))
+                  (when (and (plusp volleys) (< landed (* 0.4 shots)) (>= (round drift volleys) 4))
+                    (format nil "Your rival was crossing your line of fire at ~d m a second, so the shells passed behind it." (round drift volleys)))
                   (when (plusp covered) (format nil "~d hit a pillar instead." covered))
                   (format nil "You were hit ~d time~:p~[~:;, ~:*~d from behind~]." hurt behind)
                   (let ((shells (getf harm :shell)) (missiles (getf harm :missile)) (mines (getf harm :mine)))
@@ -262,4 +289,4 @@ player's save, or NIL to keep nothing."
                   (when puzzle
                     (format nil "~a ~a. That happened on ~d tick~:p." (l:node-text (car puzzle)) (cdr puzzle) puzzles))
                   (when (plusp boiled) (format nil "You overheated ~d time~:p." boiled))
-                  (when (plusp stalled) (format nil "Your program ran out of steps on ~d tick~:p." stalled))))))
+))))

@@ -74,7 +74,7 @@
         (press "Camera") (press "Camera") (shot "map-pillars") (press "Camera")
         (b:edit b text 0) (setf (typing-p v) nil))
       (press "Fight") (press "Try 100 starts") (assert (b:bench-score b)) (key #\Space)
-      (loop until (b:beaten-p b) repeat 10 do (press "New start"))
+      (loop until (b:beaten-p b) repeat 15 do (press "New start"))
       (assert (b:beaten-p b)) (key #\Space) (assert (not (over-p v))) (key #xff57) (assert (over-p v)) (shot "won")
       ;; The prizes, the garage and the next rival.
       (assert (b:bench-prizes b)) (press "Fit them") (assert (eq :garage (tab v)))

@@ -1,4 +1,5 @@
 ;;;; Measure and look at fights without a window.
+(load "tests/brief.lisp")
 (load "tests/load.lisp")
 (load "tools/png.lisp")
 (defpackage :defmech.bench (:use :cl)
@@ -46,7 +47,7 @@ Pictures go to build/bench/.
 (defun play (a b seed) (s:play (fighter-program a) (fighter-program b) seed :specs (list (fighter-spec a) (fighter-spec b)) :pillars (pillars-for b)))
 (defun wins (a b count) (values (s:series (fighter-program a) (fighter-program b) count :from 1000 :specs (list (fighter-spec a) (fighter-spec b)) :pillars (pillars-for b))))
 
-(defconstant +workers+ 8)
+(defconstant +workers+ 14)
 (defun spread (count fn)
   "Call FN on 0 to COUNT - 1 in several threads and return a vector of results."
   (let ((out (make-array count)) (next 0) (lock (sb-thread:make-mutex)))
@@ -114,7 +115,7 @@ Pictures go to build/bench/.
 (defun answer (path)
   "A fighter from a file whose first line names its parts, like ;; parts: missile hound."
   (let* ((text (b:read-text path)) (line (subseq text 0 (position #\Newline text))))
-    (fighter (format nil "~a@~{~a~^,~}" (namestring path) (remove "" (uiop:split-string (subseq line (length ";; parts:"))) :test #'string=)))))
+    (fighter (format nil "~a@~{~a~^,~}" (namestring path) (remove "" (uiop:split-string (subseq line (1+ (position #\: line)))) :test #'string=)))))
 (defun answers-command (&optional (count "200"))
   (let ((count (parse-integer count)) (paths (sort (directory "tests/answers/*.lisp") #'string< :key #'namestring)))
     (loop for line across (spread (length paths)

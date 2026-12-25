@@ -36,3 +36,5 @@
 (when (find (lambda (m) (< (distance m) 9)) missiles)
   (dodge side))
 (when (> (heat) 75) (vent))
+(when (and (< (distance rival) 11) (< (heat) 70))
+  (boost (+ (bearing rival) 130)))

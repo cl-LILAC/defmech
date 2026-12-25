@@ -2,7 +2,7 @@
 ;;;; its program and some of its parts.
 (defpackage :defmech.ladder
   (:use :cl) (:local-nicknames (:p :defmech.parts) (:sp :defmech.space))
-  (:export :rival :rival-id :rival-name :rival-pilot :rival-group :rival-arena :rival-mood :rival-build :rival-prizes :rival-says :rival-yields :rival-paint
+  (:export :rival :rival-id :rival-name :rival-pilot :rival-group :rival-arena :rival-mood :rival-build :rival-prizes :rival-says :rival-yields :rival-paint :rival-hint
            :+rivals+ :+groups+ :find-rival :open-p :owned :reachable))
 (in-package :defmech.ladder)
 
@@ -22,6 +22,22 @@
 (defun rival-paint (rival)
   "RIVAL's colours, as DEFMECH.LOOK wants them."
   (loop for key in '(:main :trim :dark :eye :flame) for colour in (rest (assoc (rival-id rival) +paints+ :test #'string=)) append (list key colour)))
+;; What a rival lets slip after beating a player twice. It should point at the way
+;; through without giving the program.
+(defparameter +hints+
+  '(("orbit" "You go left, I go left, and nobody can aim. One of us could turn round.")
+    ("hammer" "My pellets give up after twenty metres. I would be sad if you knew that.")
+    ("kite" "I walk back as fast as you walk forward. Good thing you never use those boosters.")
+    ("moth" "Missiles I can hear coming. Little shells, not so much.")
+    ("lurker" "I only look out when my missile is ready. Please do not be standing there.")
+    ("furnace" "Come closer, stay in front of me. Never move sideways. That is how I like it.")
+    ("parallax" "I can only aim along a line. Turning corners would be cheating.")
+    ("hive" "My missiles need room to turn. Stand back a little, would you?")
+    ("anvil" "I send one missile at a time, and I never step aside for yours. That is the whole plan.")
+    ("magpie" "The shinies stay where I dropped them. You keep walking there. Why?")
+    ("echo" "I only change my mind when it hurts a lot at once. Little hurts I do not write down.")
+    ("eval" "LONG RANGE MODEL: LOADED. SHORT RANGE MODEL: RUN AWAY.")))
+(defun rival-hint (rival) (second (assoc (rival-id rival) +hints+ :test #'string=)))
 ;; Mood is the light in the arena. SAYS is before the fight and YIELDS after losing.
 (defparameter +rivals+
   (mapcar
@@ -43,7 +59,7 @@
      ("lurker" "Tamsin" 1 "grove" :fog ("bat" "brass" "survey" "sorter" "missile") ("bat" "sorter")
       "I am not here."
       "All right. I was here.")
-     ("furnace" "Ruk" 1 "gate" :ember ("slab" "fins" "scatter" "brass") ("slab" "fins" "flush")
+     ("furnace" "Ruk" 1 "gate" :ember ("slab" "fins" "brass") ("slab" "fins" "flush")
       "You will melt before I do."
       "Hm. Warm in here.")
      ("parallax" "Odile" 2 "spine" :noon ("rail" "brass" "memory" "survey") ("rail" "memory")

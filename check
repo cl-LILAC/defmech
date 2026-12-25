@@ -1,9 +1,28 @@
 #!/bin/sh
 # Rules only. Add --desktop to drive the real window in a headless compositor,
-# or --live to rehearse ./play-live on a throwaway copy of the installed desktop.
+# --live to rehearse ./play-live on a throwaway copy of the installed desktop,
+# or --all for everything, side by side.
 set -eu
 cd "$(dirname "$(realpath "$0")")"
 mkdir -p build
+if [ "${1:-}" = "--all" ]; then
+  # Code that does not compile fails here, in a second, and not four times.
+  flock build/compile.lock sbcl --noinform --no-userinit --no-sysinit --script tests/load.lisp > build/compile.log 2>&1 ||
+    { grep -A 9 "caught ERROR" build/compile.log || tail -n 12 build/compile.log; exit 1; }
+  # Each has its own Lisp and its own save, so they do not disturb each other.
+  ./check > build/rules.log 2>&1 & a=$!
+  ./defmech --smoke > build/smoke.log 2>&1 & b=$!
+  ./defmech --nested > build/nested.log 2>&1 & c=$!
+  tests/live > build/live.log 2>&1 & d=$!
+  bad=0
+  for job in "$a rules" "$b smoke" "$c nested" "$d live"; do
+    set -- $job
+    if wait "$1"; then echo "$2: $(tail -n 1 "build/$2.log" | cut -c1-200)"; else bad=1; echo "$2 FAILED"; tail -n 15 "build/$2.log" | cut -c1-300; fi
+  done
+  exit $bad
+fi
+# Only one process at a time compiles.
+flock build/compile.lock sbcl --noinform --no-userinit --no-sysinit --script tests/load.lisp > /dev/null 2>&1 || true
 sbcl --noinform --no-userinit --no-sysinit --script tests/rules.lisp
 if [ "${1:-}" = "--desktop" ]; then ./defmech --smoke; ./defmech --nested; fi
 if [ "${1:-}" = "--live" ]; then tests/live; fi

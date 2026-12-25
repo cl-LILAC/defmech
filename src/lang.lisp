@@ -11,7 +11,7 @@
            :orders-list :orders-steps :orders-stalled :orders-puzzle
            :order :order-op :order-node :order-chain :order-toward
            :+budget+ :+vocabulary+ :+things+ :word-kind :word-part :definition :needs :program-names :program-states
-           :node-text :node-of-p :trace-of :shown-node :reasons :show))
+           :*usage* :node-text :node-of-p :trace-of :shown-node :reasons :show))
 (in-package :defmech.lang)
 
 (defconstant +budget+ 256 "Evaluation steps a mech's computer has per tick.")
@@ -122,12 +122,13 @@
 (defun integer-text-p (s)
   (let ((from (if (and (> (length s) 1) (find (char s 0) "+-")) 1 0)))
     (and (< from (length s)) (every (lambda (c) (char<= #\0 c #\9)) (subseq s from)))))
+(defvar *usage* (constantly nil) "Called with a word. Returns how it is written, or NIL. The manual sets it.")
 (defun check-count (start word count least most)
   (when (or (< count least) (and most (> count most)))
     (if (eql most 0)
         (fail start "~a takes nothing more, like (~:*~a)." word)
-        (fail start "~a needs ~d~@[ to ~d~]~:[~; or more~] part~:p." word least
-              (and most (/= most least) most) (null most)))))
+        (fail start "~a needs ~d~@[ to ~d~]~:[~; or more~] input~p~@[, like ~a~]." word least
+              (and most (/= most least) most) (null most) (or most 2) (funcall *usage* word)))))
 
 (defvar *library* nil "The program that defines the library, once it has been parsed.")
 
@@ -155,6 +156,11 @@ this mech cannot use it, or NIL."
              (when (or (integer-text-p word) (eq :form (word-kind word)))
                (fail (raw-start raw) "~a already means something else. Choose another name." word))
              (string-downcase word)))
+         (top-name (raw)
+           ;; A function called BACK would take the direction away from the whole program.
+           (let ((word (new-name raw)))
+             (when (assoc word +sides+ :test #'string=) (fail (raw-start raw) "~a already means a direction. Choose another name." word))
+             word))
          (new-names (raws)
            (let ((words '()))
              (dolist (r raws (nreverse words))
@@ -298,13 +304,13 @@ this mech cannot use it, or NIL."
                    (check-count (raw-start raw) "macro" (length args) 2 2)
                    (let ((to (first args)))
                      (unless (and (raw-list-p to) (second to)) (fail (raw-start to) "macro names its inputs like (macro (cool order) (when (< (heat) 70) order))."))
-                     (let ((name (new-name (first (second to)))))
+                     (let ((name (top-name (first (second to)))))
                        (when (global name) (fail (raw-start to) "~a is defined twice." name))
                        (push (cons name (make-macro :names (new-names (rest (second to))) :form (second args))) names))))
                   ((equalp "state" word)
                    (allow "state" (raw-start raw))
                    (check-count (raw-start raw) "state" (length args) 2 2)
-                   (let ((name (new-name (first args))))
+                   (let ((name (top-name (first args))))
                      (when (global name) (fail (raw-start (first args)) "~a is defined twice." name))
                      (push (cons name size) names) (push size states) (incf size))))))
         (dolist (raw raws)
@@ -312,7 +318,7 @@ this mech cannot use it, or NIL."
             (let* ((args (rest (second raw))) (to (first args)))
               (check-count (raw-start raw) "define" (length args) 2 nil)
               (when (and (raw-list-p to) (null (second to))) (fail (raw-start to) "A name should go here."))
-              (let ((word (new-name (if (raw-list-p to) (first (second to)) to))))
+              (let ((word (top-name (if (raw-list-p to) (first (second to)) to))))
                 (when (global word) (fail (raw-start to) "~a is defined twice." word))
                 (when (and (not (raw-list-p to)) (cddr args)) (fail (raw-start raw) "define gives a name to one value."))
                 (push (cons word (if (raw-list-p to)
@@ -410,9 +416,9 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                (prim (let ((n (length values)))
                        (if (and (>= n (prim-least f)) (or (null (prim-most f)) (<= n (prim-most f))))
                            (apply-prim (prim-op f) values node)
-                           (puzzled node "has the wrong number of parts"))))
+                           (puzzled node "has the wrong number of inputs"))))
                (fn (if (/= (length values) (fn-count f))
-                       (puzzled node "has the wrong number of parts")
+                       (puzzled node "has the wrong number of inputs")
                        (let ((env (make-array (1+ (fn-count f)))) (before chain))
                          (setf (svref env 0) (fn-env f))
                          (loop for v in values for i from 1 do (setf (svref env i) v))
