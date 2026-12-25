@@ -310,6 +310,8 @@ side finds an arm before it finds the body. A shield takes what comes from the f
           (when (and (< miss least) (or (= i 5) (plusp (limb foe i)))) (setf best i least miss))))
       (cond ((and front (< side 600) (plusp (limb foe 0)) (svref (p:spec-guards (mech-spec foe)) 0) (/= best 4)) 0)
             ((and front (> side -600) (plusp (limb foe 1)) (svref (p:spec-guards (mech-spec foe)) 1) (/= best 4)) 1)
+            ;; A missile goes for the middle. Only a shield gets in its way.
+            ((eq :missile (shot-kind shot)) 5)
             (t best)))))
 (defun land-hit (frame shot &optional at)
   (let* ((who (- 1 (shot-owner shot))) (foe (aref (frame-mechs frame) who))

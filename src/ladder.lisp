@@ -153,10 +153,10 @@ the left; the first thing for a shoulder goes on the left and the second on the 
      ("static" "Hiss" 4 "ring" :storm ("rail" "jammer" "missile" "lens" "treads" "dynamo") ("jammer")
       "Kssshhh. Sorry, were you trying to aim?"
       "You came close enough to hear me properly.")
-     ("twitch" "Pip" 5 "flat" :noon ("carbine" "scatter" "quartz" "reflex" "skater" "flicker") ("quartz" "reflex")
+     ("twitch" "Pip" 5 "flat" :noon ("carbine" "scatter" "quartz" "reflex" "skater" "flicker" "hound") ("quartz" "reflex")
       "Was that you? Was that a missile? I am ready. I think I am ready."
       "I did not even see that one. That is not fair.")
-     ("duet" "Ada and Bo" 5 "grove" :dusk ("auto" "carbine" "missile" "squire" "dice" "fins") ("page" "squire")
+     ("duet" "Ada and Bo" 5 "grove" :dusk ("auto" "carbine" "missile" "squire" "dice" "fins" "hound") ("page" "squire")
       "You walk, I shoot. No, you shoot. Fine, we both shoot."
       "I told you to dodge. I told YOU to dodge.")
      ("ponder" "Old Tam" 5 "ring" :dusk ("rail" "mortar" "abacus" "survey" "oracle" "dynamo" "treads" "slab") ("abacus")

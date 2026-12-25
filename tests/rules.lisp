@@ -151,16 +151,17 @@
     (loop for f across (s:fight-frames fight) do (dolist (e (s:frame-events f)) (when (and (member (s:event-kind e) '(:hit :blast)) (eql who (s:event-who e))) (incf (nth (s:event-place e) n)))))
     n))
 (defun lost-at (fight who place) (loop for f across (s:fight-frames fight) for tick from 0 when (find-if (lambda (e) (and (eq :lost (s:event-kind e)) (eql who (s:event-who e)) (eql place (s:event-place e)))) (s:frame-events f)) return tick))
-(check (equal '(30 30 30 30 50) (coerce (p:spec-limbs (p:spec-of p:+basic+)) 'list)))
-(check (equal '(90 30) (subseq (coerce (p:spec-limbs (p:spec-of (la::build-from '("auto" "buckler")))) 'list) 0 2)))
-(check (equal '(54 54 54 54 90) (coerce (p:spec-limbs (p:spec-of (la::build-from '("cage")))) 'list)))
+(check (equal '(40 40 40 40 60) (coerce (p:spec-limbs (p:spec-of p:+basic+)) 'list)))
+(check (equal '(40 40 40 40 60) (coerce (p:spec-limbs (p:spec-of (la::build-from '("slab")))) 'list))) ; the same under every plate
+(check (equal '(100 40) (subseq (coerce (p:spec-limbs (p:spec-of (la::build-from '("auto" "buckler")))) 'list) 0 2)))
+(check (equal '(80 80 80 80 120) (coerce (p:spec-limbs (p:spec-of (la::build-from '("cage")))) 'list)))
 (check (barred "(fire right-arm (part rival legs))" p:+basic+)) (check (null (barred "(when (< (armor legs) 20) (retreat)) (armor right-arm)" p:+basic+)))
 (check (null (barred "(armor left-arm)" p:+basic+))) (check (barred "(ready? left-arm)" p:+basic+))
 (let* ((still "(turn rival)") (f (place-fight '("scope") '() "(fire right-arm (part rival right-arm))" still)) (hits (hits-on f 1)) (lost (lost-at f 1 1)))
   ;; Every shell lands on the arm until it is gone, and then on the body.
-  (check lost) (check (= 10 (second hits))) (check (zerop (first hits))) (check (plusp (sixth hits)))
+  (check lost) (check (= 14 (second hits))) (check (zerop (first hits))) (check (plusp (sixth hits)))
   (check (zerop (s:limb (aref (s:frame-mechs (s:frame-at f lost)) 1) 1)))
-  (check (= 30 (s:limb (aref (s:frame-mechs (s:frame-at f (s:fight-end f))) 1) 0))))
+  (check (= 40 (s:limb (aref (s:frame-mechs (s:frame-at f (s:fight-end f))) 1) 0))))
 (let* ((f (place-fight '("scope") '() "(fire right-arm (part rival right-arm))" "(fire right-arm)")) (lost (lost-at f 1 1)))
   ;; A weapon that is shot off does not fire again.
   (check lost)
@@ -170,7 +171,7 @@
   (check (equal '(0 0 0 0 0) (subseq (hits-on f 1) 0 5))) (check (eql 0 (s:fight-winner f))))
 (let ((f (place-fight '() '("auto" "buckler") "(fire right-arm)" "(turn rival)")))
   ;; A shield takes what comes from the front until it breaks.
-  (check (= 30 (first (hits-on f 1)))) (check (lost-at f 1 0)) (check (plusp (sixth (hits-on f 1)))))
+  (check (= 34 (first (hits-on f 1)))) (check (lost-at f 1 0)) (check (plusp (sixth (hits-on f 1)))))
 (let* ((f (place-fight '("mines") '() "(advance) (when (< (distance rival) 8) (fire left-shoulder))" "(advance)")) (hits (hits-on f 1)))
   ;; Mines take the legs first, and on wrecked legs a mech crawls and cannot jump.
   (check (plusp (fifth hits))) (check (zerop (first hits))))

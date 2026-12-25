@@ -134,6 +134,21 @@ Pictures go to build/bench/.
                                                 (format nil "~20a ~3d%" (pathname-name path) (round (* 100 (wins a (fighter id) count)) count)))))
           do (write-line line))))
 
+(defun gate-command (&optional (count "30") &rest names)
+  "Every test player against the rivals it could face: those by whose time all of its parts can have been won.
+The yard is not counted. A simple program should not beat more than half of them."
+  (let* ((count (parse-integer count)) (worst 0)
+         (paths (remove-if-not (lambda (p) (or (null names) (member (pathname-name p) names :test #'string=))) (sort (directory "tests/players/*.lisp") #'string< :key #'namestring))))
+    (dolist (path paths)
+      (let* ((a (answer (namestring path))) (build (p:spec-build (fighter-spec a)))
+             (rivals (remove-if-not (lambda (r) (and (plusp (la:rival-group r)) (subsetp build (la:reachable r) :test #'string=))) la:+rivals+))
+             (cells (spread (length rivals) (lambda (i) (round (* 100 (wins a (fighter (la:rival-id (nth i rivals))) count)) count))))
+             (beaten (count-if (lambda (c) (>= c 50)) cells)))
+        (when rivals (setf worst (max worst (/ beaten (length rivals)))))
+        (if rivals
+            (format t "~18a beats ~d of ~d ~{  ~a ~d~}~%" (pathname-name path) beaten (length rivals) (loop for r in rivals for c across cells collect (la:rival-id r) collect c))
+            (format t "~18a needs parts that are only won at the end~%" (pathname-name path)))))
+    (format t "The most any of them beats is ~d% of what it could face.~%" (round (* 100 worst)))))
 (defun gauntlet-command (a &optional (count "60"))
   (let* ((a (if (uiop:string-suffix-p a ".lisp") (answer a) (fighter a))) (count (parse-integer count)) (rivals (mapcar #'la:rival-id la:+rivals+))
          (cells (spread (length rivals) (lambda (i) (round (* 100 (wins a (fighter (nth i rivals)) count)) count)))))

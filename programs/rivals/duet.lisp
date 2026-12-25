@@ -4,13 +4,17 @@
 ; Ada walks, ten times a second.
 (cond
   ((< (distance wall) 6) (circle left))
-  ((> (distance rival) 20) (advance))
-  ((< (distance rival) 12) (retreat))
+  ((> (distance rival) 16) (move (+ (bearing rival) 40)))
+  ((< (distance rival) 9) (retreat))
   (else (circle (if (< (mod (clock) 240) 120) left right))))
 
-; Bo shoots, thirty times a second.
+(when (> (distance rival) 24) (boost rival))
+
+; Bo shoots, thirty times a second: at missiles first.
 (second
-  (when (and (< (off-aim) 25) (< (heat) 80))
+  (cond
+    (missile (fire left-arm missile))
+    ((and (< (off-aim) 25) (< (heat) 85)) (fire left-arm)))
+  (when (and (< (off-aim) 25) (< (heat) 70))
     (fire right-arm)
-    (fire left-arm)
     (fire left-shoulder)))
