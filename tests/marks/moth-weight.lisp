@@ -1,2 +1,2 @@
-;mech: skater foil hand claw none none burst eye trickle cell slate solo
-(fire right-arm) (if (> (distance rival) 22) (advance) (move (+ (bearing rival) 54)))
+;mech: skater foil hand kestrel-lance none none brandt-hop eye fan cell slate solo survey
+(fire right-arm) (retreat) (circle right)

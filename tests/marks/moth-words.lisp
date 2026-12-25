@@ -1,2 +1,2 @@
-;mech: skater foil hand lumen-pulse none none flicker eye fan cell tin solo survey
-(fire right-arm) (circle right)
+;mech: skater foil hand kestrel-lance none none brandt-hop eye fan cell slate solo survey
+(fire right-arm) (retreat) (circle right)
