@@ -294,6 +294,31 @@
   (check (plusp (rears "steel"))) (check (zerop (rears "turtle"))))
 (let ((f (parts-fight '("flush") '() "(fire right-arm) (when (> (heat) 80) (vent))" "()"))) (check (plusp (events f :vent 0))) (check (zerop (events f :overheat 0))))
 (check (> (s:mech-armor (aref (s:frame-mechs (s:frame-at (parts-fight '("slab") '() "(fire right-arm)" "()") 0)) 0)) 130))
+;; Weapons with a second effect. A torch heats what it burns, a ram shoves it, a pick goes through to the body.
+(flet ((foe-at (f tick) (aref (s:frame-mechs (s:frame-at f tick)) 1))
+       (close-in (arm) (parts-fight (list arm) '() "(when (> (distance rival) 8) (advance)) (when (< (distance rival) 10) (fire right-arm))" "()")))
+  (let ((torch (close-in "torch")) (auto (close-in "auto")))
+    (check (plusp (events torch :hit 1)))
+    (check (> (loop for tick from 0 below (length (s:fight-frames torch)) maximize (s:mech-heat (foe-at torch tick))) 300))
+    (check (zerop (loop for tick from 0 below (length (s:fight-frames auto)) maximize (s:mech-heat (foe-at auto tick))))))
+  (flet ((shoved (arm) (let* ((f (parts-fight (list arm) '() "(fire right-arm)" "()")) (start (foe-at f 0)) (end (foe-at f (1- (length (s:fight-frames f))))))
+                         (+ (abs (- (s:mech-x end) (s:mech-x start))) (abs (- (s:mech-y end) (s:mech-y start)))))))
+    (check (zerop (shoved "auto"))) (check (> (shoved "ram") 1000)))
+  ;; A pick loses nothing to an arm: every hit is on the body.
+  (flet ((limb-hits (arm) (reduce #'+ (subseq (hits-on (place-fight (list arm) '("cage") "(circle left) (fire right-arm)" "(circle left) (fire right-arm)") 1) 0 5))))
+    (check (plusp (limb-hits "auto"))) (check (zerop (limb-hits "pick")))))
+;; Plating on a shoulder is armor. A dish sees further. A frost cooler vents more, less often.
+(flet ((spec (&rest ids) (p:spec-of (la::build-from ids))))
+  (check (> (p:spec-armor (spec "plating")) (p:spec-armor (spec))))
+  (check (> (p:spec-range (spec "dish")) (p:spec-range (spec))))
+  (check (> (p:spec-vent-rest (spec "frost")) (p:spec-vent-rest (spec "flush")))) (check (> (p:spec-vent (spec "frost")) (p:spec-vent (spec "flush"))))
+  (check (> (p:spec-cooling (spec "sink")) (p:spec-cooling (spec "steel")))))
+;; A group opens when four of the six before it are beaten.
+(let ((yard (mapcar #'la:rival-id (remove 0 la:+rivals+ :key #'la:rival-group :test-not #'=))) (dock (find 1 la:+rivals+ :key #'la:rival-group)) (far (find 2 la:+rivals+ :key #'la:rival-group)))
+  (check (= 6 (length yard)))
+  (check (not (la:open-p dock (subseq yard 0 3)))) (check (la:open-p dock (subseq yard 0 4))) (check (la:open-p dock (subseq yard 2 6)))
+  (check (not (la:open-p far yard))))
+
 ;; Memory is part of the replay, and a new program starts with none.
 (let* ((text "(state n 0) (set n (+ n 1)) (when (> n 100) (fire right-arm))") (f (parts-fight '("glass") '() text "()")) (ours (aref (s:fight-programs f) 0)))
   ;; A tin computer thinks every third tick, so it counts a third as fast.
