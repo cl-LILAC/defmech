@@ -22,7 +22,7 @@ runtime.mkdir(mode=0o700)
 sock = runtime / "mcp.sock"
 env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "WAYLAND", "DBUS", "DEFMECH"))} | {
     "HOME": str(work / "home"), "XDG_RUNTIME_DIR": str(runtime), "GENERIX_MCP_SOCKET": str(sock),
-    "WLR_RENDERER": "pixman", "GENERIX_NO_XWAYLAND": "1",
+    "WLR_RENDERER": "pixman", "GENERIX_NO_XWAYLAND": "1", "DEFMECH_SILENT": "yes",
     "LD_LIBRARY_PATH": f"{pathlib.Path(program).parent}/lib:/usr/local/lib:/usr/lib"}
 env.pop("DISPLAY", None)
 form = f'''(let ((s (generix.session:make-workspace-session :width 1280 :height 800 :headless-p t :nested-p nil

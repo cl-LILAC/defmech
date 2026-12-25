@@ -280,6 +280,17 @@
                                   for o = (aref (s:frame-orders f) 1) do (when o (check (null (l:orders-puzzle o))) (check (null (l:orders-stalled o)))))))))
 (check (la:open-p (la:find-rival "kite") '())) (check (not (la:open-p (la:find-rival "moth") '("orbit")))) (check (la:open-p (la:find-rival "moth") '("orbit" "kite")))
 
+;;; One bracket too many is caught while typing. Functions that give functions still work.
+(flet ((ok (text) (handler-case (progn (l:parse text) t) (l:pilot-error () nil))))
+  (check (not (ok "((cond ((> (heat) 5) (fire)) (else (move rival))))")))
+  (check (not (ok "((when (> (heat) 5) (fire)))"))) (check (not (ok "((let ((x 1)) (move x)))")))
+  (check (not (ok "(define (go) (move rival)) ((go))"))) (check (not (ok "((+ 1 2))")))
+  (check (ok "((if (> (heat) 5) advance retreat))")) (check (ok "((lambda (x) (move x)) left)"))
+  (check (ok "(define (pick) (if (> (heat) 5) advance retreat)) ((pick))")) (check (ok "((let ((f advance)) f))")))
+;;; Every pellet that can hit is counted as a shot.
+(dolist (r la:+rivals+)
+  (let ((f (s:play (l:parse "(fire) (circle right)") (l:parse "(advance) (fire)") 2 :specs (list (p:spec-of (p:fit p:+basic+ "scatter")) (p:spec-of (la:rival-build r))))))
+    (let ((text (first (b:report f)))) (check (<= (parse-integer text :junk-allowed t) (parse-integer text :start (+ 8 (search "of your " text)) :junk-allowed t))))))
 ;;; Bench
 (let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))) (programs (merge-pathnames "programs/rivals/" (uiop:getcwd))))
   (flet ((fresh () (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))

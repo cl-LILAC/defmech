@@ -2,7 +2,7 @@
 (load "tests/load.lisp")
 (load "tools/png.lisp")
 (defpackage :defmech.bench (:use :cl)
-  (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:b :defmech.session) (:r :defmech.raster) (:k :defmech.look) (:p :defmech.parts) (:la :defmech.ladder)))
+  (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:b :defmech.session) (:r :defmech.raster) (:k :defmech.look) (:p :defmech.parts) (:la :defmech.ladder) (:n :defmech.sound)))
 (in-package :defmech.bench)
 
 (defparameter *help* "tools/bench COMMAND ...
@@ -19,6 +19,8 @@ B if B is a rival, unless ARENA is set in the environment.
   story A B START                what happened, in words, second by second
   sheet A B START VIEW [TICK..]  pictures on one page (VIEW: side or chase).
                                  With no ticks, the first of each kind of moment
+  sounds                         every sound: length, loudness and a picture of its pitches
+  listen A B START               a fight's sound as build/bench/fight.wav, and its loudness
   parts                          every part on a mech, and every rival, close up
   arenas [VIEW] [TICK]           every rival in its own arena
   strip A B START VIEW FROM STEP [COUNT]   the same, at regular steps
@@ -212,6 +214,31 @@ Pictures go to build/bench/.
 (defun strip-command (a b start view from step &optional (count "8"))
   (sheet (play (fighter a) (fighter b) (parse-integer start)) (fighter b) (view view)
          (loop repeat (parse-integer count) for tick from (parse-integer from) by (parse-integer step) collect tick) "strip"))
+(defun pitches (wave w h)
+  "A picture of WAVE: time goes right, pitch goes up, from 60 to 11000 Hz."
+  (let ((out (make-array (* w h) :initial-element 0)) (size 512))
+    (dotimes (x w out)
+      (let ((from (floor (* x (max 1 (- (length wave) size))) w)))
+        (dotimes (y h)
+          (let* ((hz (* 60 (expt (/ 11000 60.0) (/ (- h 1 y) (float h))))) (c 0.0) (s 0.0))
+            (loop for i from 0 below size by 1 for at = (+ from i) while (< at (length wave))
+                  do (let ((a (/ (* 6.2832 hz i) n:+rate+)) (v (* (aref wave at) (- 0.5 (* 0.5 (cos (/ (* 6.2832 i) size))))))) (incf c (* v (cos a))) (incf s (* v (sin a)))))
+            (let ((k (max 0 (min 255 (round (* 42 (+ 5 (log (+ 1e-4 (/ (sqrt (+ (* c c) (* s s))) 64))))))))))
+              (setf (aref out (+ x (* w y))) (logior (ash k 16) (ash (floor (* k k) 255) 8) (floor k 3))))))))))
+(defun loudness (wave &optional (from 0) (to (length wave))) (sqrt (/ (loop for i from from below to sum (expt (aref wave i) 2)) (max 1 (- to from)))))
+(defun sounds-command ()
+  (loop for (name . wave) in (n:sounds) do (format t "~10a ~4,2f s  peak ~4,2f  mean ~5,3f~%" name (/ (length wave) n:+rate+ 1.0) (reduce #'max wave :key #'abs) (loudness wave)))
+  (page "build/bench/sounds.png" (loop for (nil . wave) in (n:sounds) collect (pitches wave 120 80)) :columns 6 :w 120 :h 80))
+(defun listen-command (a b start)
+  (let* ((foe (fighter b)) (fight (play (fighter a) foe (parse-integer start))) (mixer (n:make-mixer* (film fight foe) 0 1)) (blocks (time (loop until (n:mixer-done-p mixer) collect (n:mix mixer)))))
+    (with-open-file (o "build/bench/fight.wav" :direction :output :if-exists :supersede :element-type '(unsigned-byte 8))
+      (flet ((int (n v) (dotimes (i n) (write-byte (ldb (byte 8 (* 8 i)) v) o))) (tag (text) (map nil (lambda (c) (write-byte (char-code c) o)) text)))
+        (let ((size (* 2 (reduce #'+ blocks :key #'length))))
+          (tag "RIFF") (int 4 (+ 36 size)) (tag "WAVEfmt ") (int 4 16) (int 2 1) (int 2 2) (int 4 n:+rate+) (int 4 (* 4 n:+rate+)) (int 2 4) (int 2 16) (tag "data") (int 4 size)
+          (dolist (b blocks) (write-sequence (n:octets b) o)))))
+    (format t "~a~%Loudness each half second: ~{~a~}~%Loudest sample ~,2f~%" (truename "build/bench/fight.wav")
+            (loop while blocks collect (let ((l (loop repeat 15 while blocks maximize (loudness (pop blocks))))) (char " .:-=+*#%@" (min 9 (floor (* 24 l))))))
+            (reduce #'max (loop with m = (n:make-mixer* (film fight foe) 0 1) until (n:mixer-done-p m) collect (reduce #'max (n:mix m) :key #'abs))))))
 (defun portrait-of (film turn)
   (let ((k::*hull* (make-array 24 :element-type 'single-float :initial-element 0f0)) (s (r:make-surface* 160 150)))
     (k:portrait s film :turn turn) (map 'vector (lambda (p) (logand p #xffffff)) (r:surface-pixels s))))

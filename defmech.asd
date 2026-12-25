@@ -11,7 +11,7 @@
   :description "The 3D picture of a fight, in plain Lisp"
   :depends-on ("defmech/core")
   :serial t
-  :components ((:file "src/raster") (:file "src/look")))
+  :components ((:file "src/raster") (:file "src/look") (:file "src/sound")))
 
 (asdf:defsystem "defmech/session"
   :description "Matches, replays, editing and saves"
@@ -23,4 +23,4 @@
   :description "The desktop client"
   :depends-on ("defmech/session" "defmech/look" "generix/base")
   :serial t
-  :components ((:file "client/window") (:file "client/rooms")))
+  :components ((:file "client/window") (:file "client/rooms") (:file "client/speaker")))

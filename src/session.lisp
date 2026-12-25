@@ -4,7 +4,7 @@
                                (:p :defmech.parts) (:la :defmech.ladder) (:sp :defmech.space))
   (:export :bench :make-bench :open-bench :bench-text :bench-caret :bench-program :bench-problem
            :bench-problem-at :bench-fight :bench-tick :bench-seed :bench-beaten :bench-rival-text
-           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-entry
+           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-entry
            :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
            :now :explain :report :save :read-text :modernise))
@@ -15,6 +15,7 @@
   program problem (problem-at 0)        ; the newest text, or why it cannot run
   (build p:+basic+) (extra '())         ; ids of the parts fitted, and of parts owned without winning them
   programs entry                        ; where the rivals' programs are, and the LADDER:RIVAL being fought
+  quiet                                 ; true if the player wants no sound
   prizes prized                         ; parts won and not yet shown to the player, and who from
   rival (rival-text "") fight (tick 0 :type fixnum) (seed 0 :type fixnum)
   joined                                ; tick where a revised program took over
@@ -40,7 +41,7 @@
   (when (bench-directory bench)
     (write-text (save-file bench "pilot.lisp") (bench-text bench))
     (write-text (save-file bench "garage.txt")
-                (format nil "rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench)))))
+                (format nil "rival ~a~%beaten~{ ~a~}~%build~{ ~a~}~%extra~{ ~a~}~%~:[~;sound off~%~]" (rival-id bench) (bench-beaten bench) (bench-build bench) (bench-extra bench) (bench-quiet bench)))))
 (defun words-of (line) (remove "" (uiop:split-string line :separator '(#\Space #\Newline #\Return)) :test #'string=))
 (defun known-part (id) (find id p:+parts+ :key #'p:part-id :test #'string=))
 (defun good-build-p (ids)
@@ -56,6 +57,7 @@
           (cond ((equal key "rival") (setf rival (first ids)))
                 ((equal key "beaten") (setf (bench-beaten bench) (remove-if-not #'la:find-rival ids)))
                 ((equal key "extra") (setf (bench-extra bench) (remove-if-not #'known-part ids)))
+                ((equal key "sound") (setf (bench-quiet bench) (equal ids '("off"))))
                 ((equal key "build") (when (good-build-p ids) (setf (bench-build bench) ids)))))))
     rival))
 (defun equip-for (bench text)
@@ -227,23 +229,36 @@ player's save, or NIL to keep nothing."
 
 (defun report (fight)
   "What decided the fight, as a list of short sentences about the player."
-  (let ((shots 0) (landed 0) (hurt 0) (behind 0) (boiled 0) (stalled 0) (stopped 0) (puzzles 0) (puzzle nil) (trodden 0))
+  (let ((shots 0) (landed 0) (hurt 0) (behind 0) (boiled 0) (stalled 0) (stopped 0) (puzzles 0) (puzzle nil) (covered 0) (reach 0) (volleys 0) (caught 0)
+        (harm (list :shell 0 :missile 0 :mine 0)))
     (loop for f across (s:fight-frames fight)
-          for orders = (aref (s:frame-orders f) 0)
+          for orders = (aref (s:frame-orders f) 0) for (me foe) = (coerce (s:frame-mechs f) 'list)
           do (when (and orders (l:orders-stalled orders)) (incf stalled))
              (when (and orders (l:orders-puzzle orders)) (incf puzzles) (unless puzzle (setf puzzle (l:orders-puzzle orders))))
              (dolist (e (s:frame-events f))
-               (case (s:event-kind e)
-                 (:intercept (when (eql 0 (s:event-who e)) (incf stopped)))
-                 ((:fire :launch) (when (eql 0 (s:event-who e)) (incf shots)))
-                 ((:hit :blast) (cond ((eql 1 (s:event-who e)) (incf landed))
-                                      (t (incf hurt) (when (s:event-rear e) (incf behind)) (when (eq :mine (s:event-weapon e)) (incf trodden)))))
-                 (:overheat (when (eql 0 (s:event-who e)) (incf boiled))))))
+               (let ((mine (eql 0 (s:event-who e))))
+                 (case (s:event-kind e)
+                   (:intercept (when mine (incf stopped)))
+                   (:cover (when mine (incf covered)))
+                   ((:fire :launch)
+                    ;; Every pellet counts, since every pellet can hit.
+                    (when mine
+                      (let ((weapon (funcall (if (eq :fire (s:event-kind e)) #'p:spec-gun #'p:spec-rack) (s:mech-spec me)))) (incf shots (p:weapon-count weapon)))
+                      (incf volleys) (incf reach (floor (sp:len (- (s:mech-x me) (s:mech-x foe)) (- (s:mech-y me) (s:mech-y foe))) 1000))))
+                   ((:hit :blast)
+                    (cond (mine (incf hurt) (when (s:event-rear e) (incf behind)) (incf (getf harm (s:event-weapon e) 0) (s:event-amount e)))
+                          ((eq :mine (s:event-weapon e)) (incf caught))
+                          (t (incf landed))))
+                   (:overheat (when mine (incf boiled)))))))
     (remove nil
-            (list (format nil "~d of your ~d shots hit." landed shots)
+            (list (format nil "~d of your ~d shots hit~:[.~;, fired from about ~d m away.~]" landed shots (and (plusp volleys) (< landed (* 0.6 shots))) (and (plusp volleys) (round reach volleys)))
+                  (when (plusp covered) (format nil "~d hit a pillar instead." covered))
                   (format nil "You were hit ~d time~:p~[~:;, ~:*~d from behind~]." hurt behind)
-                  (when (plusp trodden) (format nil "You walked on ~d mine~:p." trodden))
+                  (let ((shells (getf harm :shell)) (missiles (getf harm :missile)) (mines (getf harm :mine)))
+                    (when (plusp (+ missiles mines))
+                      (format nil "You lost ~{~a~^, ~}." (remove nil (list (when (plusp shells) (format nil "~d armor to shells" shells)) (when (plusp missiles) (format nil "~d to missiles" missiles)) (when (plusp mines) (format nil "~d to mines" mines)))))))
                   (when (plusp stopped) (format nil "You shot down ~d missile~:p." stopped))
+                  (when (plusp caught) (format nil "~d of your mines went off under it." caught))
                   (when puzzle
                     (format nil "~a ~a. That happened on ~d tick~:p." (l:node-text (car puzzle)) (cdr puzzle) puzzles))
                   (when (plusp boiled) (format nil "You overheated ~d time~:p." boiled))

@@ -338,10 +338,28 @@ this mech cannot use it, or NIL."
                                          (t (setf (node-op n) value) (children n (rest args) '())))
                                    n)))))
                          raws)))
+          (check-calls nodes)
           (make-program :source text :nodes (coerce nodes 'simple-vector) :names names :size size :states (reverse states)
                         ;; A function costs nothing until it is called.
                         :body (remove-if (lambda (n) (or (null n) (and (eq :define (node-kind n)) (null (node-op n))))) body)))))))
 
+(defun callable-p (node &optional (depth 8))
+  "False if NODE can only give something that is no function."
+  (let ((args (node-args node)))
+    (flet ((any (from) (loop for i from from below (length args) thereis (callable-p (svref args i) (1- depth))))
+           (last-one (args) (and (plusp (length args)) (callable-p (svref args (1- (length args))) (1- depth)))))
+      (or (zerop depth)
+          (case (node-kind node)
+            (:constant (typep (node-op node) '(or fn prim))) (:thing nil)
+            (:prim (eq :list (word-kind (prim-word (node-op node)))))
+            ((:clause :expansion :set) (last-one args))
+            (:form (case (node-op node) (:cond (any 0)) ((:if :and :or) (any (if (eq :if (node-op node)) 1 0))) (t (last-one args))))
+            (:call (let ((f (node-op (svref args 0)))) (or (not (fn-p f)) (last-one (fn-body f)))))
+            (t t))))))
+(defun check-calls (nodes)
+  (loop for n across nodes
+        when (and (eq :call (node-kind n)) (not (callable-p (svref (node-args n) 0))))
+          do (fail (node-start n) "There is one parenthesis too many here. A form starts with a word.")))
 (setf *library* (parse defmech.library:+library+))
 (defun used-words (fn seen)
   "Built-in words FN is made of, following the library functions it calls."

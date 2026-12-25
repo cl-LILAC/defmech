@@ -3,7 +3,7 @@
 (defpackage :defmech.look
   (:use :cl :defmech.raster)
   (:local-nicknames (:s :defmech.sim) (:l :defmech.lang) (:sp :defmech.space) (:p :defmech.parts))
-  (:export :film :make-film* :film-fight :draw :spot :portrait :portrait-film))
+  (:export :film :make-film* :film-fight :footfall-p :film-mood :draw :spot :portrait :portrait-film))
 (in-package :defmech.look)
 
 (defmacro f (x) `(coerce ,x 'single-float))
@@ -122,6 +122,11 @@
 
 ;;; What cannot be read from one frame: strides, recoil and wreckage.
 (defstruct film fight (mood :dusk) (sides *sides*) phase fired launched hurt burst)
+;; A foot comes down twice in every turn of the phase.
+(defun footfall-p (film tick who)
+  (let ((lane (aref (film-phase film) who)))
+    (and (< 0 tick (length lane)) (< (s:mech-z (aref (s:frame-mechs (s:frame-at (film-fight film) tick)) who)) 50)
+         (/= (floor (aref lane tick) +pi+) (floor (aref lane (1- tick)) +pi+)))))
 (defun make-film* (fight &key (mood :dusk) paint)
   (let* ((n (1+ (s:fight-end fight))) (film (make-film :fight fight :mood mood :sides (if paint (vector (aref *sides* 0) (apply #'make-side paint)) *sides*))))
     (flet ((lanes (type init) (vector (make-array n :element-type type :initial-element init) (make-array n :element-type type :initial-element init))))

@@ -2,7 +2,7 @@
 (defpackage :defmech.generix
   (:use :cl :generix.protocol :generix.ui :generix.theme :generix.canvas)
   (:local-nicknames (:l :defmech.lang) (:sp :defmech.space) (:s :defmech.sim) (:x :defmech.text) (:b :defmech.session)
-                    (:p :defmech.parts) (:la :defmech.ladder) (:r :defmech.raster) (:k :defmech.look) (:m :defmech.manual)
+                    (:p :defmech.parts) (:la :defmech.ladder) (:r :defmech.raster) (:k :defmech.look) (:n :defmech.sound) (:m :defmech.manual)
                     (:win :generix.windows) (:session :generix.session) (:wm :generix.tier1))
   (:export :open-defmech :moving-p))
 (in-package :defmech.generix)
@@ -272,11 +272,15 @@
             (loop for col of-type (integer 0 16384) from 0 below (min w (- cw x)) do
               (setf (sb-sys:sap-ref-32 sap (* 4 (+ x col (* cw (+ y row)))))
                     (aref pixels (+ (floor col zoom) (* pw (floor row zoom)))))))))))
+(defun film-of (v)
+  "The film of the fight on screen."
+  (let* ((b (bench v)) (fight (b:bench-fight b)) (r (b:bench-entry b)))
+    (unless (and (film v) (eq fight (k:film-fight (film v)))) (setf (film v) (k:make-film* fight :mood (la:rival-mood r) :paint (la:rival-paint r)) (shown v) nil))
+    (film v)))
 (defun draw-stage (v c x y w h)
   (let* ((zoom (max 2 (ceiling h 240))) (pw (ceiling w zoom)) (ph (ceiling h zoom))
          (b (bench v)) (frame (b:now b)) (mechs (s:frame-mechs frame)) (fight (b:bench-fight b)) (tick (b:bench-tick b)))
-    (unless (and (film v) (eq fight (k:film-fight (film v))))
-      (let ((r (b:bench-entry b))) (setf (film v) (k:make-film* fight :mood (la:rival-mood r) :paint (la:rival-paint r)) (shown v) nil)))
+    (film-of v)
     (develop v pw ph (list :fight tick (camera v) (turn v)) (lambda (p) (k:draw p (film v) tick :view (camera v) :turn (turn v))))
     (with-widget-clip (c x y w h)
       (enlarge v c x y w h zoom)
@@ -532,7 +536,8 @@
       (setf bx (button v c bx by (format nil "~dx" (pace v)) (lambda () (change-speed v))))
       (setf bx (button v c bx by "Edit cause" (lambda () (edit-cause v))))
       (setf bx (button v c bx by "Camera" (lambda () (next-camera v))))
-      (button v c bx by "Manual" (lambda () (toggle-guide v)) :on (guide-p v)))))
+      (setf bx (button v c bx by "Manual" (lambda () (toggle-guide v)) :on (guide-p v)))
+      (button v c bx by "Sound" (lambda () (toggle-sound v)) :on (not (b:bench-quiet (bench v)))))))
 (defun paint (v c x y w h)
   (let* ((b (bench v)) (fight (b:bench-fight b)) (tick (b:bench-tick b))
          (pane (max 400 (floor (* w 42) 100))) (gap 12) (side (- w pane (* 3 gap))) (right (+ x side (* 2 gap))) (lx (+ x gap)))
@@ -577,6 +582,9 @@
       (draw-rival v c right (+ by 64) pane (- (+ y h) (+ by 64) gap)))))
 
 (defun jump (v direction) (when (b:next-hit (bench v) direction) (set-playing v nil)))
+(defun toggle-sound (v)
+  (let ((b (bench v))) (setf (b:bench-quiet b) (not (b:bench-quiet b))) (b:save b))
+  (start-clock v) (ui-invalidate v))
 (defun change-speed (v) (setf (pace v) (case (pace v) (1 2) (2 4) (t 1))) (start-clock v) (ui-invalidate v))
 
 (defmethod ui-render ((v bench-view) c theme root)
@@ -653,6 +661,7 @@
           ((= ks (char-code #\[)) (jump v -1) t) ((= ks (char-code #\])) (jump v 1) t)
           ((= ks (char-code #\e)) (edit-cause v) t)
           ((= ks (char-code #\c)) (next-camera v) t)
+          ((= ks (char-code #\s)) (toggle-sound v) t)
           ((or (= ks #xffbe) (= ks (char-code #\m)) (= ks (char-code #\?))) (toggle-guide v) t))))
 (defmethod win:app-handle-key ((app bench-app) window engine kc ks mods state)
   (declare (ignorable window engine kc))
@@ -681,6 +690,7 @@
 (defmethod win:app-window-closing :before ((app bench-app) w)
   (declare (ignore w))
   (b:save (bench (view app)))
+  (hush)
   (release-stage (view app)))
 (defun bench-window (session)
   "The open bench, however it was launched."
@@ -692,7 +702,7 @@
                (eq (wm:surface-entry-activity (win:window-entry w)) (wm:engine-active-activity engine)))
       (view (win:native-window-app w)))))
 (defun moving-p (session) (let ((v (live-view session))) (and v (playing-p v))))
-(defun poll (session) (let ((v (live-view session))) (when v (advance-clock v))))
+(defun poll (session) (let ((v (live-view session))) (when v (advance-clock v)) (attend v)))
 (define-command open-defmech ((object presentation-object)) ()
   "Open the DEFMECH bench."
   (declare (ignore object))
