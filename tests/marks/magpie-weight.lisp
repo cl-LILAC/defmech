@@ -1,2 +1,2 @@
-;mech: treads steel hand laser missile tank flicker lens flush dynamo glass solo dice memory
-(when (< (heat) 65) (fire right-arm)) (boost right) (when (< (heat) 65) (fire left-shoulder))
+;mech: treads foil hand laser kestrel-missile tank kestrel-burst kestrel-owl fan kestrel-dynamo slate solo dice
+(when (< (heat) 104) (fire right-arm)) (move (+ (bearing rival) 110)) (when (< (heat) 69) (fire left-shoulder))

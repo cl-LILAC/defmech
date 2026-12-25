@@ -1,2 +1,2 @@
-;mech: treads steel buckler laser jammer missile comet oracle flush reactor quartz page dice
-(move (+ (bearing rival) 30)) (when (< (heat) 65) (fire right-arm))
+;mech: hauler steel kestrel-buckler brandt-laser brandt-tank decoy comet oracle flush reactor slate page dice
+(fire right-arm)

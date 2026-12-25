@@ -1,2 +1,2 @@
-;mech: springer shade hand auto none none flicker bat fins bank brass solo
-(fire right-arm) (retreat)
+;mech: brandt-walker shade hand torch none none kestrel-afterburner bat fan cell slate solo reflex
+(fire right-arm)

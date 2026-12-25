@@ -1,2 +1,2 @@
-;mech: skater foil hand lance none none burst eye fan cell tin solo
-(fire right-arm) (if (> (distance rival) 14) (advance) (move (+ (bearing rival) 64)))
+;mech: skater kestrel-padded hand lance howitzer none brandt-hop brandt-hound fan cell slate solo
+(fire right-arm) (advance)

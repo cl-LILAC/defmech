@@ -2,7 +2,8 @@
 ; Knock all you like.
 
 (define (lead)
-  (spot rival (course rival) (/ (* (speed rival) (distance rival)) 80)))
+  (spot rival (course rival)
+        (/ (* (speed rival) (distance rival)) 80)))
 
 ; Come in on a curve, wall first. Then keep it between us.
 (cond

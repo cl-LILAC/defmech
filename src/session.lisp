@@ -124,7 +124,7 @@
           (let ((words (remove-if-not (lambda (w) (some (lambda (g) (eq slot (p:part-slot g))) (p:givers w))) needed)))
             (when words (setf build (p:fit build (p:part-id (find (length words) (p:parts-for slot) :key (lambda (part) (length (serves part))))))))))
         (when (or chips (> (length text) 400))
-          (setf build (p:fit build (p:part-id (find-if (lambda (c) (<= (max 2 (length chips)) (getf (p:part-facts c) :sockets))) (p:parts-for :computer))))))
+          (setf build (p:fit build (p:part-id (find-if (lambda (c) (<= (max 2 (length chips)) (getf (p:part-facts c) :sockets))) (sort (remove-if #'p:part-maker (p:parts-for :computer)) #'< :key (lambda (c) (getf (p:part-facts c) :sockets))))))))
         (dolist (c chips) (setf build (p:fit-chip build (p:part-id c))))))
     (setf (bench-extra bench) (set-difference build p:+basic+ :test #'string=) (bench-build bench) build)))
 

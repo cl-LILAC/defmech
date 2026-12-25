@@ -1,2 +1,2 @@
-;mech: skater foil hand hand missile none burst eye fan cell tin solo
-(move (+ (bearing rival) 80)) (fire left-shoulder) (when (< (heat) 67) (fire left-shoulder)) (boost right)
+;mech: skater cage buckler lance missile none flicker lens fan cell tin solo scope
+(when (and (< (heat) 75) (< (off-aim) 10)) (fire right-arm)) (advance) (boost rival)

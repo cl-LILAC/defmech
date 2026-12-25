@@ -5,7 +5,8 @@
 
 ; Where they will be when the shell gets there.
 (define (lead)
-  (spot rival (course rival) (/ (* (speed rival) (distance rival)) 80)))
+  (spot rival (course rival)
+        (/ (* (speed rival) (distance rival)) 80)))
 
 (cond
   ((< (distance wall) 6) (move (+ (bearing wall) 100)))

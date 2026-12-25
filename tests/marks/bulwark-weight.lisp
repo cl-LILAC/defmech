@@ -1,2 +1,2 @@
-;mech: springer foil buckler carbine none none burst eye fan cell tin solo
-(when (< (heat) 61) (fire right-arm)) (move (+ (bearing rival) 45))
+;mech: treads foil kestrel-buckler carbine none none burst eye fan cell tin solo
+(fire right-arm) (move (+ (bearing rival) 40))

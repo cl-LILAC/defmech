@@ -479,7 +479,7 @@
       (check (<= (s:series starter theirs 20 :from 500 :specs (list basic spec) :pillars pillars) 6))
       (dolist (seed '(1 2)) (loop for f across (s:fight-frames (s:play (known answer build) theirs seed :specs (list (p:spec-of build) spec) :pillars pillars))
                                   for o = (aref (s:frame-orders f) 1) do (when o (check (null (l:orders-puzzle o))) (check (null (l:orders-stalled o)))))))))
-(check (la:open-p (la:find-rival "kite") (quote ()))) (check (not (la:open-p (la:find-rival "tandem") (quote ("orbit"))))) (check (la:open-p (la:find-rival "tandem") (quote ("orbit" "kite")))) (check (not (la:open-p (la:find-rival "scalpel") (quote ("orbit" "kite" "tandem")))))
+(check (la:open-p (la:find-rival "kite") (quote ()))) (check (not (la:open-p (la:find-rival "tandem") (quote ("orbit"))))) (check (not (la:open-p (la:find-rival "tandem") (quote ("orbit" "kite"))))) (check (la:open-p (la:find-rival "tandem") (quote ("orbit" "kite" "moth" "hammer")))) (check (not (la:open-p (la:find-rival "scalpel") (quote ("orbit" "kite" "tandem")))))
 
 ;;; One bracket too many is caught while typing. Functions that give functions still work.
 (flet ((ok (text) (handler-case (progn (l:parse text) t) (l:pilot-error () nil))))
@@ -525,7 +525,7 @@
       (b:edit b "(cond ((> (distance rival) 12) (advance)) (else (circle right))) (when (< (off-aim) 25) (fire right-arm))" 0)
       (b:seek b 40) (b:fight-on b) (check (eql 40 (b:bench-joined b))) (check (not (b:beaten-p b)))
       (b:new-start b) (check (not (b:beaten-p b))) (b:fight b) (check (<= (b:rounds-won b) 1)) (loop until (b:beaten-p b) repeat 15 do (b:new-start b))
-      (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey") (b:bench-prizes b) :test #'string=)))
+      (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey" "hop") (b:bench-prizes b) :test #'string=)))
       (check (= 100 (reduce #'+ (subseq (b:try-many b) 0 3)))) (check (= 4 (length (b:bench-score b)))) (b:edit b (format nil "~a " (b:bench-text b)) 0) (check (= 6 (length (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
       (when (b:bench-lost b) (check (= (length (b:bench-lost b)) (- 100 (first (b:bench-score b))))) (check (b:watch-loss b)) (check (not (eql 0 (s:fight-winner (b:bench-fight b))))) (check (<= 1000 (b:bench-seed b) 1099)))
       ;; Marks: the least words, weight and time of any mech that wins most starts. They are kept with their programs.

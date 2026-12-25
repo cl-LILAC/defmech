@@ -1,2 +1,2 @@
-;mech: springer foil hand buckler missile none burst hound fan cell tin solo memory
+;mech: springer foil hand buckler volley none brandt-hop hound fan cell slate solo memory
 (jump) (fire left-shoulder)

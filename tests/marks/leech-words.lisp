@@ -1,2 +1,2 @@
-;mech: walker foil hand auto jammer tank comet eye fins bank brass solo survey
-(circle right) (fire right-arm)
+;mech: crab foil siphon longbow brandt-mines dish brandt-burst hound frost bank tin kestrel-squire macro
+(advance) (fire left-shoulder)

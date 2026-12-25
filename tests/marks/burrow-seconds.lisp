@@ -1,2 +1,2 @@
-;mech:
-(fire)
+;mech: brandt-treads kestrel-turtle hand brandt-laser lumen-volley tank kestrel-burst lumen-lens brandt-flush bank kestrel-glass lumen-squire reflex sorter scope
+(move (+ (bearing rival) 84)) (if (> (distance rival) 12) (advance) (retreat)) (when (< (distance wall) 6) (move (+ (bearing wall) 110))) (when (< (heat) 75) (fire right-arm)) (fire left-shoulder) (retreat) (when (< (heat) 75) (fire right-arm)) (if (> (distance rival) 18) (advance) (retreat))

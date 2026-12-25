@@ -1,2 +1,2 @@
-;mech: treads foil buckler auto missile tank burst bat fins bank quartz solo dice
-(circle left) (fire right-arm) (when (and (< (heat) 55) (< (off-aim) 2)) (fire right-arm)) (fire left-shoulder) (move (+ (bearing rival) 37)) (move (+ (bearing rival) 146))
+;mech: brandt-treads cage lance kestrel-pulse seeker kestrel-mortar burst owl brandt-fins brandt-flywheel glass sentry reflex scope
+(dodge right) (retreat) (fire left-shoulder) (when (< (heat) 53) (fire right-arm))

@@ -1,2 +1,2 @@
-;mech: treads steel hand laser missile tank burst lens fan cell quartz solo
-(when (< (heat) 65) (fire right-arm)) (when (< (heat) 45) (fire left-shoulder)) (dodge right) (boost left) (circle right)
+;mech: treads brandt-shade kestrel-ram kestrel-laser brandt-missile none lumen-burst lumen-oracle fan kestrel-reactor kestrel-glass lumen-squire reflex sorter
+(move (+ (bearing rival) 90)) (retreat) (fire right-arm)

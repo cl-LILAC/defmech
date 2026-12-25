@@ -1,7 +1,7 @@
 ; FLASH, by Rin
 ; Ten seconds. That is all I have ever needed.
 
-; A beam goes where the radar says, and the radar guesses past 20 metres.
+; A beam goes where the radar says. Past 20 metres the radar guesses.
 (cond
   ((< (distance wall) 6) (circle left))
   ((> (distance rival) 17) (move (+ (bearing rival) 25)))
