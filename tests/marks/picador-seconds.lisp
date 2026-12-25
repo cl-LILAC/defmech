@@ -1,2 +1,2 @@
-;mech: treads steel hand scatter mines mortar flicker eye fan cell tin solo sorter
-(when (< (heat) 76) (fire left-shoulder)) (when (< (distance rival) 28) (fire right-arm)) (if (> (distance rival) 7) (advance) (retreat))
+;mech: treads foil buckler lance missile none burst hound fan cell tin solo
+(when (< (distance rival) 9) (fire right-arm)) (fire left-shoulder) (if (> (distance rival) 8) (advance) (retreat))

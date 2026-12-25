@@ -1,2 +1,2 @@
-;mech: missile flicker bat fins glass memory
-(dodge left) (fire)
+;mech: walker foil hand buckler missile none flicker hound fan cell tin solo memory
+(fire left-shoulder)

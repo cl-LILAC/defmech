@@ -1,2 +1,2 @@
-;mech: springer foil flicker flush
-(move (+ (bearing rival) 135)) (if (> (distance rival) 11) (advance) (move (+ (bearing rival) 60))) (when (> (heat) 45) (vent)) (when (< (heat) 75) (fire right-arm)) (boost right) (when (and (< (heat) 59) (< (off-aim) 10)) (fire right-arm))
+;mech: walker foil scatter carbine none none flicker bat fan cell tin solo
+(advance) (move (+ (bearing rival) 60)) (jump) (move (+ (bearing rival) 60)) (fire right-arm) (if (> (distance rival) 28) (advance) (move (+ (bearing rival) 109)))

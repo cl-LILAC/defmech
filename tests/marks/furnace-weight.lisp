@@ -1,2 +1,2 @@
-;mech: foil mines
-(circle left) (when (< (heat) 55) (fire right-arm)) (fire left-shoulder)
+;mech: skater foil hand carbine mines none flicker eye fan cell tin solo
+(jump) (retreat) (boost left) (boost left) (fire right-arm)

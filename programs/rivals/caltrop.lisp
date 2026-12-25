@@ -6,7 +6,8 @@
   (spot rival (course rival) (/ (* 3 (speed rival)) 2)))
 
 (cond
-  ((< (speed rival) 3) (move (spot rival back 7))) ; it has stopped running
+  ; It has stopped running.
+  ((< (speed rival) 3) (move (spot rival back 7)))
   (else (move (spot rival (course rival) 6))))     ; get in its way
 
 ; Mines where they will step, bombs where they are going.

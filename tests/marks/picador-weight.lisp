@@ -1,2 +1,2 @@
-;mech: skater foil hand carbine none none burst eye flush cell tin solo
-(when (< (heat) 55) (fire right-arm)) (retreat) (when (> (heat) 55) (vent)) (when (< (heat) 75) (fire right-arm)) (retreat) (boost left)
+;mech: treads steel lance carbine none none flicker bat fan cell tin solo
+(when (and (< (heat) 53) (< (off-aim) 30)) (fire right-arm)) (if (> (distance rival) 22) (advance) (move (+ (bearing rival) 158)))
