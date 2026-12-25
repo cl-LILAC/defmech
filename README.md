@@ -7,6 +7,8 @@ You never touch the controls. You write a small program that runs 30 times a
 second. When it loses, you scrub back to the moment it went wrong, see which
 form was in charge, change it and fight on from there.
 
+![A fight against HIVE](docs/pictures/hive.png)
+
 ```lisp
 (cond
   ((> (distance rival) 12) (advance))
