@@ -831,7 +831,7 @@
              (sway (* power (- (+ (* (- 1f0 part) (unit tick 4)) (* part (unit (1+ tick) 4))) 0.5f0)))
              (now (+ tick part)) (opening (expt (max 0f0 (- 1f0 (/ now 54f0))) 3)) ; the camera arrives while they take their first steps
              (after (ease (/ (- now (s:fight-end (film-fight film))) (f +aftermath+))))
-             (angle (+ turn (* 1.0f0 opening) (* 0.34f0 after) (if (eq view :chase) (atan dy dx) (- (atan dy dx) 1.75f0)))) (c (cos angle)) (n (sin angle)))
+             (angle (+ turn (* (if (eq view :chase) 0.3f0 1.0f0) opening) (* 0.34f0 after) (if (eq view :chase) (atan dy dx) (- (atan dy dx) 1.75f0)))) (c (cos angle)) (n (sin angle)))
         (flet ((inside (x y)            ; never look through the wall
                  (let ((d (sqrt (+ (* x x) (* y y))))) (if (> d 62500f0) (values (* x (/ 62500f0 d)) (* y (/ 62500f0 d))) (values x y)))))
           (ecase view

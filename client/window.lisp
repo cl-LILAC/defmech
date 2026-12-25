@@ -30,6 +30,7 @@
    (guide :initform :auto :accessor guide)      ; :AUTO shows the manual while typing
    (tab :initform :arena :accessor tab)         ; :ARENA, :GARAGE or :RIVALS
    (seen :initform 0 :accessor seen) (seen-of :initform nil :accessor seen-of) ; how much of this fight the player has watched
+   (dealt :initform nil :accessor dealt) (leaf :initform 0 :accessor leaf) ; what the last card button did, and the page of cards
    (looking :initform "walker" :accessor looking) ; the part explained in the garage
    (reading :initform 0 :accessor reading) (over :initform nil :accessor over) ; scroll of the rival's program, and where the pointer is
    (word :initform "distance" :accessor word)   ; the manual's open page
@@ -338,10 +339,11 @@
               (multiple-value-bind (px py) (spot (s:event-who e) (+ 3300 (round (* 95 age))))
                 (when px
                   (let* ((text (format nil "-~d" (s:event-amount e))) (tx (+ px -10 (* 13 (- (mod past 5) 2)))))
-                    (loop for (ox oy) in '((-1 0) (1 0) (0 -1) (0 1)) do (put-only c (+ tx ox) (+ py oy) #x100a10ff text))
-                    (put-only c tx py (if (s:event-rear e) +theirs+ (if (zerop (s:event-who e)) +gold+ +ink+)) text)))))))
+                    (loop for (ox oy) in '((-1 0) (2 0) (0 -1) (0 1) (1 -1) (1 1)) do (put-only c (+ tx ox) (+ py oy) #x100a10ff text))
+                    (dotimes (bold 2) (put-only c (+ tx bold) py (if (s:event-rear e) #xff6a5aff (if (zerop (s:event-who e)) +gold+ +ink+)) text))))))))
         (dotimes (who 2)
-          (cond ((plusp (s:mech-down (aref mechs who))) (label who 5400 "OVERHEATED" +gold+))
+          (cond ((zerop (s:mech-armor (aref mechs who)))) ; nothing more to say about it
+                ((plusp (s:mech-down (aref mechs who))) (label who 5400 "OVERHEATED" +gold+))
                 ((loop for past from (max 0 (- tick 14)) to tick
                          thereis (some (lambda (e) (and (eql who (s:event-who e)) (s:event-rear e))) (s:frame-events (s:frame-at fight past))))
                  (label who 5400 "HIT FROM BEHIND" +theirs+))))))))
@@ -374,7 +376,7 @@
 (defun draw-status (v c x y w who)
   (let* ((b (bench v)) (m (aref (s:frame-mechs (b:now b)) who)) (orders (current-orders b who)) (row (+ y 42))
          (known (or (zerop who) (b:beaten-p b))) (full (p:spec-armor (s:mech-spec m))))
-    (put v c x y (if (zerop who) +ours+ +theirs+) (if (zerop who) "YOU" (b:rival-name b)))
+    (put v c x y (if (zerop who) +ours+ +theirs+) (if (zerop who) "YOU" (let ((name (b:rival-name b))) (subseq name 0 (min 8 (length name))))))
     (let* ((name (* 9 (cell v))) (half (floor (- w name) 2)))
       (draw-gauge v c (+ x name) y half "armor" (s:mech-armor m) (if (zerop who) +ours+ +theirs+) full (armor-before v who))
       (draw-gauge v c (+ x name 10 half) y (- half 10) "heat" (floor (s:mech-heat m) 10)
@@ -390,7 +392,8 @@
                                    (t "every tick"))
                            (- w 150)))
                  (incf row +line+)))))
-      (cond ((plusp (s:mech-down m)) (put v c x row +gold+ (format nil "OVERHEATED. Shut down for ~,1f s more, giving no orders." (/ (s:mech-down m) 30.0))))
+      (cond ((zerop (s:mech-armor m)) (put v c x row +theirs+ "DESTROYED."))
+            ((plusp (s:mech-down m)) (put v c x row +gold+ (format nil "OVERHEATED. Shut down for ~,1f s more, giving no orders." (/ (s:mech-down m) 30.0))))
             (orders (loop for order in (l:orders-list orders) repeat 4 do (show order)))))))
 
 ;;; Timeline
@@ -555,7 +558,7 @@
 (defun outcome (b)
   (case (s:fight-winner (b:bench-fight b)) (0 "YOU WIN") (1 (format nil "~a WINS" (b:rival-name b))) (t "DRAW")))
 (defun part-names (ids) (format nil "~{~a~^, ~}" (mapcar (lambda (id) (p:part-name (p:find-part id))) ids)))
-(defun enter (v room) (setf (tab v) room) (when (playing-p v) (set-playing v nil)) (ui-invalidate v))
+(defun enter (v room) (setf (tab v) room) (when (eq room :cards) (b:cards (bench v) t) (setf (dealt v) nil (leaf v) 0)) (when (playing-p v) (set-playing v nil)) (ui-invalidate v))
 (defun draw-words (v c x y w h)
   "What the rival says at the start, and what a win brings at the end."
   (let* ((b (bench v)) (tick (b:bench-tick b)) (over (and (= tick (s:fight-end (b:bench-fight b))) (settled-p v))) (entry (b:bench-entry b)) (cell (cell v)))
@@ -606,11 +609,12 @@
   (let* ((b (bench v)) (fight (b:bench-fight b)) (tick (b:bench-tick b))
          (pane (max 400 (floor (* w 42) 100))) (gap 12) (side (- w pane (* 3 gap))) (right (+ x side (* 2 gap))) (lx (+ x gap)))
     (setf (hits v) '())
-    (unless (eq fight (summary-of v)) (setf (summary-of v) fight (summary v) (b:report fight)))
+    (unless (eq fight (summary-of v)) (setf (summary-of v) fight (summary v) (b:report fight))
+      (let ((advice (b:advice b))) (when advice (setf (summary v) (append (subseq (summary v) 0 1) (list advice) (rest (summary v)))))))
     (watched v)
     (canvas-fill-rect c x y w h +ground+)
     (let ((bx lx))
-      (loop for (label room) in '(("Arena" :arena) ("Garage" :garage) ("Rivals" :rivals)) for room* = room
+      (loop for (label room) in '(("Arena" :arena) ("Garage" :garage) ("Rivals" :rivals) ("Cards" :cards)) for room* = room
             do (setf bx (button v c bx (+ y 7) label (let ((r room*)) (lambda () (enter v r))) :on (eq room* (tab v)))))
       (put v c (+ bx 10) (+ y 11) +dim+
            (fit v (format nil "~a  start ~d  ~d.~d s~:[~;  revised~]" (b:rival-name b) (1+ (b:bench-seed b))
@@ -618,7 +622,8 @@
     (ecase (tab v)
       (:arena (paint-arena v c lx y side h))
       (:garage (draw-garage v c lx (+ y 38) side (- h 50)))
-      (:rivals (draw-rivals v c lx (+ y 38) side (- h 50))))
+      (:rivals (draw-rivals v c lx (+ y 38) side (- h 50)))
+      (:cards (draw-cards v c lx (+ y 38) side (- h 50))))
     (let* ((lower 330) (code-h (max 120 (- h 38 lower))) (bad (or (b:bench-problem b) (let ((p (b:buildable-p b))) (and p (format nil "Your mech is ~a" p))))) (off (and bad t))
            (words (and (typing-p v) (m:completions (b:bench-text b) (b:bench-caret b) (lacks v)))) (by (+ y 38 code-h 28))
            (orders (current-orders b 0)) (steps (p:spec-steps (s:mech-spec (aref (s:frame-mechs (b:now b)) 0)))))

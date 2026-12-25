@@ -2,7 +2,7 @@
 ;;;; what the mech can do and which words its program may use.
 (defpackage :defmech.parts
   (:use :cl)
-  (:export :part :part-id :part-slot :part-name :part-weight :part-text :part-words :part-facts :find-part :parts-for
+  (:export :fact :part :part-id :part-slot :part-name :part-weight :part-text :part-words :part-facts :find-part :parts-for
            :+parts+ :+slots+ :+basic+ :build-part :build-chips :fit :fit-chip :weight-of :load-of :problem-with
            :spec :make-spec :spec-of :spec-armor :spec-speed :spec-even-p :spec-turn :spec-jump :spec-glide
            :spec-dash :spec-dash-heat :spec-dash-rest :spec-cooling :spec-vent :spec-rear :spec-steps :spec-gun :spec-rack :spec-build

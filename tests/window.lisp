@@ -86,6 +86,9 @@
       (press "Rivals") (shot "rivals") (press "KITE") (assert (string= "kite" (b:rival-id b))) (assert (eq :arena (tab v))) (shot "kite")
       (dolist (id '("hammer" "kite" "moth" "hive" "anvil" "magpie" "echo" "eval" "lurker" "furnace" "parallax")) (pushnew id (b:bench-beaten b) :test #'string=))
       (press "Rivals") (shot "rivals-all") (press "EVAL") (key #\Space) (go-to v 200) (shot "eval")
+      ;; A card of the present mech, fought and loaded.
+      (press "Cards") (press "Make a card") (pump 3) (assert (= 1 (length (b:cards b)))) (press "Try them all") (assert (b:bench-duels b)) (shot "cards")
+      (press (la:rival-name (first (b:cards b)))) (assert (eq :arena (tab v))) (key #\Space) (press "Cards") (press "Load") (assert (null (b:bench-problem b)))
       (press "Garage") (dolist (p p:+parts+) (setf (looking v) (p:part-id p)) (ui-invalidate v) (pump 2))
       (b:refit b "eye") (b:refit b "slab") (b:refit b "rail") (b:refit b "swarm") (b:refit b "obsidian") (assert (b:buildable-p b)) (pump 3) (shot "heavy")
       (run-fight v) (assert (eq :garage (tab v))) (b:refit b "treads") (assert (null (b:buildable-p b))) (press "Fight") (assert (eq :arena (tab v)))

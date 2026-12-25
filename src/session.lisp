@@ -7,7 +7,7 @@
            :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :try-ladder :bench-sweep :bench-whole :+sweep+ :held :best-of :bench-entry
            :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :ready-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
-           :now :explain :report :save :read-text :modernise))
+           :cards :card-lines :card-folder :make-card :card-name :use-card :card-problem :try-cards :bench-duels :now :explain :report :advice :save :read-text :modernise))
 (in-package :defmech.session)
 
 (defstruct bench
@@ -18,6 +18,7 @@
   (losses 0) (best '())                 ; fights lost in a row to this rival. Best results of TRY-MANY, as (id . wins)
   round                                 ; the program, the build and the starts it has won in a row, before the rival gives in
   sweep (whole 0)                       ; TRY-LADDER's last result, and the most rivals one program has beaten
+  (cards :unread) duels                 ; rivals out of files, and TRY-CARDS's last result
   quiet                                 ; true if the player wants no sound
   prizes prized                         ; parts won and not yet shown to the player, and who from
   rival (rival-text "") fight (tick 0 :type fixnum) (seed 0 :type fixnum)
@@ -37,7 +38,10 @@
 (defun save-file (bench name) (merge-pathnames name (bench-directory bench)))
 (defun rival-id (bench) (la:rival-id (bench-entry bench)))
 (defun rival-name (bench) (la:rival-name (bench-entry bench)))
-(defun beaten-p (bench &optional (id (rival-id bench))) (and (member id (bench-beaten bench) :test #'string=) t))
+(defun card-id-p (id) (uiop:string-prefix-p "card/" id))
+(defun beaten-p (bench &optional (id (rival-id bench)))
+  "Has the player won the right to read this program? A card hides nothing."
+  (and (or (card-id-p id) (member id (bench-beaten bench) :test #'string=)) t))
 (defun open-p (bench rival) (la:open-p rival (bench-beaten bench)))
 (defun bench-owned (bench) (la:owned (bench-beaten bench) (bench-extra bench)))
 (defun save (bench)
@@ -110,9 +114,64 @@
       (setf (bench-program bench) nil (bench-problem bench) (l:pilot-error-text e)
             (bench-problem-at bench) (l:pilot-error-start e)))))
 
+;;; Cards. A card is a file with a mech on it: its parts on the first line, then its
+;;; program. Winners are saved the same way. Anyone's card can be put in the folder.
+(defun parse-card (text)
+  "The program and the build on a card, or NIL."
+  (let* ((end (or (position #\Newline text) (length text))) (line (string-left-trim "; " (subseq text 0 end))))
+    (when (uiop:string-prefix-p "parts:" line)
+      (let* ((ids (words-of (subseq line 6))) (build (cond ((good-build-p ids) ids) ((every #'known-part ids) (la::build-from ids)))))
+        (when build (values (subseq text (min (length text) (1+ end))) build))))))
+(defun card-problem (card)
+  "Why CARD cannot fight, or NIL."
+  (or (let ((p (p:problem-with (la:rival-build card)))) (and p (format nil "It is ~a" p)))
+      (handler-case (progn (l:parse (la:rival-text card) (lambda (w) (p:missing w (la:rival-build card)))) nil)
+        (l:pilot-error (e) (l:pilot-error-text e)))))
+(defun card-lines (card) "The comments that open CARD's program."
+  (or (loop for line in (uiop:split-string (la:rival-text card) :separator '(#\Newline)) while (eql 0 (position #\; line)) collect (string-left-trim "; " line)) (list "")))
+(defun card-folder (bench) "Where cards are kept, as a player would type it."
+  (let ((path (if (bench-directory bench) (uiop:native-namestring (merge-pathnames "cards/" (bench-directory bench))) "nowhere")) (home (uiop:native-namestring (user-homedir-pathname))))
+    (if (uiop:string-prefix-p home path) (format nil "~~/~a" (subseq path (length home))) path)))
+(defun load-cards (bench)
+  (when (bench-directory bench)
+    (loop for path in (sort (directory (merge-pathnames "cards/*.lisp" (bench-directory bench))) #'string< :key #'namestring) repeat 200
+          for card = (ignore-errors     ; not text, or gone again
+                      (when (< (with-open-file (in path :element-type '(unsigned-byte 8)) (file-length in)) 40000)
+                        (multiple-value-bind (text build) (parse-card (read-text path)) (and text (la:make-card (slug (pathname-name path) 6 28) build text)))))
+          when card collect card)))
+(defun cards (bench &optional again)
+  "Every card in the player's folder. AGAIN looks at the folder anew."
+  (when (or again (eq :unread (bench-cards bench))) (setf (bench-cards bench) (load-cards bench)))
+  (bench-cards bench))
+(defun slug (text &optional (most 3) (long 20))
+  "At most MOST words of TEXT, fit for a file name."
+  (let* ((end (or (position-if (lambda (c) (find c ",.:;!?")) text) (length text)))
+         (words (remove "" (uiop:split-string (map 'string (lambda (c) (if (and (alphanumericp c) (< (char-code c) 128)) (char-downcase c) #\Space)) (subseq text 0 end)) :separator " ") :test #'string=))
+         (name (format nil "~{~a~^-~}" (subseq words 0 (min most (length words))))))
+    (if (string= name "") "mech" (subseq name 0 (min long (length name))))))
+(defun card-name (bench) "What a card made now would be called: the first words of the program's first comment."
+  (let* ((text (bench-text bench)) (at (position #\; text))) (slug (if at (string-left-trim "; " (subseq text at (position #\Newline text :start at))) ""))))
+(defun make-card (bench)
+  "Put the present mech on a card. No card is ever written over. Return it, or the one that is already the same."
+  (when (and (ready-p bench) (bench-directory bench))
+    (let ((name (card-name bench)) (build (bench-build bench)) (text (bench-text bench)))
+      (or (find-if (lambda (c) (and (equal build (la:rival-build c)) (string= (string-right-trim '(#\Newline) text) (string-right-trim '(#\Newline) (la:rival-text c))))) (cards bench t))
+          (let ((free (loop for n from 1 for try = (if (= n 1) name (format nil "~a-~d" name n))
+                            unless (probe-file (save-file bench (format nil "cards/~a.lisp" try))) return try)))
+            (write-text (save-file bench (format nil "cards/~a.lisp" free)) (format nil ";parts:~{ ~a~}~%~a" build text))
+            (find (format nil "card/~a" free) (cards bench t) :key #'la:rival-id :test #'string=))))))
+(defun use-card (bench card)
+  "Load CARD's program, and its parts if the player has them all. Return the parts that are missing."
+  (let ((missing (set-difference (la:rival-build card) (bench-owned bench) :test #'string=)))
+    (unless missing (setf (bench-build bench) (copy-list (la:rival-build card))))
+    (edit bench (la:rival-text card) 0) (check-text bench)
+    missing))
+(defun entry-of (bench id) (if (card-id-p id) (find id (cards bench) :key #'la:rival-id :test #'string=) (la:find-rival id)))
+(defun text-of (bench entry) (or (la:rival-text entry) (read-text (merge-pathnames (format nil "~a.lisp" (la:rival-id entry)) (bench-programs bench)))))
+
 (defun choose (bench id)
   "Face the rival ID. The program and the build stay as they are."
-  (let ((text (read-text (merge-pathnames (format nil "~a.lisp" id) (bench-programs bench)))) (entry (la:find-rival id)))
+  (let* ((entry (entry-of bench id)) (text (text-of bench entry)))
     (setf (bench-entry bench) entry (bench-rival-text bench) text (bench-rival bench) (l:parse text) (bench-score bench) nil (bench-scored bench) nil (bench-seed bench) 0 (bench-losses bench) 0 (bench-round bench) nil)))
 (defun open-bench (&key starter programs directory)
   "STARTER is program text and PROGRAMS the directory of the rivals'. DIRECTORY holds the
@@ -123,7 +182,7 @@ player's save, or NIL to keep nothing."
       (cond ((probe-file (save-file bench "garage.txt")) (setf last (load-garage bench)))
             (saved (when (probe-file (save-file bench "beaten.txt")) (setf (bench-beaten bench) (list "orbit")))
                    (equip-for bench saved))))
-    (let ((entry (and last (la:find-rival last)))) (choose bench (if (and entry (open-p bench entry)) last "orbit")))
+    (let ((entry (and last (entry-of bench last)))) (choose bench (if (and entry (open-p bench entry) (not (and (la:card-p entry) (card-problem entry)))) last "orbit")))
     (check-text bench)
     (or (fight bench)
         ;; The saved program does not run. Show the first one losing until it does.
@@ -137,20 +196,20 @@ player's save, or NIL to keep nothing."
   "Fit the part or chip ID, if the player has it. Taking away a part can leave words nobody provides."
   (when (member id (bench-owned bench) :test #'string=)
     (setf (bench-build bench) (if (eq :chip (p:part-slot (p:find-part id))) (p:fit-chip (bench-build bench) id) (p:fit (bench-build bench) id))
-          (bench-score bench) nil (bench-sweep bench) nil)
+          (bench-score bench) nil (bench-sweep bench) nil (bench-duels bench) nil)
     (check-text bench)))
 (defun ready-p (bench) (and (bench-program bench) (null (buildable-p bench))))
 
 (defun edit (bench text caret)
   (unless (string= text (bench-text bench))
     (push (cons (bench-text bench) (bench-caret bench)) (bench-past bench))
-    (setf (bench-future bench) nil (bench-text bench) text (bench-score bench) nil (bench-sweep bench) nil)
+    (setf (bench-future bench) nil (bench-text bench) text (bench-score bench) nil (bench-sweep bench) nil (bench-duels bench) nil)
     (check-text bench))
   (setf (bench-caret bench) (max 0 (min caret (length text)))))
 (defun travel (bench from to)
   (when from
     (setf (bench-text bench) (car (first from)) (bench-caret bench) (cdr (first from))
-          (bench-past bench) (first to) (bench-future bench) (second to) (bench-score bench) nil (bench-sweep bench) nil)
+          (bench-past bench) (first to) (bench-future bench) (second to) (bench-score bench) nil (bench-sweep bench) nil (bench-duels bench) nil)
     (check-text bench)))
 (defun undo (bench)
   (travel bench (bench-past bench)
@@ -194,7 +253,7 @@ player's save, or NIL to keep nothing."
               (bench-prized bench) (bench-entry bench)
               (bench-prizes bench) (append (bench-prizes bench) (set-difference (la:rival-prizes (bench-entry bench)) had :test #'string=)))))
     (setf (bench-losses bench) 0)
-    (when (bench-directory bench)
+    (when (and (bench-directory bench) (not (la:card-p (bench-entry bench))))
       (write-text (save-file bench (winner-file (rival-id bench))) (format nil ";parts:~{ ~a~}~%~a" (bench-build bench) (l:program-source (aref (s:fight-programs fight) 0))))))
   (when (and (eql 1 (s:fight-winner fight)) (null (bench-joined bench))) (incf (bench-losses bench)))
   (save bench)
@@ -227,14 +286,18 @@ player's save, or NIL to keep nothing."
 
 (defconstant +sweep+ 20 "Starts against each rival in TRY-LADDER.")
 (defun held (sweep) "How many rivals lost most of their starts." (count-if (lambda (r) (> (* 2 (cdr r)) +sweep+)) sweep))
+(defun against (bench rivals)
+  "The present program and mech against each of RIVALS, as (id . wins)."
+  (loop for r in rivals
+        collect (cons (la:rival-id r)
+                      (values (s:series (bench-program bench) (l:parse (text-of bench r)) +sweep+
+                                        :from 2000 :specs (list (p:spec-of (bench-build bench)) (p:spec-of (la:rival-build r))) :pillars (sp:arena-pillars (la:rival-arena r)))))))
+(defun try-cards (bench)
+  (when (ready-p bench) (setf (bench-duels bench) (against bench (remove-if #'card-problem (cards bench))))))
 (defun try-ladder (bench)
   "Send the present program and mech against every rival beaten so far. Remember (id . wins) for each."
   (when (ready-p bench)
-    (setf (bench-sweep bench)
-          (loop for r in la:+rivals+ when (beaten-p bench (la:rival-id r))
-                collect (cons (la:rival-id r)
-                              (values (s:series (bench-program bench) (l:parse (read-text (merge-pathnames (format nil "~a.lisp" (la:rival-id r)) (bench-programs bench)))) +sweep+
-                                                :from 2000 :specs (list (p:spec-of (bench-build bench)) (p:spec-of (la:rival-build r))) :pillars (sp:arena-pillars (la:rival-arena r)))))))
+    (setf (bench-sweep bench) (against bench (remove-if-not (lambda (r) (beaten-p bench (la:rival-id r))) la:+rivals+)))
     (when (> (held (bench-sweep bench)) (bench-whole bench)) (setf (bench-whole bench) (held (bench-sweep bench))) (save bench))
     (bench-sweep bench)))
 
@@ -285,6 +348,36 @@ player's save, or NIL to keep nothing."
            (format nil "Time ran out after ~d s. ~a" (round (s:fight-end fight) s:+rate+)
                    (case (s:fight-winner fight) (0 "You had more armor left, so you win.") (1 "Your rival had more armor left, so it wins.") (t "You both had as much armor left, so it is a draw."))))
           ((not (or (plusp mine) (plusp theirs))) "You both went down in the same moment, so it is a draw."))))
+(defun advice (bench)
+  "One sentence about a part that would have helped in the fight on screen, or NIL. Only parts the player has, or can win now."
+  (let* ((fight (bench-fight bench)) (me (aref (s:frame-mechs (s:frame-at fight 0)) 0)) (build (p:spec-build (s:mech-spec me)))
+         (boiled 0) (stalled 0) (hurt 0) (behind 0) (covered 0) (fired 0) (missiles 0) (mines 0))
+    (when (and build (not (eql 0 (s:fight-winner fight))))
+      (loop for f across (s:fight-frames fight) for orders = (aref (s:frame-orders f) 0) do
+        (when (and orders (l:orders-stalled orders)) (incf stalled))
+        (dolist (e (s:frame-events f))
+          (when (eql 0 (s:event-who e))
+            (case (s:event-kind e)
+              (:overheat (incf boiled)) (:cover (incf covered)) (:fire (incf fired))
+              ((:hit :blast) (incf hurt) (when (s:event-rear e) (incf behind))
+               (case (s:event-weapon e) (:missile (incf missiles (s:event-amount e))) (:mine (incf mines (s:event-amount e)))))))))
+      (flet ((has (&rest ids) (intersection ids build :test #'string=))
+             (offer (id why does)
+               (let* ((owned (member id (bench-owned bench) :test #'string=)) (name (p:part-name (p:find-part id)))
+                      (from (find-if (lambda (r) (and (member id (la:rival-prizes r) :test #'string=) (open-p bench r))) la:+rivals+)))
+                 (when (or owned from)
+                   (return-from advice (format nil "~a ~a ~a ~a. ~:[~a has one to win.~;You have one in the garage.~]" why (if (find (char name 0) "AEIOU") "An" "A") name does owned (and from (la:rival-name from))))))))
+        (declare (ftype function offer))
+        (macrolet ((offers (test why does &rest ids) `(when ,test (dolist (id ',ids) (offer id ,why ,does)))))
+          (when (> stalled 10)
+            (let ((bigger (find-if (lambda (c) (> (p:fact c :steps) (p:fact (p:build-part build :computer) :steps))) (p:parts-for :computer))))
+              (when bigger (offer (p:part-id bigger) "Your program needs more steps than your computer has." "gives it more"))))
+          (offers (and (>= boiled 2) (has "fan")) "You keep overheating. Look at (heat) before you fire, or cool faster." "helps" "fins" "flush")
+          (offers (and (>= missiles 24) (not (has "hound" "oracle"))) "Your radar cannot hear missiles, so your program cannot dodge them." "can" "hound")
+          (offers (and (>= mines 30) (not (has "hound" "oracle"))) "Your radar cannot see mines, so your program cannot walk round them." "can" "hound")
+          (offers (and (>= behind 4) (> (* 5 behind) (* 2 hurt)) (not (has "turtle"))) "Your back is thin, and it often shows." "is as thick behind as in front" "turtle")
+          (offers (and (>= covered 8) (> (* 4 covered) fired) (not (has "bat" "oracle"))) "Many of your shots hit pillars, and your radar cannot tell." "knows when the way is clear" "bat"))
+        nil))))
 (defun report (fight)
   "What decided the fight, as a list of short sentences about the player."
   (let ((shots 0) (landed 0) (hurt 0) (behind 0) (boiled 0) (stalled 0) (stopped 0) (puzzles 0) (puzzle nil) (covered 0) (reach 0) (drift 0) (stall nil) (volleys 0) (caught 0) (near 0) (shells 0) (theirs 0) (ours 0) (dealt 0)
