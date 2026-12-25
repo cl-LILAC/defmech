@@ -1,2 +1,2 @@
-;mech: skater shade hand laser none none burst eye fan cell tin page
-(fire right-arm) (boost right)
+;mech: skater shade hand brandt-carbine none none burst eye trickle cell tin solo
+(when (< (heat) 28) (fire right-arm)) (retreat)

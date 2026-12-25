@@ -1,2 +1,2 @@
-;mech: skater cage hand laser tank none burst hound fan dynamo quartz solo
-(when (< (heat) 94) (fire right-arm)) (if (> (distance rival) 16) (advance) (retreat))
+;mech: strider cage hand brandt-laser tank none burst hound fan flywheel quartz solo
+(when (< (heat) 75) (fire right-arm)) (if (> (distance rival) 16) (advance) (retreat))

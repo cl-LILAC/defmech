@@ -1,8 +1,10 @@
-;; mech: springer steel arc buckler missile none flicker lens flush cell brass squire
-; It steals whatever worked last. Lightning takes its energy, and then nothing it stole works.
-(cond ((> (distance rival) 12) (move (+ (bearing rival) 15)))
-      ((< (distance rival) 6) (move (+ (bearing rival) 135)))
-      (else (circle left)))
-(when (> (off-aim) 40) (dodge right))
-(when (> (heat) 75) (vent))
-(when (and (< (off-aim) 25) (< (distance rival) 30) (< (heat) 90)) (fire))
+;; mech: hauler steel pulse arc swarm cluster afterburner spider bellows coil brass solo scope survey
+; It dodges shells. Light arrives at once.
+(cond
+  ((not (ready? right-arm)) (move (beyond pillar rival 4)))
+  ((> (distance rival) 14) (move (+ (bearing rival) -35)))
+  (else (circle right)))
+(when (< (distance missile) 10) (dodge right))
+(when (and (< (off-aim) 25) (< (distance rival) 30) (< (heat) 60))
+  (fire))
+(when (< (distance rival) 12) (fire left-shoulder))

@@ -1,2 +1,2 @@
-;mech: skater foil hand lance none none burst eye fan cell tin solo
-(when (and (< (heat) 47) (< (off-aim) 19)) (fire right-arm)) (if (> (distance rival) 24) (advance) (move (+ (bearing rival) 58)))
+;mech: skater foil hand claw none none burst eye trickle cell slate solo
+(fire right-arm) (if (> (distance rival) 22) (advance) (move (+ (bearing rival) 54)))

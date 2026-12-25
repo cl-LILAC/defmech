@@ -16,3 +16,6 @@
 
 (when (and (< (distance rival) 16) (< (off-aim) 25) (< (heat) 75))
   (fire right-arm))
+
+; Something is coming. Be somewhere else.
+(when (< (or (distance missile) 99) 9) (jump))

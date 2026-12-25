@@ -261,6 +261,23 @@
     ;; The order can be traced to the reflex that gave it.
     (let ((o (aref (s:frame-orders (s:frame-at f (+ hit 1))) 0))) (check (l:orders-boost o)) (check (some (lambda (n) (search "dodge right" (l:node-text n))) (l::trace-of (l:orders-boost o)))))))
 
+;; A mark that is reached gives a maker's part.
+(let* ((r (la:find-rival "orbit")) (targets (la:rival-targets r)) (bonus (la:rival-bonus r)))
+  (check (= 3 (length bonus)))
+  (check (null (la:bonus-for r (mapcar #'1+ targets)))) (check (equal bonus (la:bonus-for r targets)))
+  (check (equal (list (second bonus)) (la:bonus-for r (list (1+ (first targets)) (second targets) (+ 5 (third targets))))))
+  (let ((b (b:make-bench)))
+    (check (not (member (first bonus) (b:bench-owned b) :test #'string=)))
+    (setf (b::bench-marks b) (list (cons "orbit" targets)))
+    (check (subsetp bonus (b:bench-owned b) :test #'string=))))
+;; Makers change a part the same way every time.
+(flet ((w (id) (p:spec-mount (p:spec-of (la::build-from (list id))) 1)))
+  (check (> (p:weapon-rest (w "kestrel-auto")) (p:weapon-rest (w "auto")))) (check (< (p:part-weight (p:find-part "kestrel-auto")) (p:part-weight (p:find-part "auto"))))
+  (check (> (p:weapon-damage (w "brandt-auto")) (p:weapon-damage (w "auto")))) (check (> (p:weapon-heat (w "brandt-auto")) (p:weapon-heat (w "auto"))))
+  (check (< (p:weapon-heat (w "lumen-auto")) (p:weapon-heat (w "auto")))) (check (< (p:weapon-energy (w "lumen-rail")) (p:weapon-energy (w "rail"))))
+  (check (equal "auto" (p:part-shape (p:find-part "brandt-auto")))) (check (equal "kestrel" (p:part-maker (p:find-part "kestrel-slab")))))
+(dolist (part p:+parts+) (check (null (p:problem-with (la::build-from (list (p:part-id part))))))) ; any one part fits the first mech... or says why not
+
 ;; What the new parts do in a fight.
 (defun parts-fight (mine theirs ours-text theirs-text &key (seed 1) (arena "flat"))
   (s:play (l:parse ours-text) (l:parse theirs-text) seed :pillars (sp:arena-pillars arena)
@@ -277,6 +294,31 @@
   (check (plusp (rears "steel"))) (check (zerop (rears "turtle"))))
 (let ((f (parts-fight '("flush") '() "(fire right-arm) (when (> (heat) 80) (vent))" "()"))) (check (plusp (events f :vent 0))) (check (zerop (events f :overheat 0))))
 (check (> (s:mech-armor (aref (s:frame-mechs (s:frame-at (parts-fight '("slab") '() "(fire right-arm)" "()") 0)) 0)) 130))
+;; Weapons with a second effect. A torch heats what it burns, a ram shoves it, a pick goes through to the body.
+(flet ((foe-at (f tick) (aref (s:frame-mechs (s:frame-at f tick)) 1))
+       (close-in (arm) (parts-fight (list arm) '() "(when (> (distance rival) 8) (advance)) (when (< (distance rival) 10) (fire right-arm))" "()")))
+  (let ((torch (close-in "torch")) (auto (close-in "auto")))
+    (check (plusp (events torch :hit 1)))
+    (check (> (loop for tick from 0 below (length (s:fight-frames torch)) maximize (s:mech-heat (foe-at torch tick))) 300))
+    (check (zerop (loop for tick from 0 below (length (s:fight-frames auto)) maximize (s:mech-heat (foe-at auto tick))))))
+  (flet ((shoved (arm) (let* ((f (parts-fight (list arm) '() "(fire right-arm)" "()")) (start (foe-at f 0)) (end (foe-at f (1- (length (s:fight-frames f))))))
+                         (+ (abs (- (s:mech-x end) (s:mech-x start))) (abs (- (s:mech-y end) (s:mech-y start)))))))
+    (check (zerop (shoved "auto"))) (check (> (shoved "ram") 1000)))
+  ;; A pick loses nothing to an arm: every hit is on the body.
+  (flet ((limb-hits (arm) (reduce #'+ (subseq (hits-on (place-fight (list arm) '("cage") "(circle left) (fire right-arm)" "(circle left) (fire right-arm)") 1) 0 5))))
+    (check (plusp (limb-hits "auto"))) (check (zerop (limb-hits "pick")))))
+;; Plating on a shoulder is armor. A dish sees further. A frost cooler vents more, less often.
+(flet ((spec (&rest ids) (p:spec-of (la::build-from ids))))
+  (check (> (p:spec-armor (spec "plating")) (p:spec-armor (spec))))
+  (check (> (p:spec-range (spec "dish")) (p:spec-range (spec))))
+  (check (> (p:spec-vent-rest (spec "frost")) (p:spec-vent-rest (spec "flush")))) (check (> (p:spec-vent (spec "frost")) (p:spec-vent (spec "flush"))))
+  (check (> (p:spec-cooling (spec "sink")) (p:spec-cooling (spec "steel")))))
+;; A group opens when four of the six before it are beaten.
+(let ((yard (mapcar #'la:rival-id (remove 0 la:+rivals+ :key #'la:rival-group :test-not #'=))) (dock (find 1 la:+rivals+ :key #'la:rival-group)) (far (find 2 la:+rivals+ :key #'la:rival-group)))
+  (check (= 6 (length yard)))
+  (check (not (la:open-p dock (subseq yard 0 3)))) (check (la:open-p dock (subseq yard 0 4))) (check (la:open-p dock (subseq yard 2 6)))
+  (check (not (la:open-p far yard))))
+
 ;; Memory is part of the replay, and a new program starts with none.
 (let* ((text "(state n 0) (set n (+ n 1)) (when (> n 100) (fire right-arm))") (f (parts-fight '("glass") '() text "()")) (ours (aref (s:fight-programs f) 0)))
   ;; A tin computer thinks every third tick, so it counts a third as fast.
@@ -410,8 +452,14 @@
 ;;; The ladder. Every rival runs cleanly, nobody wins by standing there, and each has an
 ;;; answer made only of parts a player can have by then.
 (let ((starter (l:parse (file "first-steps"))) (basic (p:spec-of p:+basic+)))
-  (check (= 27 (length la:+rivals+)))
-  (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id p:+parts+) :test #'string=))) ; everything can be won
+  (check (= 36 (length la:+rivals+)))
+  ;; Everything can be won: plain parts by winning, and every maker's make by a mark.
+  (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id (remove-if #'p:part-maker p:+parts+)) :test #'string=)))
+  (check (null (set-exclusive-or (loop for r in la:+rivals+ append (la:rival-bonus r)) (mapcar #'p:part-id (remove nil p:+parts+ :key #'p:part-maker)) :test #'string=)))
+  (check (= 99 (count-if #'p:part-maker p:+parts+))) (check (= 98 (count-if-not #'p:part-maker p:+parts+)))
+  (dolist (r la:+rivals+) ; a make is only given once its plain kind can have been won
+    (dolist (id (la:rival-bonus r)) (check (member (p:part-base (p:find-part id)) (append (loop for other in la:+rivals+ when (= (la:rival-group other) (la:rival-group r)) append (la:rival-prizes other)) (la:reachable r)) :test #'string=))))
+  (dotimes (g 6) (check (= 6 (count g la:+rivals+ :key #'la:rival-group))))
   (dolist (r la:+rivals+)
     (check (null (p:problem-with (la:rival-build r)))) (check (sp:arena-pillars "yard")) (check (listp (sp:arena-pillars (la:rival-arena r))))
     (let* ((text (b:read-text (format nil "programs/rivals/~a.lisp" (la:rival-id r)))) (theirs (known text (la:rival-build r))) (spec (p:spec-of (la:rival-build r)))
@@ -431,7 +479,7 @@
       (check (<= (s:series starter theirs 20 :from 500 :specs (list basic spec) :pillars pillars) 6))
       (dolist (seed '(1 2)) (loop for f across (s:fight-frames (s:play (known answer build) theirs seed :specs (list (p:spec-of build) spec) :pillars pillars))
                                   for o = (aref (s:frame-orders f) 1) do (when o (check (null (l:orders-puzzle o))) (check (null (l:orders-stalled o)))))))))
-(check (la:open-p (la:find-rival "kite") (quote ()))) (check (not (la:open-p (la:find-rival "tandem") (quote ("orbit"))))) (check (la:open-p (la:find-rival "tandem") (quote ("orbit" "kite")))) (check (not (la:open-p (la:find-rival "scalpel") (quote ("orbit" "kite" "tandem")))))
+(check (la:open-p (la:find-rival "kite") (quote ()))) (check (not (la:open-p (la:find-rival "tandem") (quote ("orbit"))))) (check (not (la:open-p (la:find-rival "tandem") (quote ("orbit" "kite"))))) (check (la:open-p (la:find-rival "tandem") (quote ("orbit" "kite" "moth" "hammer")))) (check (not (la:open-p (la:find-rival "scalpel") (quote ("orbit" "kite" "tandem")))))
 
 ;;; One bracket too many is caught while typing. Functions that give functions still work.
 (flet ((ok (text) (handler-case (progn (l:parse text) t) (l:pilot-error () nil))))
@@ -477,7 +525,7 @@
       (b:edit b "(cond ((> (distance rival) 12) (advance)) (else (circle right))) (when (< (off-aim) 25) (fire right-arm))" 0)
       (b:seek b 40) (b:fight-on b) (check (eql 40 (b:bench-joined b))) (check (not (b:beaten-p b)))
       (b:new-start b) (check (not (b:beaten-p b))) (b:fight b) (check (<= (b:rounds-won b) 1)) (loop until (b:beaten-p b) repeat 15 do (b:new-start b))
-      (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey") (b:bench-prizes b) :test #'string=)))
+      (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey" "hop") (b:bench-prizes b) :test #'string=)))
       (check (= 100 (reduce #'+ (subseq (b:try-many b) 0 3)))) (check (= 4 (length (b:bench-score b)))) (b:edit b (format nil "~a " (b:bench-text b)) 0) (check (= 6 (length (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
       (when (b:bench-lost b) (check (= (length (b:bench-lost b)) (- 100 (first (b:bench-score b))))) (check (b:watch-loss b)) (check (not (eql 0 (s:fight-winner (b:bench-fight b))))) (check (<= 1000 (b:bench-seed b) 1099)))
       ;; Marks: the least words, weight and time of any mech that wins most starts. They are kept with their programs.

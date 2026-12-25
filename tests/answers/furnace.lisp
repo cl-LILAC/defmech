@@ -1,6 +1,8 @@
-;; mech: scatter missile survey
-; It comes to you. Stay at arm's length and let it walk into the pellets.
-(cond ((> (distance rival) 30) (move (+ (bearing rival) 35))) ((< (distance rival) 12) (move (+ (bearing rival) 110))) (else (circle left)))
+;; mech: walker steel auto hand none none burst eye fan cell tin solo
+; It runs hot. Keep moving and let it cook itself.
+(cond
+  ((> (distance rival) 30) (move (+ (bearing rival) -35)))
+  (else (circle left)))
 (when (> (off-aim) 40) (dodge right))
-(when (and (< (off-aim) 25) (< (distance rival) 30) (< (heat) 70)) (fire right-arm))
-(when (and (< (off-aim) 25) (< (heat) 45)) (fire left-shoulder))
+(when (and (< (off-aim) 25) (< (distance rival) 60) (< (heat) 60))
+  (fire))

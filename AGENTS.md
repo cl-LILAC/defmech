@@ -24,7 +24,7 @@
 - `tests/players/` holds simple programs: some that test players won with, and some built
   from early and mid-game parts. Run `tools/bench gate` after a change to parts or rivals.
   It counts only rivals a player's parts could have reached. None should beat more than
-  half of those. Until the ladder is regrouped at stage 6 the limit is 60 in 100.
+  half of those.
   `tests/general.lisp` is the opposite: one careful program. `tools/bench gauntlet` on it
   should beat all but two rivals.
   If it stops doing so, clever code no longer pays.

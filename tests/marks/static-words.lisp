@@ -1,2 +1,2 @@
-;mech: treads shade lance auto jammer mines flicker bat fins bank quartz solo survey
-(when (< (heat) 55) (fire right-arm)) (retreat)
+;mech: treads sink buckler laser jammer mines kestrel-afterburner lumen-lens fan reactor quartz page
+(fire right-arm)

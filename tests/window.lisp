@@ -86,8 +86,8 @@
       (press "Plate") (press "Slab") (assert (string= "steel" (second (b:bench-build b)))) ; not won: only explained
       (press "Legs") (press "Skater") (press "Chips") (press "Survey") (assert (b:rebuilt-p b)) (assert (equal '("survey") (p:build-chips (b:bench-build b)))) (shot "garage")
       (press "Rivals") (shot "rivals") (press "KITE") (assert (string= "kite" (b:rival-id b))) (assert (eq :arena (tab v))) (shot "kite")
-      (dolist (id '("hammer" "kite" "moth" "hive" "anvil" "magpie" "echo" "eval" "lurker" "furnace" "parallax")) (pushnew id (b:bench-beaten b) :test #'string=))
-      (press "Rivals") (shot "rivals-all") (press "Cellar") (shot "rivals-cellar") (press "EVAL") (key #\Space) (go-to v 200) (shot "eval")
+      (dolist (id (remove "ponder" (mapcar #'la:rival-id la:+rivals+) :test #'string=)) (pushnew id (b:bench-beaten b) :test #'string=))
+      (press "Rivals") (shot "rivals-all") (press "Mill") (shot "rivals-mill") (press "EVAL") (key #\Space) (go-to v 200) (shot "eval")
       ;; A card of the present mech, fought and loaded.
       (press "Cards") (press "Make a card") (pump 3) (assert (= 1 (length (b:cards b)))) (press "Try them all") (assert (b:bench-duels b)) (shot "cards")
       (b:edit b (format nil "; Two~%~a" (b:bench-text b)) 0) (press "Make a card") (pump 3) (assert (= 2 (length (b:cards b)))) (press "League") (loop until (b:league-done-p (league v)) repeat 400 do (pump 1)) (assert (b:league-done-p (league v))) (assert (not (moving-p s))) (shot "league")

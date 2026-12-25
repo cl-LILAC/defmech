@@ -1,2 +1,2 @@
-;mech: treads steel buckler auto missile none burst bat fins cell tin solo memory
-(if (> (distance rival) 10) (advance) (move (+ (bearing rival) 131))) (when (< (heat) 93) (fire right-arm)) (fire left-shoulder)
+;mech: treads brandt-foil buckler carbine missile none kestrel-burst spider fan cell tin solo memory
+(circle left) (if (> (distance rival) 11) (advance) (move (+ (bearing rival) 131))) (when (< (heat) 47) (fire right-arm)) (fire left-shoulder) (fire left-shoulder)

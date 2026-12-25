@@ -2,7 +2,14 @@
 (in-package :defmech.generix)
 
 (defun short-name (part) (let ((name (p:part-name part))) (subseq name 0 (or (position #\Space name) (length name)))))
-(defun holder (id) "The rival who has the part ID to give." (find-if (lambda (r) (member id (la:rival-prizes r) :test #'string=)) la:+rivals+))
+(defun family (part) "The id of the plain part that PART is a make of." (or (p:part-base part) (p:part-id part)))
+(defun makes-of (part) "PART's plain kind and every maker's make of it, plain first."
+  (let ((base (family part))) (remove-if-not (lambda (other) (string= base (family other))) p:+parts+)))
+(defun make-label (part) (if (p:part-maker part) (short-name part) "Plain"))
+(defun holder (id) "The rival who has the part ID to give, for a win or for a mark."
+  (find-if (lambda (r) (or (member id (la:rival-prizes r) :test #'string=) (member id (la:rival-bonus r) :test #'string=))) la:+rivals+))
+(defun mark-for (id rival) "Which mark against RIVAL gives the part ID, as words, or NIL if a win gives it."
+  (let ((at (position id (la:rival-bonus rival) :test #'string=))) (and at (nth at '("fewest words" "least weight" "least time")))))
 (defun part-numbers (part)
   "What PART does, in the units the manual uses."
   (let* ((spec (p:spec-of (if (eq :chip (p:part-slot part)) p:+basic+ (p:fit p:+basic+ (p:part-id part))))) (facts (p:part-facts part)))
@@ -35,8 +42,10 @@
       (setf (garage-slot v) (case kind (:arm :right-arm) (:shoulder :left-shoulder) (t kind))))
     (garage-slot v)))
 (defun draw-garage (v c x y w h)
-  (let* ((b (bench v)) (build (b:bench-build b)) (slot (shown-slot v)) (choices (p:parts-for slot))
-         (pointed (find (hot v) choices :key #'short-name :test #'equal))
+  (let* ((b (bench v)) (build (b:bench-build b)) (slot (shown-slot v)) (choices (remove-if #'p:part-maker (p:parts-for slot)))
+         ;; One button for each kind of part. The makers' own makes of the kind being read about go on a line below.
+         (makes (makes-of (p:find-part (looking v))))
+         (pointed (or (and (rest makes) (find (hot v) makes :key #'make-label :test #'equal)) (find (hot v) choices :key #'short-name :test #'equal)))
          ;; Pointing at a part shows what it would change.
          (tried (cond ((null pointed) build) ((eq :chip (p:part-slot pointed)) (p:fit-chip build (p:part-id pointed))) (t (p:fit build (p:part-id pointed) slot)))) (owned (b:bench-owned b)) (cell (cell v)) (row (+ y 12)) (left (+ x 14)) (first-button (+ left (* 11 cell))) (tall (- h 384)) (wide (if (> tall 90) (min (floor (- w 28) 2) (round (* 1.15 tall))) 0)) ; the picture's
          (columns (floor (- w 28 (if (plusp wide) (+ wide 14) 0)) cell)))
@@ -53,23 +62,28 @@
           (put v c (max next (+ sx (* 16 cell))) (+ sy 4) (if (eq s slot) +ink+ +dim+) (fit v name (- column (* 17 cell))))))
       (incf row (+ 6 (* 31 half))))
     (canvas-fill-rect c left row (- w 28) 1 +edge+) (incf row 10)
-    (flet ((part-button (at part)
-             (let* ((id (p:part-id part)) (has (member id owned :test #'string=))
-                    (on (if (eq slot :chip) (member id (p:build-chips build) :test #'string=) (string= id (p:part-id (p:build-part build slot)))))
-                    (wide (+ 18 (* cell (length (short-name part))))))
+    (flet ((part-button (at part &optional make)
+             (let* ((id (p:part-id part)) (has (member id owned :test #'string=)) (label (if make (make-label part) (short-name part)))
+                    (fitted (if (eq slot :chip) nil (p:build-part build slot)))
+                    (on (cond ((eq slot :chip) (member id (p:build-chips build) :test #'string=)) (make (string= id (p:part-id fitted))) (t (string= id (family fitted)))))
+                    (wide (+ 18 (* cell (length label)))))
                (when (> (+ at wide) (- (+ x w) 14)) (setf at left) (incf row 31)) ; on to the next line
                (if has
-                   (let ((next (button v c at row (short-name part) (lambda () (setf (looking v) id (fresh v) (remove id (fresh v) :test #'string=)) (b:refit b id (if (eq slot :chip) nil slot)) (ui-invalidate v)) :on on)))
+                   (let ((next (button v c at row label (lambda () (setf (looking v) id (fresh v) (remove id (fresh v) :test #'string=)) (b:refit b id (if (eq slot :chip) nil slot)) (ui-invalidate v)) :on on)))
                      ;; Just won, and not touched yet
                      (when (member id (fresh v) :test #'string=) (canvas-stroke-rect c at row (- next at 6) 24 1 +gold+))
                      next)
                    ;; Not won yet: it can be read about, but not fitted.
                    (progn
-                     (canvas-stroke-rect c at row wide 24 1 (if (string= id (looking v)) +faint+ +ring+)) (put v c (+ at 9) (+ row 4) +faint+ (short-name part))
-                     (hit v at row wide 24 (cons (short-name part) (lambda () (setf (looking v) id) (ui-invalidate v))))
+                     (canvas-stroke-rect c at row wide 24 1 (if (string= id (looking v)) +faint+ +ring+)) (put v c (+ at 9) (+ row 4) +faint+ label)
+                     (hit v at row wide 24 (cons label (lambda () (setf (looking v) id) (ui-invalidate v))))
                      (+ at wide 6))))))
       (let ((at left)) (dolist (part choices) (setf at (part-button at part))))
-      (incf row 31))
+      (incf row 31)
+      (when (rest makes)
+        (put v c left (+ row 4) +dim+ "MAKE")
+        (let ((at first-button)) (dolist (part makes) (setf at (part-button at part t))))
+        (incf row 31)))
     ;; What it all adds up to
     (let* ((weight (p:weight-of tried)) (load (p:load-of tried)) (spec (p:spec-of tried)) (now (p:spec-of build)) (bad (> weight load)) (bar (- w 28 (* 35 cell))))
       (incf row 8)
@@ -93,7 +107,11 @@
         (say (p:part-text part) +ink+)
         (let ((n (part-numbers part))) (when n (say n +dim+)))
         (when (p:part-words part) (say (format nil "Gives the word~p ~{~a~^ ~}" (length (p:part-words part)) (p:part-words part)) +mint+))
-        (unless has (say (if (la:open-p from (b:bench-beaten b)) (format nil "~a has one. Win it." (la:rival-name from)) "Someone further down the ladder has one.") +theirs+))
+        (unless has (say (cond ((null from) "Nobody has one to give.")
+                               ((not (la:open-p from (b:bench-beaten b))) "Someone further down the ladder has one.")
+                               ((mark-for (p:part-id part) from) (format nil "~a gives one for the mark of ~a." (la:rival-name from) (mark-for (p:part-id part) from)))
+                               (t (format nil "~a has one. Win it." (la:rival-name from))))
+                         +theirs+))
         (when (and has (eq :chip (p:part-slot part)) (not (member (p:part-id part) build :test #'string=)) (= (length (p:build-chips build)) (p:sockets build)))
           (say "Every socket is full. Take a chip out, or fit a larger computer." +theirs+))))))
 
@@ -108,16 +126,17 @@
     (let ((ids (remove-if (lambda (id) (member id p:+basic+ :test #'string=)) (la:rival-build rival))))
       (format nil "~a carries ~:[what your first mech carried~;~:*~{~a~^, ~}~]" (la:rival-name rival) (mapcar (lambda (id) (short-name (p:find-part id))) ids)))))
 (defun mark-text (which n) (if (= which 2) (format nil "~,1f" (/ n 10)) (format nil "~d" n)))
-(defun mark-line (name which mine target)
-  "What a mark in the list means, for the bottom line."
-  (let ((unit (nth which '("words" "weight" "seconds on average"))))
-    (if mine (format nil "~a in ~a ~a. The mark is ~a. Click to load that program." name (mark-text which mine) unit (mark-text which target))
-        (format nil "~a: win ~d of 100 starts with at most ~a ~a." name b:+worthy+ (mark-text which target) unit))))
+(defun mark-line (name which mine target &optional gives)
+  "What a mark in the list means, for the bottom line. GIVES is the part it is worth."
+  (let ((unit (nth which '("words" "weight" "seconds on average"))) (prize (and gives (p:part-name (p:find-part gives)))))
+    (cond ((and mine (<= mine target)) (format nil "~a in ~a ~a. Mark reached~@[: the ~a is yours~]. Click to load that program." name (mark-text which mine) unit prize))
+          (mine (format nil "~a in ~a ~a. The mark is ~a~@[, for the ~a~]. Click to load that program." name (mark-text which mine) unit (mark-text which target) prize))
+          (t (format nil "~a: win ~d of 100 starts with at most ~a ~a~@[, for the ~a~]." name b:+worthy+ (mark-text which target) unit prize)))))
 (defun draw-marks-of (v c r right row)
   "The player's best three numbers against R beside the marks to reach. Return where they begin."
   (let* ((b (bench v)) (cell (cell v)) (wide (* 10 cell)) (mine (b:marks-of b (la:rival-id r))))
     (loop for target in (la:rival-targets r) for which from 0 for has = (nth which mine) for at = (- right (* (- 3 which) wide))
-          for best = (if has (mark-text which has) "-") for name = (mark-line (la:rival-name r) which has target) for which* = which do
+          for best = (if has (mark-text which has) "-") for name = (mark-line (la:rival-name r) which has target (nth which (la:rival-bonus r))) for which* = which do
       (let ((lit (equal (hot v) name)) (reached (and has (<= has target))) (split (+ at (* 5 cell))) (kept which*))
         (when lit (canvas-fill-rect c (- at 2) (- row 3) (- wide 4) 20 +ring+))
         (put v c (- split (* cell (length best))) row (cond (reached +gold+) (has +ink+) (t +faint+)) best)

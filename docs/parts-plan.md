@@ -48,5 +48,5 @@ Each stage lands on `main` when `./check --all` passes, and adds its group of ri
 - [x] 3. Power: one energy pool. Three new rivals in a group called the grid (laser, bank, arc, tank, dynamo, reactor)
 - [x] 4. Sensing: radar range, width and noise, decoys, a jammer, shade plate. Three new rivals in a group called the fog
 - [x] 5. Computers: thinking rate, memory size, a second computer, reflexes. Three new rivals in a group called the mill
-- [ ] 6. Makers and variants, and the ladder at 36 rivals
+- [x] 6. Makers and variants, and the ladder at 36 rivals: 98 kinds of part, 99 makers' versions, six groups of six
 - [ ] 7. Three passes on animation, art and juice

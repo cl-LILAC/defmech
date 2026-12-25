@@ -331,7 +331,7 @@
 ;;; Mechs
 (defun part-of (mech slot plain)
   "The id of MECH's part in SLOT, or PLAIN for a mech that was never built from parts."
-  (let ((build (p:spec-build (s:mech-spec mech)))) (if build (p:part-id (p:build-part build slot)) plain)))
+  (let ((build (p:spec-build (s:mech-spec mech)))) (if build (p:part-shape (p:build-part build slot)) plain)))
 (defun draw-leg (s fr side sign phase amount dx dy ground crouch kind)
   "SIGN is -1 for the left leg. DX and DY point where the mech is going."
   (multiple-value-bind (hx hy hz) (at fr 0f0 (* sign 620f0) (- 1500f0 crouch))
