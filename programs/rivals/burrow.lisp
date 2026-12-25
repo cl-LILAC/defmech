@@ -7,7 +7,7 @@
 ; Outside the world there is only where it was last. Go and look.
 (cond
   ((not (seen? rival)) (move (+ (bearing rival) 20)))
-  ((> (distance rival) 9) (move (+ (bearing rival) 30)))
+  ((> (distance rival) 7) (move (+ (bearing rival) 20)))
   (else (circle left)))
 
 (when (< (or (distance missile) 99) 8) (dodge left))

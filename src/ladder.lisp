@@ -181,7 +181,7 @@ the left; the first thing for a shoulder goes on the left and the second on the 
      ("ember" "Cinder" 3 "ring" :ember ("torch" "carbine" "sink" "bellows" "skater" "flicker" "brass") ("torch" "sink" "bellows" "radiator")
       "Come closer. It is cold out there."
       "You stayed out in the cold. Sensible. Unfriendly.")
-     ("drought" "Sere" 3 "flat" :noon ("pulse" "siphon" "pile" "battery" "brass" "owl") ("siphon" "pulse" "pile" "battery")
+     ("drought" "Sere" 3 "flat" :noon ("pulse" "siphon" "pile" "battery" "brass" "owl" "flicker") ("siphon" "pulse" "pile" "battery")
       "First I take what you have. Then I use what I saved."
       "Metal again. Nobody carries a battery any more.")
      ("sprint" "Dash" 3 "yard" :dawn ("claw" "carbine" "kick" "flywheel" "strider" "foil" "brass") ("afterburner" "kick" "flywheel" "coil")
