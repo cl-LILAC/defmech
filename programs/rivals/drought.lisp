@@ -12,5 +12,8 @@
   (fire left-arm))
 
 ; The pile makes almost nothing. Every beam has to be worth it.
-(when (and (< (off-aim) 10) (> (energy) 40) (< (heat) 80))
+(when (and (< (off-aim) 20) (> (energy) 40) (< (heat) 80))
   (fire right-arm))
+
+; Something is coming. Be somewhere else.
+(when (< (or (distance missile) 99) 9) (jump))

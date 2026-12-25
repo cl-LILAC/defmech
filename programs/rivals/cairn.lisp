@@ -11,11 +11,15 @@
   ((> (distance rival) 38) (move (+ (bearing rival) 30)))
   (else (circle left)))
 
-(when (< (or (distance missile) 99) 8) (dodge right))
+(when (< (or (distance missile) 99) 9) (jump))
 
 ; The big one for where they will be. The wide one for where
 ; they might be instead.
 (when (< (heat) 60) (fire left-shoulder (landing)))
 (when (< (heat) 45) (fire right-shoulder (landing)))
-(when (and (< (off-aim) 25) (< (heat) 75) (< (distance rival) 24))
-  (fire right-arm))
+(cond
+  ((< (or (distance missile) 99) 30) (fire right-arm missile))
+  ((and (< (off-aim) 25) (< (heat) 75) (< (distance rival) 40))
+   (fire right-arm
+         (spot rival (course rival)
+               (/ (* (speed rival) (distance rival)) 80)))))

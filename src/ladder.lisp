@@ -142,7 +142,7 @@ the left; the first thing for a shoulder goes on the left and the second on the 
      ("kite" "Sable" 0 "flat" :dawn ("missile" "comet") ("missile" "comet" "trickle")
       "You will not touch me, and I will not stop shooting."
       "The wall. It is always the wall.")
-     ("tandem" "Dee" 1 "flat" :noon ("auto" "carbine" "brass") ("carbine" "repeater")
+     ("tandem" "Dee" 1 "flat" :noon ("auto" "carbine" "brass" "hound" "fins" "survey") ("carbine" "repeater")
       "One for you, and one more for you."
       "Both hands empty. I did not think that could happen.")
      ("picador" "Inez" 1 "ring" :dusk ("lance" "auto" "skater" "comet") ("lance" "claw" "strider")
@@ -157,31 +157,31 @@ the left; the first thing for a shoulder goes on the left and the second on the 
      ("caltrop" "Nettle" 2 "yard" :dusk ("scatter" "mines" "mortar" "oracle" "brass" "survey" "treads" "slab" "fins") ("cage" "mines" "snare")
       "Nobody ever looks down."
       "You looked down.")
-     ("bulwark" "Otto" 2 "gate" :noon ("auto" "buckler" "missile" "fins" "skater") ("buckler" "padded")
+     ("bulwark" "Otto" 2 "gate" :noon ("auto" "buckler" "missile" "fins" "walker" "survey" "hound") ("buckler" "padded")
       "Knock all you like."
       "Round the side. Of course. There is always a side.")
-     ("rampart" "Brick" 2 "gate" :storm ("ram" "tower" "padded" "hauler" "seeker" "fins" "brass" "hound") ("tower" "ram" "hauler")
+     ("rampart" "Brick" 2 "gate" :storm ("ram" "tower" "padded" "hauler" "seeker" "fins" "brass" "hound" "survey") ("tower" "ram" "hauler")
       "I am not in your way. You are in mine."
       "You went round. Everybody says they will go round.")
      ("awl" "Needle" 2 "flat" :dawn ("pick" "flak" "wedge" "skater" "hound" "brass" "survey") ("pick" "wedge" "flak")
       "Shields are a kind of optimism."
       "From behind. Yes. That is where I keep nothing.")
-     ("cairn" "Mott" 2 "grove" :fog ("auto" "howitzer" "cluster" "crab" "oracle" "brass" "survey") ("howitzer" "crab" "plating")
+     ("cairn" "Mott" 2 "grove" :fog ("auto" "howitzer" "cluster" "crab" "oracle" "brass" "survey" "turtle") ("howitzer" "crab" "plating")
       "Stand still a moment. It is on its way."
       "You never went where you were going.")
-     ("flash" "Rin" 3 "grove" :noon ("laser" "bank" "skater" "flicker") ("laser" "bank")
+     ("flash" "Rin" 3 "grove" :noon ("laser" "brandt-laser" "pile" "skater" "flicker" "hound") ("laser" "bank")
       "Why save any for later? There might not be a later."
       "There was a later. I had nothing left for it.")
-     ("leech" "Mire" 3 "ring" :night ("arc" "auto" "skater" "dynamo" "tank") ("arc" "tank")
+     ("leech" "Mire" 3 "ring" :night ("arc" "auto" "skater" "dynamo" "tank" "survey" "hound" "brass") ("arc" "tank")
       "You brought all that energy. It would be rude not to share."
       "Metal. You threw metal at me. How old-fashioned.")
-     ("turbine" "Sol" 3 "flat" :storm ("rail" "swarm" "reactor" "oracle" "glass" "survey" "treads") ("dynamo" "reactor")
+     ("turbine" "Sol" 3 "flat" :storm ("brandt-rail" "carbine" "swarm" "reactor" "hound" "glass" "survey" "hauler" "slab") ("dynamo" "reactor")
       "It never stops turning. Neither do I."
       "Wound down. That is a first.")
      ("ember" "Cinder" 3 "ring" :ember ("torch" "carbine" "sink" "bellows" "skater" "flicker" "brass") ("torch" "sink" "bellows" "radiator")
       "Come closer. It is cold out there."
       "You stayed out in the cold. Sensible. Unfriendly.")
-     ("drought" "Sere" 3 "flat" :noon ("pulse" "siphon" "pile" "battery" "brass" "lens") ("siphon" "pulse" "pile" "battery")
+     ("drought" "Sere" 3 "flat" :noon ("pulse" "siphon" "pile" "battery" "brass" "owl") ("siphon" "pulse" "pile" "battery")
       "First I take what you have. Then I use what I saved."
       "Metal again. Nobody carries a battery any more.")
      ("sprint" "Dash" 3 "yard" :dawn ("claw" "carbine" "kick" "flywheel" "strider" "foil" "brass") ("afterburner" "kick" "flywheel" "coil")
@@ -190,16 +190,16 @@ the left; the first thing for a shoulder goes on the left and the second on the 
      ("ghost" "Nil" 4 "grove" :night ("scatter" "lance" "shade" "skater" "flicker") ("shade")
       "You are looking at where I was. I like that in a rival."
       "Seen. How embarrassing.")
-     ("mirage" "Faye" 4 "flat" :noon ("carbine" "missile" "decoy" "hound") ("decoy" "lens")
+     ("mirage" "Faye" 4 "flat" :noon ("carbine" "missile" "decoy" "hound" "survey" "fins" "brass") ("decoy" "lens")
       "One of us is real. Take your time."
       "You picked the right one. Twice.")
      ("static" "Hiss" 4 "ring" :storm ("rail" "jammer" "missile" "lens" "treads" "dynamo") ("jammer")
       "Kssshhh. Sorry, were you trying to aim?"
       "You came close enough to hear me properly.")
-     ("vigil" "Wick" 4 "spine" :night ("rail" "longbow" "owl" "dish" "treads" "dynamo" "brass" "survey") ("owl" "dish")
+     ("vigil" "Wick" 4 "spine" :night ("brandt-rail" "carbine" "owl" "dish" "treads" "dynamo" "brass" "survey" "slab") ("owl" "dish")
       "I can see you from here. Can you see me from there?"
       "You came the long way round, in the dark.")
-     ("burrow" "Mole" 4 "grove" :fog ("scatter" "snare" "mines" "spider" "shade" "brass" "sorter" "survey") ("spider" "frost")
+     ("burrow" "Mole" 4 "grove" :fog ("scatter" "snare" "seeker" "spider" "shade" "brass" "survey" "flicker") ("spider" "frost")
       "Thirty-five metres is all the world there is."
       "Something came in from outside the world.")
      ("lantern" "Glim" 4 "ring" :night ("carbine" "seeker" "beacon" "shade" "skater" "hound" "flicker") ("beacon")
@@ -208,7 +208,7 @@ the left; the first thing for a shoulder goes on the left and the second on the 
      ("twitch" "Pip" 5 "flat" :noon ("carbine" "scatter" "quartz" "reflex" "skater" "flicker" "hound") ("quartz" "reflex")
       "Was that you? Was that a missile? I am ready. I think I am ready."
       "I did not even see that one. That is not fair.")
-     ("duet" "Ada and Bo" 5 "grove" :dusk ("auto" "carbine" "missile" "squire" "dice" "fins" "hound") ("page" "squire" "sentry")
+     ("duet" "Ada and Bo" 5 "grove" :dusk ("auto" "carbine" "missile" "squire" "survey" "fins" "hound") ("page" "squire" "sentry")
       "You walk, I shoot. No, you shoot. Fine, we both shoot."
       "I told you to dodge. I told YOU to dodge.")
      ("ponder" "Old Tam" 5 "ring" :dusk ("rail" "mortar" "abacus" "survey" "oracle" "dynamo" "treads" "slab") ("abacus" "slate")

@@ -10,6 +10,8 @@
 
 ; A slug to push them back, and something to follow them.
 (when (and (< (off-aim) 25) (< (heat) 80))
-  (fire right-arm))
+  (fire right-arm
+        (spot rival (course rival)
+              (/ (* (speed rival) (distance rival)) 69))))
 (when (and (< (off-aim) 30) (< (heat) 55))
   (fire left-shoulder))

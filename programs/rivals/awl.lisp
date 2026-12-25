@@ -2,6 +2,8 @@
 ; Shields are a kind of optimism.
 
 (define (near-missile) (< (or (distance missile) 99) 26))
+(define (lead)
+  (spot rival (course rival) (/ (* (speed rival) (distance rival)) 126)))
 
 ; Keep the thick side to them, at a distance where nothing hurries.
 (cond
@@ -19,4 +21,4 @@
   ((and (< (off-aim) 20) (< (distance rival) 28) (< (heat) 70))
    (fire left-arm)))
 (when (and (< (off-aim) 12) (< (heat) 75) (> (energy) 12))
-  (fire right-arm))
+  (fire right-arm (lead)))

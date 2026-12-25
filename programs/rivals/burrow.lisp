@@ -1,22 +1,25 @@
 ; BURROW, by Mole
 ; Thirty-five metres is all the world there is.
 
-(define (den) (beyond (least distance pillars) rival 4))
+(define (lead)
+  (spot rival (course rival) (/ (* (speed rival) (distance rival)) 70)))
 
-; Wait where nothing can be seen, and leave things on the doorstep.
+; Outside the world there is only where it was last. Go and look.
 (cond
-  ((not (seen? rival)) (move (den)))
-  ((> (distance rival) 14) (move (den)))
-  ((> (distance rival) 6) (move (+ (bearing rival) 25)))
+  ((not (seen? rival)) (move (+ (bearing rival) 20)))
+  ((> (distance rival) 9) (move (+ (bearing rival) 30)))
   (else (circle left)))
 
 (when (< (or (distance missile) 99) 8) (dodge left))
+(when (and (seen? rival) (> (distance rival) 12) (< (heat) 55))
+  (boost (+ (bearing rival) 20)))
 
-(when (< (heat) 50)
+; Things for the doorstep.
+(when (and (seen? rival) (< (heat) 60))
   (fire left-shoulder)
   (fire right-shoulder))
 
 ; Anything that comes into the world gets all of it.
-(when (and (seen? rival) (< (distance rival) 16) (< (off-aim) 28)
+(when (and (seen? rival) (< (distance rival) 18) (< (off-aim) 28)
            (< (heat) 85))
-  (fire right-arm))
+  (fire right-arm (lead)))
