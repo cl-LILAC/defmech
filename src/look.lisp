@@ -444,6 +444,10 @@
          (sight (aref (s:frame-seen frame) who)) (blind (and sight (not (s:sight-seen sight)) (not limp)))
          (pool (p:spec-energy (s:mech-spec m))) (starved (and (plusp pool) (< (* 8 (s:mech-energy m)) pool) (not limp)))
          (lit (and (not limp) (not (and starved (< (mod tick 9) 4)))))
+         ;; The one left standing lifts its guns, once the other has stopped moving.
+         (cheer (let ((end (s:fight-end (film-fight film))))
+                  (if (and (not dead) (> tick (+ end 12)) (zerop (s:mech-armor (aref (s:frame-mechs frame) (- 1 who)))))
+                      (ease (/ (- now end 12f0) 16f0)) 0f0)))
          (z (f (s:mech-z m))) (heading (radians (s:mech-heading m)))
          (crouch (cond (dead (* 860f0 sunk)) (down (* 330f0 sunk)) (dash 240f0) ((and (zerop z) (< burst 3)) 260f0)
                        ((< landed 9) (* 420f0 (expt (- 1f0 (/ landed 9f0)) 2))) (t 0f0)))
@@ -467,7 +471,7 @@
                              :roll (+ (* -1 lean across) (* jolt (sin off)) (if dead (* sunk (if (zerop who) 0.2f0 -0.24f0)) 0f0))))
            (torso (joint hips 0 0 240 :yaw twist)) (left (joint torso 0 -1130 560)) (right (joint torso 0 1130 560))
            ;; An empty hand hangs. A weapon points at what it would hit.
-           (arms (loop for sign in '(-1 1) for i in '(0 1) collect (joint torso (- (nth i kicks)) (* sign 1130) 560 :pitch (if (equal "hand" (nth i kit)) -0.25f0 rise)))))
+           (arms (loop for sign in '(-1 1) for i in '(0 1) collect (joint torso (- (nth i kicks)) (* sign 1130) 560 :pitch (+ (* cheer (if (= i 1) 1.05f0 0.5f0)) (if (equal "hand" (nth i kit)) -0.25f0 rise))))))
       (box s hips *vents* dark -430 430 -560 560 -260 260 :in-x 60 :in-y 120)
       ;; Chest, wide at the shoulders, with a cockpit block pushed forward.
       (cond ((equal plate "foil")       ; ribs, and little on them
@@ -926,6 +930,15 @@
             (loop for age from 0 to 24 by 3
                   do (puff s x y (+ z 200f0) (if (getf p :dead) 1900f0 1100f0) (+ age part (mod tick 3)) 28 (+ (* 3 (- (floor tick 3) (floor age 3))) who)
                            (if steam '(216 206 214) '(58 46 56))))))))
+    ;; Where each mech believes its rival is, when that is not where the rival is: a mark on the ground in its own colour.
+    (dotimes (who 2)
+      (let ((sight (aref (s:frame-seen frame) who)) (foe (aref (s:frame-mechs frame) (- 1 who))) (p (nth who parts)))
+        (when (and sight p (not (getf p :limp)) (plusp (s:mech-armor foe))
+                   (> (+ (abs (- (s:sight-x sight) (s:mech-x foe))) (abs (- (s:sight-y sight) (s:mech-y foe)))) 1800))
+          (destructuring-bind (r g b) (side-eye (getf p :side))
+            (let ((x (f (s:sight-x sight))) (y (f (s:sight-y sight))) (k (if (s:sight-seen sight) 0.7f0 (+ 0.3f0 (* 0.2f0 (sin (* 0.4f0 (+ tick part))))))))
+              (flat s *shade* x y 1500f0 1500f0 (* 0.05f0 (+ tick part)) 30f0 (* k r) (* k g) (* k b) :mode :add :bias 45000)
+              (streak s *ribbon* x y 60f0 x y 1700f0 120f0 30f0 (* k r) (* k g) (* k b)))))))
     ;; A mech close to shutting down glows.
     (loop for p in parts do
       (let ((k (/ (- (getf p :heat) 0.7f0) 0.3f0)))

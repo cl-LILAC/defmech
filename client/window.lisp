@@ -620,6 +620,11 @@
                (put v c (+ bx 14) (+ by 12) +gold+ (format nil "~a IS BEATEN~:[~;, AND SO ARE ALL THE OTHERS~]" (la:rival-name entry) (= (length (b:bench-beaten b)) (length la:+rivals+))))
                (put v c (+ bx 14) (+ by 34) +theirs+ (fit v (format nil "~a: \"~a\"" (la:rival-pilot entry) (la:rival-yields entry)) (- wide 28)))
                (put v c (+ bx 14) (+ by 58) +dim+ "You take") (loop for l in lines for i from 0 do (put v c (+ bx 14 (* 9 cell)) (+ by 58 (* i +line+)) +ink+ l))
+               ;; The fourth win in a group opens the next.
+               (let* ((group (la:rival-group entry)) (won (count-if (lambda (r) (and (= group (la:rival-group r)) (b:beaten-p b (la:rival-id r)))) la:+rivals+)))
+                 (when (and (= won 4) (< (1+ group) (length la:+groups+)))
+                   (let ((text (format nil "~a is open." (nth (1+ group) la:+groups+))))
+                     (put v c (- (+ bx wide) 14 (* cell (length text))) (+ by 12) +mint+ text))))
                ;; The camera must not take these clicks, so they go in front of it.
                (let ((next (button v c (+ bx 14) (- (+ by tall) 34) "See the parts" (lambda () (setf (looking v) (first (b:bench-prizes b)) (fresh v) (copy-list (b:bench-prizes b))) (b:prizes-seen b) (enter v :garage)))))
                  (button v c next (- (+ by tall) 34) (if (= (length (b:bench-beaten b)) (length la:+rivals+)) "And now?" "Next rival") (lambda () (b:prizes-seen b) (enter v :rivals))))))
