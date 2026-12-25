@@ -227,8 +227,11 @@
         (dotimes (who 2)
           (let* ((a (aref (s:frame-mechs old) who)) (b (aref (s:frame-mechs frame) who))
                  (moved (sqrt (f (+ (expt (- (s:mech-x a) (s:mech-x b)) 2) (expt (- (s:mech-y a) (s:mech-y b)) 2))))))
+            ;; Feet move when the mech walks, and when it turns where it stands.
             (setf (aref (aref (film-phase film) who) i)
-                  (mod (+ (aref (aref (film-phase film) who) (1- i)) (* moved (/ +tau+ 5600f0))) +tau+))
+                  (mod (+ (aref (aref (film-phase film) who) (1- i)) (* moved (/ +tau+ 5600f0))
+                          (if (< moved 60f0) (* (abs (s:turn-between (s:mech-heading a) (s:mech-heading b))) (/ +pi+ 700f0)) 0f0))
+                       +tau+))
             (dolist (lane (list (film-hurt film) (film-burst film) (film-landed film)))
               (setf (aref (aref lane who) i) (min 999 (1+ (aref (aref lane who) (1- i))))))
             (loop for lane across (aref (film-shots film) who) do (setf (aref lane i) (min 999 (1+ (aref lane (1- i))))))
@@ -433,7 +436,14 @@
          (glow (if limp '(40 36 44) (side-flame side)))
          (vx (f (s:mech-vx m))) (vy (f (s:mech-vy m))) (speed (sqrt (+ (* vx vx) (* vy vy))))
          (dx (if (> speed 1) (/ vx speed) 1f0)) (dy (if (> speed 1) (/ vy speed) 0f0))
-         (dash (plusp (s:mech-dash m))) (amount (cond (wrecked 0.12f0) (dash 0.25f0) (t (min 1f0 (/ speed 330f0)))))
+         (dash (plusp (s:mech-dash m)))
+         (spin (abs (s:turn-between (s:mech-heading m) (s:mech-heading (aref (s:frame-mechs (film-at film (1+ tick))) who)))))
+         (amount (cond (wrecked 0.12f0) (dash 0.25f0) (t (max (min 1f0 (/ speed 330f0)) (if (and (> spin 3) (not limp)) 0.3f0 0f0)))))
+         ;; Standing still is not standing dead: it breathes, and looks about for a rival it has lost.
+         (now (+ tick part)) (idle (if (or limp (> amount 0.2f0)) 0f0 (* 16f0 (sin (+ (* 0.11f0 now) (* 2f0 who))))))
+         (sight (aref (s:frame-seen frame) who)) (blind (and sight (not (s:sight-seen sight)) (not limp)))
+         (pool (p:spec-energy (s:mech-spec m))) (starved (and (plusp pool) (< (* 8 (s:mech-energy m)) pool) (not limp)))
+         (lit (and (not limp) (not (and starved (< (mod tick 9) 4)))))
          (z (f (s:mech-z m))) (heading (radians (s:mech-heading m)))
          (crouch (cond (dead (* 860f0 sunk)) (down (* 330f0 sunk)) (dash 240f0) ((and (zerop z) (< burst 3)) 260f0)
                        ((< landed 9) (* 420f0 (expt (- 1f0 (/ landed 9f0)) 2))) (t 0f0)))
@@ -452,7 +462,7 @@
     (cond ((equal own-legs "crab") (draw-crab s base side phase (max amount 0.05f0) dx dy crouch))
           ((equal legs "treads") (draw-treads s base side phase crouch (equal own-legs "hauler")))
           (t (draw-leg s base side -1 phase amount dx dy 0f0 crouch own-legs) (draw-leg s base side 1 phase amount dx dy 0f0 crouch own-legs)))
-    (let* ((bob (* 70f0 amount (abs (sin phase))))
+    (let* ((bob (+ idle (* 70f0 amount (abs (sin phase)))))
            (hips (joint base 0 0 (- (+ 1500 bob) crouch) :pitch (- (* -1 lean ahead) (cond (dead (* 0.72f0 sunk)) (down (* 0.3f0 sunk)) (t 0f0)) (- (* jolt (cos off))))
                              :roll (+ (* -1 lean across) (* jolt (sin off)) (if dead (* sunk (if (zerop who) 0.2f0 -0.24f0)) 0f0))))
            (torso (joint hips 0 0 240 :yaw twist)) (left (joint torso 0 -1130 560)) (right (joint torso 0 1130 560))
@@ -512,9 +522,9 @@
       (loop for nil in (and built (p:build-chips built)) for i from 0
             do (box s torso *plain* (if limp '(40 36 44) (side-eye side)) 940 965 (- (* i 120) 260) (- (* i 120) 200) 220 280 :bright (not limp)))
       ;; Head
-      (let ((head (joint torso 160 0 880 :pitch (* 0.6f0 rise))))
+      (let ((head (joint torso 160 0 880 :pitch (* 0.6f0 rise) :yaw (if blind (* 0.75f0 (sin (* 0.17f0 now))) 0f0))))
         (box s head *plate* trim -300 330 -240 240 0 330 :in-x 90 :in-y 60)
-        (box s head *plain* (if limp '(40 36 44) (side-eye side)) 300 350 -190 190 110 200 :bright (not limp))
+        (box s head *plain* (if lit (side-eye side) '(40 36 44)) 300 350 -190 190 110 200 :bright lit)
         (cond ((equal radar "oracle")
                (dotimes (i 8)
                  (flet ((ring (k) (let ((a (* k (/ +tau+ 8f0)))) (multiple-value-list (at head (- (* 620f0 (cos a)) 60f0) (* 620f0 (sin a)) (+ 430f0 (* -120f0 (cos a))))))))
@@ -686,7 +696,7 @@
             :left (multiple-value-list (at torso -1240f0 -330f0 60f0)) :right (multiple-value-list (at torso -1240f0 330f0 60f0))
             :back (list (- (aref torso 3)) (- (aref torso 4))) :chest (multiple-value-list (at torso 0f0 0f0 500f0))
             :fired fired :dash dash :rising (and (not dead) (plusp z) (plusp (s:mech-vz m))) :limp limp :dead dead :side side
-            :armor (s:mech-armor m)))))
+            :armor (s:mech-armor m) :heat (/ (f (s:mech-heat m)) 1000f0) :main (side-main side)))))
 
 ;;; The place
 (defparameter *skyline*
@@ -916,6 +926,24 @@
             (loop for age from 0 to 24 by 3
                   do (puff s x y (+ z 200f0) (if (getf p :dead) 1900f0 1100f0) (+ age part (mod tick 3)) 28 (+ (* 3 (- (floor tick 3) (floor age 3))) who)
                            (if steam '(216 206 214) '(58 46 56))))))))
+    ;; A mech close to shutting down glows.
+    (loop for p in parts do
+      (let ((k (/ (- (getf p :heat) 0.7f0) 0.3f0)))
+        (when (and (plusp k) (not (getf p :limp)))
+          (destructuring-bind (x y z) (getf p :chest)
+            (sprite s *glow* x y z (* 3000f0 (min 1f0 k)) (* 255f0 (min 1f0 k)) (* 96f0 (min 1f0 k)) (* 30f0 (min 1f0 k)))))))
+    ;; What is shot off flies off, turning, and bounces once.
+    (loop for back from 0 to 34 for past = (- tick back) while (>= past 0) for age = (+ back part) do
+      (dolist (e (s:frame-events (film-at film past)))
+        (when (and (eq :lost (s:event-kind e)) (member (s:event-place e) '(0 1 2 3)))
+          (let* ((who (s:event-who e)) (m (aref (s:frame-mechs (film-at film past)) who)) (h (radians (s:mech-heading m)))
+                 (sign (if (evenp (s:event-place e)) -1f0 1f0)) (out (+ 1200f0 (* age (+ 150f0 (* 90f0 (unit past 41)))))) (along (* age (- (* 120f0 (unit past 42)) 90f0)))
+                 (x (+ (s:mech-x m) (- (* along (cos h)) (* sign out (sin h))))) (y (+ (s:mech-y m) (* along (sin h)) (* sign out (cos h))))
+                 (up (+ 2000f0 (s:mech-z m) (* age 150f0) (* -11f0 age age)))
+                 (z (if (plusp up) up (max 120f0 (- (* 60f0 (- age 22f0)) (* 6f0 (expt (- age 22f0) 2)))))))
+            (box s (joint (frame x y z (+ h (* 0.3f0 age))) 0 0 0 :pitch (* 0.45f0 age) :roll (* 0.2f0 age))
+                 *plate* (mapcar (lambda (c) (round (* 0.8 c))) (getf (nth who parts) :main)) -420 420 -220 220 -200 200 :in-x 60 :in-y 40)
+            (when (and (< 1 age 20) (evenp (floor age))) (puff s x y z 700f0 (* 0.5f0 age) 12 (+ past who) '(80 70 78)))))))
     ;; A mech near its end throws sparks now and then.
     (loop for p in parts for who from 0 do
       (when (and (< (getf p :armor) 25) (not (getf p :dead)))
