@@ -4,7 +4,7 @@
                                (:p :defmech.parts) (:la :defmech.ladder) (:sp :defmech.space))
   (:export :bench :make-bench :open-bench :bench-text :bench-caret :bench-program :bench-problem
            :bench-problem-at :bench-fight :bench-tick :bench-seed :bench-beaten :bench-rival-text
-           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :+rounds+ :best-of :bench-entry
+           :bench-score :bench-joined :bench-build :bench-prizes :bench-prized :prizes-seen :bench-quiet :bench-losses :rounds-won :rounds-needed :best-of :bench-entry
            :bench-owned :rival-id :rival-name :beaten-p :open-p :choose :refit :buildable-p :winning-program :use-winner
            :edit :undo :redo :fight :fight-on :new-start :try-many :seek :next-hit :stale-p :rebuilt-p :start-over
            :now :explain :report :save :read-text :modernise))
@@ -21,7 +21,7 @@
   prizes prized                         ; parts won and not yet shown to the player, and who from
   rival (rival-text "") fight (tick 0 :type fixnum) (seed 0 :type fixnum)
   joined                                ; tick where a revised program took over
-  (beaten '()) score directory)         ; BEATEN holds the ids of rivals
+  (beaten '()) score scored directory)  ; SCORED outlives a change of program, to compare with. BEATEN holds the ids of rivals
 
 (defun read-text (path)
   (with-open-file (in path :external-format :utf-8)
@@ -111,7 +111,7 @@
 (defun choose (bench id)
   "Face the rival ID. The program and the build stay as they are."
   (let ((text (read-text (merge-pathnames (format nil "~a.lisp" id) (bench-programs bench)))) (entry (la:find-rival id)))
-    (setf (bench-entry bench) entry (bench-rival-text bench) text (bench-rival bench) (l:parse text) (bench-score bench) nil (bench-seed bench) 0 (bench-losses bench) 0 (bench-round bench) nil)))
+    (setf (bench-entry bench) entry (bench-rival-text bench) text (bench-rival bench) (l:parse text) (bench-score bench) nil (bench-scored bench) nil (bench-seed bench) 0 (bench-losses bench) 0 (bench-round bench) nil)))
 (defun open-bench (&key starter programs directory)
   "STARTER is program text and PROGRAMS the directory of the rivals'. DIRECTORY holds the
 player's save, or NIL to keep nothing."
@@ -171,7 +171,8 @@ player's save, or NIL to keep nothing."
   "Go back to the program and parts that beat this rival."
   (multiple-value-bind (text build) (winning-program bench)
     (when text (setf (bench-build bench) build) (edit bench text 0) (check-text bench) t)))
-(defconstant +rounds+ 2 "Starts one program has to win in a row to beat a rival. One could be luck.")
+(defparameter +rounds+ #(2 2 3 4) "Starts one program has to win in a row to beat a rival, for each group. Fewer could be luck.")
+(defun rounds-needed (bench) (aref +rounds+ (la:rival-group (bench-entry bench))))
 (defun rounds-won (bench) (length (third (bench-round bench))))
 (defun count-round (bench fight)
   "Note the result of a whole FIGHT. True if the rival gives in."
@@ -180,7 +181,7 @@ player's save, or NIL to keep nothing."
       (setf (bench-round bench)
             (and (eql 0 (s:fight-winner fight))
                  (list now (bench-build bench) (if (and (equal text now) (equal build (bench-build bench))) (adjoin (bench-seed bench) starts) (list (bench-seed bench))))))
-      (>= (rounds-won bench) +rounds+))))
+      (>= (rounds-won bench) (rounds-needed bench)))))
 (defun finish (bench fight)
   (setf (bench-fight bench) fight)
   ;; A win joined halfway is practice. Whole fights earn the rival's program and parts.
@@ -212,14 +213,15 @@ player's save, or NIL to keep nothing."
   (when (ready-p bench) (incf (bench-seed bench)) (fight bench)))
 (defun best-of (bench id) "The most of 100 starts the player ever won against the rival ID, or NIL." (cdr (assoc id (bench-best bench) :test #'string=)))
 (defun try-many (bench)
-  "Fight from 100 other starts and remember (wins losses draws)."
+  "Fight from 100 other starts and remember (wins losses draws armor-left)."
   (when (ready-p bench)
     (let ((score (multiple-value-list (s:series (bench-program bench) (bench-rival bench) 100 :from 1000 :specs (specs bench) :pillars (pillars bench)))) (id (rival-id bench)))
       (when (> (first score) (or (best-of bench id) 0))
         (setf (bench-best bench) (acons id (first score) (remove id (bench-best bench) :key #'car :test #'string=)))
         (save bench))
-      ;; The fourth number is the wins of the try before this one, to compare with.
-      (setf (bench-score bench) (append score (and (bench-score bench) (list (first (bench-score bench)))))))))
+      ;; After these come the wins and the armor of the try before this one, to compare with.
+      (setf (bench-score bench) (append score (bench-scored bench)) (bench-scored bench) (list (first score) (fourth score)))
+      (bench-score bench))))
 
 (defun now (bench) (s:frame-at (bench-fight bench) (bench-tick bench)))
 (defun seek (bench tick)
@@ -302,7 +304,7 @@ player's save, or NIL to keep nothing."
             (list (when (plusp stalled) (format nil "Your program ran out of steps on ~d tick~:p, in ~a." stalled (let ((text (l:node-text stall))) (if (> (length text) 40) (concatenate 'string (subseq text 0 37) "...") text))))
                   (if (zerop shots) "You never fired." (format nil "~d of your ~d shots hit~@[ for ~d armor~]~:[.~;, fired from about ~d m away.~]" landed shots (and (plusp dealt) dealt) (and (plusp volleys) (< landed (* 0.6 shots))) (and (plusp volleys) (round reach volleys))))
                   (when (and (plusp volleys) (< landed (* 0.4 shots)) (>= (round drift volleys) 4) (not (eql 0 (s:fight-winner fight))))
-                    (format nil "Your rival was crossing your line of fire at ~d m a second, so the shells passed behind it. Get closer, move along with it, or aim ahead of it with spot." (round drift volleys)))
+                    (format nil "Your rival was crossing your line of fire at ~d m a second, so the shells passed behind it. Get closer, move along with it, or aim about ~d m ahead of it with spot." (round drift volleys) (max 1 (round (* (/ drift volleys) (/ reach volleys)) 81))))
                   (when (plusp covered) (format nil "~d hit a pillar instead." covered))
                   (format nil "You were hit ~d time~:p~[~:;, ~:*~d from behind~]." hurt behind)
                   (when (plusp shells)

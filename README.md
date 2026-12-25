@@ -19,7 +19,7 @@ That is your first program. It loses. A small change is enough to win, and
 there is more than one that works.
 
 Twelve rivals wait, each with its own mech, arena and way of fighting. Win from
-two starts in a row with the same program and you get to read its program and
+two starts in a row with the same program (three or four further down) and you get to read its program and
 take some of its parts. Beating two of a group opens the next.
 
 ## Play

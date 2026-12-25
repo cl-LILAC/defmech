@@ -335,8 +335,10 @@
     (carry-on frames (vector ours (aref (fight-programs fight) 1)) (fight-seed fight))))
 
 (defun series (ours theirs count &key (from 0) (specs (list +plain+ +plain+)) (pillars +pillars+))
-  "Wins, losses and draws over COUNT different starts."
-  (let ((wins 0) (losses 0) (draws 0))
+  "Wins, losses and draws over COUNT different starts, and the armor the rival had left on average."
+  (let ((wins 0) (losses 0) (draws 0) (left 0))
     (loop for seed from from below (+ from count)
-          do (case (fight-winner (play ours theirs seed :specs specs :pillars pillars)) (0 (incf wins)) (1 (incf losses)) (t (incf draws))))
-    (values wins losses draws)))
+          for fight = (play ours theirs seed :specs specs :pillars pillars)
+          do (case (fight-winner fight) (0 (incf wins)) (1 (incf losses)) (t (incf draws)))
+             (incf left (mech-armor (aref (frame-mechs (frame-at fight (fight-end fight))) 1))))
+    (values wins losses draws (round left (max 1 count)))))

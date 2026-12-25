@@ -8,7 +8,7 @@ each one. After changing a number, run `tools/bench answers` and
 
 | Call | Why | To undo |
 |---|---|---|
-| A rival is beaten by winning two starts in a row | One win was often luck | `+rounds+` in `src/session.lisp` |
+| A rival is beaten by winning 2 starts in a row, 3 in the towers and 4 in the cellar | A test player beat EVAL with a program that wins 13 of 100, by trying new starts | `+rounds+` in `src/session.lisp` |
 | 90 of 100 starts is "mastered" | A reason to improve a program that already wins | the `90`s in `client/rooms.lisp` |
 | After two losses the rival gives a hint | Beginners were stuck without knowing why | `+hints+` in `src/ladder.lisp`, shown by `draw-words` |
 | Beating two of three opens the next group | One rival you cannot beat never stops you | `open-p` in `src/ladder.lisp` |

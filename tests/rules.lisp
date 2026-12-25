@@ -297,6 +297,7 @@
 (flet ((said (text) (handler-case (progn (l:parse text) nil) (l:pilot-error (e) (l:pilot-error-text e)))))
   (check (string= "ready? needs 1 input, like (ready? boosters)." (said "(ready?)")))
   (check (search "like (distance rival)." (said "(distance)")))
+  (check (search "whole numbers" (said "(when (< (heat) 0.5) (fire))")))
   (loop for (word . rest) in l:+vocabulary+ for least = (third rest)
         when (and least (plusp least) (not (member word '("macro" "state" "define") :test #'string=))) do (check (search (format nil "(~a " word) (said (format nil "(~a)" word))))))
 (dolist (r la:+rivals+) (check (<= 20 (length (la:rival-hint r)) 100)))
@@ -330,7 +331,7 @@
       (b:seek b 40) (b:fight-on b) (check (eql 40 (b:bench-joined b))) (check (not (b:beaten-p b)))
       (b:new-start b) (check (not (b:beaten-p b))) (b:fight b) (check (<= (b:rounds-won b) 1)) (loop until (b:beaten-p b) repeat 15 do (b:new-start b))
       (check (b:beaten-p b)) (check (null (set-exclusive-or '("skater" "survey") (b:bench-prizes b) :test #'string=)))
-      (check (= 100 (reduce #'+ (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
+      (check (= 100 (reduce #'+ (subseq (b:try-many b) 0 3)))) (check (= 4 (length (b:bench-score b)))) (b:edit b (format nil "~a " (b:bench-text b)) 0) (check (= 6 (length (b:try-many b)))) (check (= (b:best-of b "orbit") (first (b:bench-score b))))
       ;; A new part, a new word, and what happens when it goes.
       (check (null (b:rebuilt-p b))) (b:refit b "skater") (check (b:rebuilt-p b)) (check (null (b:fight-on b))) (check (b:fight b)) (check (b:bench-prizes b)) (b:prizes-seen b) (check (null (b:bench-prizes b)))
       (b:edit b "(move (spot rival back 8)) (fire)" 0) (check (b:bench-problem b)) (b:refit b "survey") (check (null (b:bench-problem b)))
