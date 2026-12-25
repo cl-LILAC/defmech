@@ -2,6 +2,11 @@
 ; I try a way of fighting. If it hurts, I try the next one.
 ; I keep notes.
 
+; Whoever goes round and round has already told me.
+(define (ahead-of-it)
+  (spot rival (course rival)
+        (/ (* (min 11 (speed rival)) (distance rival)) 81)))
+
 (define (ring side)  (lambda () (circle side)))
 (define (stand-off)
   (move (+ (bearing rival) (if (< (distance rival) 26) 135 50))))
@@ -31,4 +36,4 @@
 
 (when (and (clear? rival) (< (off-aim) 25))
   (when (< (heat) 65) (launch))
-  (when (< (heat) 75) (fire)))
+  (when (< (heat) 75) (fire cannon (ahead-of-it))))

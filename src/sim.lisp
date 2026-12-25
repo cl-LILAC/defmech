@@ -118,7 +118,7 @@
     (when (and move (thing-p (l:order-toward move))) (setf speed (min speed (floor (away (l:order-toward move) me) 6))))
     (when (plusp (mech-dash me))
       (decf (mech-dash me))
-      (setf speed 1150 angle (mech-dash-angle me)))
+      (setf speed (floor (* 1150 (p:spec-speed (mech-spec me))) 100) angle (mech-dash-angle me)))
     (let* ((wx (floor (* speed (cosine angle)) +unit+)) (wy (floor (* speed (sine angle)) +unit+))
            (grip (cond ((plusp (mech-dash me)) 500) ((plusp (mech-z me)) (p:spec-glide spec)) (t +accel+))))
       (incf (mech-vx me) (clamp (- wx (mech-vx me)) grip))

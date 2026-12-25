@@ -62,22 +62,22 @@
      ("furnace" "Ruk" 1 "gate" :ember ("slab" "fins" "brass") ("slab" "fins" "flush")
       "You will melt before I do."
       "Hm. Warm in here.")
-     ("parallax" "Odile" 2 "spine" :noon ("rail" "brass" "memory" "survey") ("rail" "memory")
+     ("parallax" "Odile" 2 "spine" :noon ("rail" "brass" "memory" "survey" "slab") ("rail" "memory")
       "I do not aim at you. I aim at where you will be."
       "You were not where you were going to be.")
-     ("hive" "Juniper" 2 "yard" :dawn ("swarm" "glass" "sorter" "hound" "skater") ("swarm" "glass" "foil")
+     ("hive" "Juniper" 2 "yard" :dawn ("swarm" "glass" "sorter" "survey" "oracle") ("swarm" "glass" "foil")
       "One is a gift. Four is a conversation."
       "You counted. Nobody counts.")
-     ("anvil" "Marl" 2 "flat" :storm ("treads" "turtle" "missile" "fins" "brass" "macro") ("treads" "turtle" "macro")
+     ("anvil" "Marl" 2 "flat" :storm ("treads" "turtle" "missile" "fins" "brass" "macro" "survey" "oracle") ("treads" "turtle" "macro")
       "Walk around me. Go on. See if there is a soft side."
       "There was no soft side. You just kept hitting.")
-     ("magpie" "Pim" 3 "grove" :dusk ("mines" "brass" "dice" "memory" "skater" "auto" "flicker") ("mines" "dice")
+     ("magpie" "Pim" 3 "grove" :dusk ("mines" "glass" "dice" "memory" "survey" "flicker" "oracle" "fins") ("mines" "dice")
       "Mind your step! No, not that one."
       "Now who is going to pick all these up?")
-     ("echo" "Ash" 3 "ring" :night ("oracle" "glass" "memory" "sorter" "survey" "missile" "flush" "skater") ("oracle")
+     ("echo" "Ash" 3 "ring" :night ("oracle" "glass" "memory" "sorter" "survey" "missile" "flush" "turtle") ("oracle")
       "Do that again. I was not ready. Now I am."
       "I remember every one of them. I will remember this one too.")
-     ("eval" "nobody" 3 "spine" :void ("obsidian" "macro" "memory" "sorter" "survey" "dice" "oracle" "flush" "rail" "swarm" "treads") ("obsidian")
+     ("eval" "nobody" 3 "spine" :void ("obsidian" "macro" "memory" "sorter" "survey" "dice" "oracle" "flush" "rail" "swarm" "treads" "slab") ("obsidian")
       "NO PILOT FOUND. EVALUATING."
       "=> NIL"))))
 (defun find-rival (id) (find id +rivals+ :key #'rival-id :test #'string=))

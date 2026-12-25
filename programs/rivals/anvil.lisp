@@ -4,12 +4,17 @@
 (macro (steady limit order)
   (when (and (< (off-aim) 28) (< (heat) limit)) order))
 
+; A burst ends before the shell arrives. Only walking counts.
+(define (where-it-goes)
+  (spot rival (course rival)
+        (/ (* (min 11 (speed rival)) (distance rival)) 81)))
+
 (cond
-  ((> (distance rival) 18) (advance))
-  ((< (distance rival) 10) (retreat))
+  ((> (distance rival) 26) (move (+ (bearing rival) 40)))
+  ((< (distance rival) 14) (move (+ (bearing rival) 140)))
   (else (circle left)))
 
-(steady 90 (fire))
+(steady 90 (fire cannon (where-it-goes)))
 (steady 70 (launch))
 
 ; Nobody leans on me for long.

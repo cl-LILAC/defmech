@@ -1,5 +1,5 @@
-;; parts: hound missile skater brass fins
-(circle right)
-(when (and missile (< (distance missile) 14)) (jump))
-(if missile (fire cannon missile) (when (and (< (off-aim) 25) (< (heat) 70)) (fire)))
-(when (< (heat) 70) (launch))
+;; parts: skater scatter comet flush brass sorter
+; It aims where you will be if you go round. So go straight in and back out, with the scatter cannon.
+(if (> (distance rival) 14) (advance) (move (+ (bearing rival) -140)))
+(when (> (heat) 75) (vent))
+(when (and (< (off-aim) 25) (< (distance rival) 18) (< (heat) 90)) (fire))

@@ -3,16 +3,19 @@
 
 (define (near? m) (< (distance m) 9))
 
-(define danger (find near? missiles))
+; It is easy to sting a thing that goes round and round.
+(define (ahead-of-it)
+  (spot rival (course rival)
+        (/ (* (min 11 (speed rival)) (distance rival)) 81)))
 
 (cond
-  ((> (distance rival) 34) (advance))
+  ((> (distance rival) 34) (move (+ (bearing rival) 40)))
   ((< (distance rival) 16) (move (+ (bearing rival) 130)))
   (else (circle left)))
 
-(when danger (dodge right))
+(when (find near? missiles) (dodge right))
 
 (when (and (< (off-aim) 28) (< (heat) 60)) (launch))
 
-(when (and (< (off-aim) 25) (< (heat) 55))
-  (fire))
+(when (and (< (off-aim) 25) (< (heat) 65))
+  (fire cannon (ahead-of-it)))
