@@ -299,6 +299,10 @@
 (dolist (r la:+rivals+)
   (let ((f (s:play (l:parse "(fire) (circle right)") (l:parse "(advance) (fire)") 2 :specs (list (p:spec-of (p:fit p:+basic+ "scatter")) (p:spec-of (la:rival-build r))))))
     (let ((text (first (b:report f)))) (check (<= (parse-integer text :junk-allowed t) (parse-integer text :start (+ 8 (search "of your " text)) :junk-allowed t))))))
+;;; Losing to a short gun says how short it is.
+(let* ((build (la:rival-build (la:find-rival "hammer")))
+       (f (s:play (l:parse "(advance) (when (< (heat) 70) (fire))") (l:parse "(advance) (fire)") 5 :specs (list (p:spec-of p:+basic+) (p:spec-of build)))))
+  (check (find-if (lambda (line) (search "They only reach 19 m, and yours reach 121." line)) (b:report f))))
 ;;; Bench
 (let* ((dir (merge-pathnames "build/test-save/" (uiop:getcwd))) (programs (merge-pathnames "programs/rivals/" (uiop:getcwd))))
   (flet ((fresh () (uiop:delete-directory-tree dir :validate t :if-does-not-exist :ignore))
@@ -307,7 +311,7 @@
     (fresh)
     (let ((b (open* (file "first-steps"))))
       (check (eql 1 (s:fight-winner (b:bench-fight b)))) (check (not (b:beaten-p b))) (check (equal p:+basic+ (b:bench-build b)))
-      (check (<= 2 (length (b:report (b:bench-fight b))) 7))
+      (check (<= 2 (length (b:report (b:bench-fight b))) 8))
       (check (b:next-hit b 1)) (check (plusp (b:bench-tick b)))
       (b:edit b "(oops" 5) (check (b:bench-problem b)) (check (null (b:fight b))) (check (b:stale-p b))
       (b:undo b) (check (null (b:bench-problem b))) (b:redo b) (check (b:bench-problem b)) (b:undo b)
