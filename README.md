@@ -78,6 +78,18 @@ nothing. What is shot off stops working, wrecked legs only crawl, and the fight 
 when the body is gone. With the scope chip a program can aim: `(fire right-arm (part
 rival legs))`. When time runs out, whoever was hurt less wins.
 
+Energy is one pool. The generator fills it, and every radar and computer you fit
+slows that down. Bursts, vents, missiles and beams take some, and do not happen
+without it; guns that throw metal take none. A program can ask with `(energy)`.
+
+A radar has a range and a width, and reads far things a little wrong. A rival it
+has lost stays where it was last seen. Jammers, decoys and shade plate make that
+worse for the other side. `(seen? rival)` asks.
+
+A computer thinks 6 to 30 times a second and keeps only so many values. A second
+computer runs `(second ...)` every tick beside the first. A reflex chip runs
+`(on hit ...)` the moment something happens.
+
 Parts decide more than numbers: they decide which
 words your program knows. The hound radar brings `missile`, the bat radar brings
 `pillar` and `clear?`, the survey chip brings `spot`. The manual greys out what

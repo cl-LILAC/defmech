@@ -10,7 +10,7 @@
            :run :value :orders :orders-move :orders-turn :orders-boost :orders-fire :orders-vent
            :orders-list :orders-steps :orders-stalled :orders-puzzle
            :order :order-op :order-node :order-chain :order-toward
-           :+budget+ :+vocabulary+ :+things+ :word-kind :word-part :definition :needs :program-names :program-states
+           :+budget+ :+vocabulary+ :+things+ :word-kind :word-part :definition :needs :program-names :program-states :+events+ :merge-orders :blocks-p
            :*usage* :node-text :node-of-p :trace-of :shown-node :reasons :show))
 (in-package :defmech.lang)
 
@@ -29,7 +29,7 @@
     ("mine" :thing "radar") ("mines" :thing "radar")
     ("distance" :measure "radar" 1 2) ("bearing" :measure "radar" 1 2) ("height" :measure "radar" 0 1)
     ("speed" :measure "radar" 0 1) ("course" :measure "radar" 0 1) ("clear?" :measure "radar" 1 2)
-    ("heat" :measure "core" 0 1) ("armor" :measure "core" 0 1) ("ready?" :measure "core" 1 1)
+    ("heat" :measure "core" 0 1) ("armor" :measure "core" 0 1) ("energy" :measure "core" 0 1) ("ready?" :measure "core" 1 1) ("seen?" :measure "core" 1 1)
     ("vent" :order "cooler" 0 0) ("cooler" :thing "cooler")
     ("move" :order "legs" 1 1) ("turn" :order "legs" 1 1)
     ("ahead" :side "legs") ("left" :side "legs") ("right" :side "legs") ("back" :side "legs")
@@ -44,6 +44,7 @@
     ("define" :form "computer" 2 nil) ("lambda" :form "computer" 2 nil)
     ("let" :form "computer" 2 nil) ("let*" :form "computer" 2 nil)
     ("state" :form "computer" 2 2) ("set" :form "computer" 2 2) ("macro" :form "computer" 2 2)
+    ("second" :form "computer" 1 nil) ("on" :form "computer" 2 nil)
     ("clock" :measure "computer" 0 0) ("roll" :measure "computer" 1 1)
     ("<" :sum "computer" 2 nil) (">" :sum "computer" 2 nil) ("<=" :sum "computer" 2 nil) (">=" :sum "computer" 2 nil)
     ("=" :sum "computer" 2 2)
@@ -56,6 +57,7 @@
 (defun word-kind (word) (second (entry word)))
 (defun word-part (word) (third (entry word)))
 (defun op-of (word) (intern (string-upcase word) :keyword)) ; only ever a word from the table
+(defparameter +events+ '(:hit :launch :loss) "What a reflex can wait for: being hit, a rival's missile or bomb leaving, losing a limb.")
 (defparameter +sides+ '(("ahead" . 0) ("left" . -90) ("right" . 90) ("back" . 180) ("up" . :up)))
 
 (define-condition pilot-error (error)
@@ -227,7 +229,7 @@ this mech cannot use it, or NIL."
              (case (node-op n) (:do (check-orders args scope)) ((:when :unless) (check-orders (rest args) scope)))
              (case (node-op n)
                (:cond (setf (node-args n) (map 'simple-vector (lambda (r) (clause r n scope)) args)) n)
-               ((:define :state :macro) (fail (raw-start raw) "~a belongs at the top of the program.~:[~; Use let in here.~]" word (eq :define (node-op n))))
+               ((:define :state :macro :second :on) (fail (raw-start raw) "~a belongs at the top of the program.~:[~; Use let in here.~]" word (eq :define (node-op n))))
                (:set
                 (let* ((name (raw-word (first args))) (at (and name (not (local name scope)) (global name))))
                   (unless (and (integerp at) (member at states))
@@ -345,6 +347,19 @@ this mech cannot use it, or NIL."
                                ((equalp "macro" head) nil)
                                ((equalp "state" head)
                                 (children (new :state (global (raw-word (second (second raw)))) raw nil) (list (third (second raw))) '()))
+                               ;; What the second computer runs, and what a reflex does when something happens.
+                               ((equalp "second" head)
+                                (allow "second" (raw-start raw))
+                                (check-count (raw-start raw) "second" (length (rest (second raw))) 1 nil)
+                                (check-orders (rest (second raw)) '())
+                                (children (new :block :second raw nil) (rest (second raw)) '()))
+                               ((equalp "on" head)
+                                (allow "on" (raw-start raw))
+                                (check-count (raw-start raw) "on" (length (rest (second raw))) 2 nil)
+                                (let* ((what (second (second raw))) (event (find (raw-word what) +events+ :test #'string-equal)))
+                                  (unless event (fail (raw-start what) "on needs something that can happen: ~{~(~a~)~^, ~}." +events+))
+                                  (check-orders (cddr (second raw)) '())
+                                  (children (new :block event raw nil) (cddr (second raw)) '())))
                                ((null word) (expr raw nil '()))
                                (t
                                  (let ((value (global word)) (n (new :define nil raw nil)))
@@ -356,6 +371,8 @@ this mech cannot use it, or NIL."
                                    n)))))
                          raws)))
           (check-calls nodes)
+          ;; A computer has room for only so many values.
+          (let ((why (funcall missing (format nil "state ~d" (length states))))) (when why (fail 0 "~a" why)))
           (make-program :source text :nodes (coerce nodes 'simple-vector) :names names :size size :states (reverse states)
                         ;; A function costs nothing until it is called.
                         :body (remove-if (lambda (n) (or (null n) (and (eq :define (node-kind n)) (null (node-op n))))) body)))))))
@@ -401,10 +418,22 @@ this mech cannot use it, or NIL."
 (defun orders-list (o)
   "Every order given, once. A plain (fire) is one order, however many weapons obey it."
   (remove-duplicates (remove nil (append (list (orders-move o) (orders-turn o) (orders-boost o)) (coerce (orders-fire o) 'list) (list (orders-vent o)))) :from-end t))
+(defun merge-orders (first then)
+  "The orders of FIRST, and those of THEN where FIRST gave none."
+  (cond ((null first) then) ((null then) first)
+        (t (let ((o (copy-orders first)))
+             (setf (orders-fire o) (copy-seq (orders-fire first)))
+             (unless (orders-move o) (setf (orders-move o) (orders-move then))) (unless (orders-turn o) (setf (orders-turn o) (orders-turn then)))
+             (unless (orders-boost o) (setf (orders-boost o) (orders-boost then))) (unless (orders-vent o) (setf (orders-vent o) (orders-vent then)))
+             (dotimes (i 4) (unless (svref (orders-fire o) i) (setf (svref (orders-fire o) i) (svref (orders-fire then) i))))
+             (unless (orders-puzzle o) (setf (orders-puzzle o) (orders-puzzle then)))
+             o))))
 (defparameter +mount-names+ '(:left-arm :right-arm :left-shoulder :right-shoulder))
 (defparameter +place-names+ '(:left-arm :right-arm :left-shoulder :right-shoulder :legs :body))
 
-(defun run (program things &key (budget +budget+) memory (clock 0) (luck 0))
+(defun blocks-p (program mode) "Has PROGRAM anything for MODE to run?"
+  (find-if (lambda (n) (and (eq :block (node-kind n)) (eq mode (node-op n)))) (program-body program)))
+(defun run (program things &key (budget +budget+) memory (clock 0) (luck 0) (mode :main))
   "Evaluate PROGRAM. THINGS holds a value for each of +THINGS+. Running out of steps
 keeps the orders given so far. The second value is what the last form returned. The
 third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number."
@@ -475,7 +504,7 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                         (:distance (floor (len (- (thing-x b) (thing-x a)) (- (thing-y b) (thing-y a))) 1000))
                         (:bearing (degrees-of (bearing-units a b)))
                         (:clear? (not (blocked-p (svref things 6) (thing-x a) (thing-y a) (thing-x b) (thing-y b) a b)))))))
-                 ((:height :speed :course :heat :armor)
+                 ((:height :speed :course :heat :armor :energy)
                   ;; A place on your own mech can say how much of it is left.
                   (let ((a (cond ((null values) me) ((and (eq op :armor) (thing-p a) (thing-part-p a) (thing-armor a)) a) (t (place a node)))))
                     (when a
@@ -484,7 +513,8 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                         (:speed (floor (* 30 (len (thing-vx a) (thing-vy a))) 1000))
                         (:course (if (and (zerop (thing-vx a)) (zerop (thing-vy a))) 0
                                      (degrees-of (turn-between (thing-heading a) (angle-to (thing-vx a) (thing-vy a))))))
-                        (:heat (thing-heat a)) (:armor (thing-armor a))))))
+                        (:heat (thing-heat a)) (:armor (thing-armor a)) (:energy (thing-energy a))))))
+                 (:seen? (if (thing-p a) (thing-seen a) (puzzled node "needs a thing, like rival")))
                  (:ready? (if (and (thing-p a) (thing-part-p a)) (thing-ready a) (puzzled node "needs a part, like cannon")))
                  (:part
                   ;; A place on a mech, as a thing to aim at. Nothing, once it is shot off.
@@ -566,7 +596,11 @@ third is the MEMORY to pass in on the next tick. LUCK is a random 32-bit number.
                        (setf (svref new 0) env)
                        (dotimes (i names) (setf (svref new (1+ i)) (ev (svref args i) new)))
                        (body args names new)))))))))
-        (setf result (body (program-body program) 0 nil))))
+        ;; The main computer skips what belongs to the second one and to the reflexes. They run only their own
+        ;; forms, after the values the program names at the top.
+        (loop for n across (program-body program)
+              do (cond ((eq :block (node-kind n)) (when (eq mode (node-op n)) (setf result (body (node-args n) 0 nil))))
+                       ((or (eq mode :main) (member (node-kind n) '(:define :state))) (setf result (ev n nil)))))))
     (setf (orders-steps out) steps)
     (values out result (and (program-states program) (map 'simple-vector (lambda (at) (svref globals at)) (program-states program))))))
 

@@ -134,6 +134,21 @@ Pictures go to build/bench/.
                                                 (format nil "~20a ~3d%" (pathname-name path) (round (* 100 (wins a (fighter id) count)) count)))))
           do (write-line line))))
 
+(defun gate-command (&optional (count "30") &rest names)
+  "Every test player against the rivals it could face: those by whose time all of its parts can have been won.
+The yard is not counted. A simple program should not beat more than half of them."
+  (let* ((count (parse-integer count)) (worst 0)
+         (paths (remove-if-not (lambda (p) (or (null names) (member (pathname-name p) names :test #'string=))) (sort (directory "tests/players/*.lisp") #'string< :key #'namestring))))
+    (dolist (path paths)
+      (let* ((a (answer (namestring path))) (build (p:spec-build (fighter-spec a)))
+             (rivals (remove-if-not (lambda (r) (and (plusp (la:rival-group r)) (subsetp build (la:reachable r) :test #'string=))) la:+rivals+))
+             (cells (spread (length rivals) (lambda (i) (round (* 100 (wins a (fighter (la:rival-id (nth i rivals))) count)) count))))
+             (beaten (count-if (lambda (c) (>= c 50)) cells)))
+        (when rivals (setf worst (max worst (/ beaten (length rivals)))))
+        (if rivals
+            (format t "~18a beats ~d of ~d ~{  ~a ~d~}~%" (pathname-name path) beaten (length rivals) (loop for r in rivals for c across cells collect (la:rival-id r) collect c))
+            (format t "~18a needs parts that are only won at the end~%" (pathname-name path)))))
+    (format t "The most any of them beats is ~d% of what it could face.~%" (round (* 100 worst)))))
 (defun gauntlet-command (a &optional (count "60"))
   (let* ((a (if (uiop:string-suffix-p a ".lisp") (answer a) (fighter a))) (count (parse-integer count)) (rivals (mapcar #'la:rival-id la:+rivals+))
          (cells (spread (length rivals) (lambda (i) (round (* 100 (wins a (fighter (nth i rivals)) count)) count)))))
@@ -350,6 +365,13 @@ helps most and least. A part that helps nowhere is dead weight. One that helps e
           (when (eql 0 (s:fight-winner fight)) (incf won) (incf ticks (s:fight-end fight)))
           (when (or (and (= i 7) (< won 3)) (and (= i 24) (< won 15))) (return-from judge nil)))
         (list (b:word-count text) (p:weight-of build) (round ticks (* 3 (max 1 won))) won)))))
+(defun top-forms (text)
+  "The forms of TEXT as strings, without its comments."
+  (let ((forms '()) (depth 0) (start nil) (text (format nil "~{~a~^ ~}" (mapcar (lambda (line) (subseq line 0 (position #\; line))) (uiop:split-string text :separator '(#\Newline))))))
+    (loop for c across text for i from 0 do
+      (case c (#\( (when (zerop depth) (setf start i)) (incf depth))
+              (#\) (decf depth) (when (and (zerop depth) start) (push (format nil "~{~a~^ ~}" (remove "" (uiop:split-string (subseq text start (1+ i))) :test #'string=)) forms) (setf start nil)))))
+    (nreverse forms)))
 (defun marks-command (rival &optional (rounds "40") (seed "1"))
   "Evolve the shortest, the lightest and the quickest winner against RIVAL."
   (setf (sb-ext:bytes-consed-between-gcs) (* 200 1024 1024)) ; fights are mostly garbage
@@ -357,6 +379,13 @@ helps most and least. A part that helps nowhere is dead weight. One that helps e
     (loop for key in '(0 1 2) for name in '("words" "weight" "tenths") do
       (let ((pool '()))
         (flet ((cost (m) (if (>= (fourth m) 75) (+ (nth key m) (* 0.001 (reduce #'+ (subseq m 0 3)))) (+ 10000 (- 100 (fourth m))))))
+          ;; Start from the proofs there are, so that a change to the rules only asks for a short search.
+          (dolist (which '("words" "weight" "seconds"))
+            (let ((path (format nil "tests/marks/~a-~a.lisp" rival which)))
+              (when (probe-file path)
+                (multiple-value-bind (text build) (b::parse-card (b:read-text path))
+                  (let* ((kid (cons (top-forms text) build)) (m (ignore-errors (judge kid foe))))
+                    (when m (push (cons (cons (cost m) m) kid) pool)))))))
           (loop for round below rounds do
             (let* ((*random-state* (sb-ext:seed-random-state (+ (* 1000 state) (* 100 key) round)))
                    (kids (coerce (loop repeat width collect

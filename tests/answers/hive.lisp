@@ -1,6 +1,5 @@
-;; mech: springer steel carbine buckler none mortar flicker hound flush cell tin solo
-; Four small missiles, and a shield does not care how many. Bomb it from close by.
-(cond ((> (distance rival) 14) (move (+ (bearing rival) 15)))
-      ((< (distance rival) 8) (move (+ (bearing rival) -140)))
-      (else (circle left)))
-(when (and (< (off-aim) 25) (< (distance rival) 30) (< (heat) 80)) (fire))
+;; mech: skater shade carbine laser none missile burst hound flush dynamo abacus solo
+; Jump the swarm, and it cannot find you again. Shade plate keeps the next one from locking.
+(if (> (distance rival) 18) (move (+ (bearing rival) 35)) (circle left))
+(when (< (distance missile) 12) (jump))
+(when (and (< (off-aim) 25) (< (heat) 60)) (fire))

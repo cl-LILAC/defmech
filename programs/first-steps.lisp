@@ -1,4 +1,4 @@
-; Your first program. It runs from the top, 30 times a second.
+; Your first program. It runs from the top, 10 times a second.
 ; Turning to face the rival is automatic.
 
 (cond

@@ -1,2 +1,2 @@
-;mech: walker foil hand buckler missile none flicker hound fan cell tin solo memory
-(fire left-shoulder)
+;mech: treads foil hand laser jammer none burst bat fins reactor quartz solo survey
+(fire right-arm)

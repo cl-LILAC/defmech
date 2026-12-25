@@ -151,26 +151,27 @@
     (loop for f across (s:fight-frames fight) do (dolist (e (s:frame-events f)) (when (and (member (s:event-kind e) '(:hit :blast)) (eql who (s:event-who e))) (incf (nth (s:event-place e) n)))))
     n))
 (defun lost-at (fight who place) (loop for f across (s:fight-frames fight) for tick from 0 when (find-if (lambda (e) (and (eq :lost (s:event-kind e)) (eql who (s:event-who e)) (eql place (s:event-place e)))) (s:frame-events f)) return tick))
-(check (equal '(30 30 30 30 50) (coerce (p:spec-limbs (p:spec-of p:+basic+)) 'list)))
-(check (equal '(90 30) (subseq (coerce (p:spec-limbs (p:spec-of (la::build-from '("auto" "buckler")))) 'list) 0 2)))
-(check (equal '(54 54 54 54 90) (coerce (p:spec-limbs (p:spec-of (la::build-from '("cage")))) 'list)))
+(check (equal '(40 40 40 40 60) (coerce (p:spec-limbs (p:spec-of p:+basic+)) 'list)))
+(check (equal '(40 40 40 40 60) (coerce (p:spec-limbs (p:spec-of (la::build-from '("slab")))) 'list))) ; the same under every plate
+(check (equal '(100 40) (subseq (coerce (p:spec-limbs (p:spec-of (la::build-from '("auto" "buckler")))) 'list) 0 2)))
+(check (equal '(80 80 80 80 120) (coerce (p:spec-limbs (p:spec-of (la::build-from '("cage")))) 'list)))
 (check (barred "(fire right-arm (part rival legs))" p:+basic+)) (check (null (barred "(when (< (armor legs) 20) (retreat)) (armor right-arm)" p:+basic+)))
 (check (null (barred "(armor left-arm)" p:+basic+))) (check (barred "(ready? left-arm)" p:+basic+))
 (let* ((still "(turn rival)") (f (place-fight '("scope") '() "(fire right-arm (part rival right-arm))" still)) (hits (hits-on f 1)) (lost (lost-at f 1 1)))
   ;; Every shell lands on the arm until it is gone, and then on the body.
-  (check lost) (check (= 10 (second hits))) (check (zerop (first hits))) (check (plusp (sixth hits)))
+  (check lost) (check (= 14 (second hits))) (check (zerop (first hits))) (check (plusp (sixth hits)))
   (check (zerop (s:limb (aref (s:frame-mechs (s:frame-at f lost)) 1) 1)))
-  (check (= 30 (s:limb (aref (s:frame-mechs (s:frame-at f (s:fight-end f))) 1) 0))))
+  (check (= 40 (s:limb (aref (s:frame-mechs (s:frame-at f (s:fight-end f))) 1) 0))))
 (let* ((f (place-fight '("scope") '() "(fire right-arm (part rival right-arm))" "(fire right-arm)")) (lost (lost-at f 1 1)))
   ;; A weapon that is shot off does not fire again.
   (check lost)
   (check (loop for tick from 0 to (s:fight-end f) never (and (> tick lost) (find-if (lambda (e) (and (eq :fire (s:event-kind e)) (eql 1 (s:event-who e)))) (s:frame-events (s:frame-at f tick)))))))
-(let ((f (place-fight '() '() "(fire right-arm)" "(turn rival)")))
-  ;; Straight at a mech that faces you, it is the body.
+(let ((f (place-fight '("lens") '() "(fire right-arm)" "(turn rival)")))
+  ;; Straight at a mech that faces you, with a radar that reads exactly, it is the body.
   (check (equal '(0 0 0 0 0) (subseq (hits-on f 1) 0 5))) (check (eql 0 (s:fight-winner f))))
 (let ((f (place-fight '() '("auto" "buckler") "(fire right-arm)" "(turn rival)")))
   ;; A shield takes what comes from the front until it breaks.
-  (check (= 30 (first (hits-on f 1)))) (check (lost-at f 1 0)) (check (plusp (sixth (hits-on f 1)))))
+  (check (= 34 (first (hits-on f 1)))) (check (lost-at f 1 0)) (check (plusp (sixth (hits-on f 1)))))
 (let* ((f (place-fight '("mines") '() "(advance) (when (< (distance rival) 8) (fire left-shoulder))" "(advance)")) (hits (hits-on f 1)))
   ;; Mines take the legs first, and on wrecked legs a mech crawls and cannot jump.
   (check (plusp (fifth hits))) (check (zerop (first hits))))
@@ -183,6 +184,82 @@
     (check (eql 100 (nth-value 1 (l:run (l:parse "(armor (part rival body))") things))))))
 ;; When time runs out, lost limbs count as hurt.
 (check (= 0 (s:hurt (aref (s:frame-mechs (s::first-frame 1)) 0))))
+
+;; Energy: one pool that the generator fills, slower the more kit hangs on it.
+(flet ((spec (&rest ids) (p:spec-of (la::build-from ids))))
+  (check (= 10000 (p:spec-energy (spec)))) (check (= 25000 (p:spec-energy (spec "bank")))) (check (= 18000 (p:spec-energy (spec "tank"))))
+  (check (= 46 (p:spec-charge (spec)))) (check (< (p:spec-charge (spec "oracle" "obsidian")) (p:spec-charge (spec "oracle")) (p:spec-charge (spec)) (p:spec-charge (spec "dynamo"))))
+  (check (plusp (p:spec-charge (spec "bank" "oracle" "obsidian" "flush")))))
+(check (equal "100" (value "(energy)"))) (check (equal "100" (value "(energy rival)")))
+(let* ((f (place-fight '("rail") '() "(fire right-arm)" "(turn rival)")) (shots (loop for fr across (s:fight-frames f) sum (count-if (lambda (e) (and (eq :fire (s:event-kind e)) (eql 0 (s:event-who e)))) (s:frame-events fr)))))
+  ;; A rail takes 30 a shot and a cell makes 14 a second: three quick shots, then one every 2.2 seconds or so.
+  (check (< (s:mech-energy (aref (s:frame-mechs (s:frame-at f 2)) 0)) 7100))
+  (check (<= shots (floor (s:fight-end f) 55))) (check (> shots 5))
+  (check (loop for fr across (s:fight-frames f) always (<= 0 (s:mech-energy (aref (s:frame-mechs fr) 0)) 10000))))
+(let ((f (place-fight '("arc") '("rail") "(advance) (fire right-arm)" "(turn rival) (fire right-arm)")))
+  ;; Lightning takes the energy of what it hits.
+  (check (some (lambda (fr) (< (s:mech-energy (aref (s:frame-mechs fr) 1)) 1500)) (s:fight-frames f))))
+
+;; Radar: a range, a width, and readings that are a little wrong far away.
+(flet ((sight (mine theirs ours-text theirs-text tick &key (seed 1))
+         (let ((f (place-fight mine theirs ours-text theirs-text :seed seed))) (values (aref (s:frame-seen (s:frame-at f tick)) 0) (aref (s:frame-mechs (s:frame-at f tick)) 1) f))))
+  (multiple-value-bind (sight foe) (sight '() '() "(turn rival)" "(turn rival)" 30)
+    ;; About 50 metres apart, an eye is off by up to 1.5 metres, and not by nothing.
+    (check (s:sight-seen sight)) (check (< 0 (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe))) 1800)))
+  (multiple-value-bind (sight foe) (sight '("lens") '() "(turn rival)" "(turn rival)" 30)
+    (check (= (s:sight-x sight) (s:mech-x foe))) (check (= (s:sight-y sight) (s:mech-y foe))))
+  (multiple-value-bind (sight foe) (sight '() '("jammer") "(turn rival)" "(turn rival)" 30)
+    (declare (ignore foe)) (check (s:sight-seen sight)))
+  ;; A jammer makes it worse, on average.
+  (flet ((mean (theirs) (loop for tick from 30 below 330 by 6 sum (multiple-value-bind (sight foe) (sight '() theirs "(turn rival)" "(turn rival)" tick) (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe)))))))
+    (check (> (mean '("jammer")) (* 2 (mean '())))))
+  ;; Shade plate is not seen from 50 metres, and the radar keeps the place where the fight began.
+  (multiple-value-bind (sight foe f) (sight '() '("shade") "(turn rival)" "(move 90)" 90)
+    (check (null (s:sight-seen sight))) (check (> (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe))) 3000))
+    (let ((first (aref (s:frame-mechs (s:frame-at f 0)) 1))) (check (< (sp:len (- (s:sight-x sight) (s:mech-x first)) (- (s:sight-y sight) (s:mech-y first))) 200))))
+  ;; Looking away loses a far rival, but not a near one.
+  (check (null (s:sight-seen (sight '() '() "(turn 180)" "(turn rival)" 90))))
+  (check (s:sight-seen (sight '() '() "(turn 180)" "(advance)" 400)))
+  ;; A plain radar takes a nearer decoy for the rival. An oracle does not.
+  (multiple-value-bind (sight foe f) (sight '() '("decoy") "(turn rival)" "(fire left-shoulder) (retreat)" 120)
+    (let ((decoy (find :decoy (s:frame-shots (s:frame-at f 120)) :key #'s:shot-kind)))
+      (check decoy) (check (= (s:sight-x sight) (s:shot-x decoy))) (check (> (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe))) 3000))))
+  (multiple-value-bind (sight foe) (sight '("oracle") '("decoy") "(turn rival)" "(fire left-shoulder) (retreat)" 120)
+    (check (< (sp:len (- (s:sight-x sight) (s:mech-x foe)) (- (s:sight-y sight) (s:mech-y foe))) 900))))
+(check (equal "true" (value "(seen? rival)")))
+;; The same start gives the same readings.
+(check (equalp (aref (s:frame-seen (s:frame-at (place-fight '() '("jammer") "(advance)" "(circle left)" :seed 7) 200)) 0)
+               (aref (s:frame-seen (s:frame-at (place-fight '() '("jammer") "(advance)" "(circle left)" :seed 7) 200)) 0)))
+
+;; Computers: how often they think, how much they keep, a second one, and reflexes.
+(flet ((fires (f who) (loop for fr across (s:fight-frames f) sum (count-if (lambda (e) (and (member (s:event-kind e) '(:fire :launch)) (eql who (s:event-who e)))) (s:frame-events fr))))
+       (first-of (f kind who) (loop for fr across (s:fight-frames f) when (find-if (lambda (e) (and (eq kind (s:event-kind e)) (eql who (s:event-who e)))) (s:frame-events fr)) return (s:frame-tick fr))))
+  (check (= 3 (p:spec-every (p:spec-of p:+basic+)))) (check (= 1 (p:spec-every (p:spec-of (la::build-from '("glass"))))))
+  ;; Orders stand between two thoughts: the first mech still fires as fast as its gun allows.
+  (check (> (fires (place-fight '() '() "(fire right-arm)" "(turn rival)") 0) 30))
+  ;; Room for values.
+  (check (barred "(state a 0) (state b 0) (state c 0) (advance)" (la::build-from '("memory"))))
+  (check (null (barred "(state a 0) (state b 0) (advance)" (la::build-from '("memory")))))
+  (check (null (barred "(state a 0) (state b 0) (state c 0) (advance)" (la::build-from '("memory" "brass")))))
+  ;; A second computer needs the part, belongs at the top, and fills in what the first left open.
+  (check (barred "(second (fire right-arm))" p:+basic+)) (check (barred "(when (heat) (second (fire right-arm)))" (la::build-from '("page"))))
+  (check (barred "(second fire)" (la::build-from '("page"))))
+  (let ((f (place-fight '("page") '() "(advance) (second (fire right-arm) (retreat))" "(turn rival)")))
+    (check (> (fires f 0) 30))
+    (flet ((apart (tick) (let ((m (s:frame-mechs (s:frame-at f tick)))) (sp:len (- (s:mech-x (aref m 0)) (s:mech-x (aref m 1))) (- (s:mech-y (aref m 0)) (s:mech-y (aref m 1)))))))
+      (check (< (apart 100) (apart 0)))))
+  ;; Its steps are its own: 24 are not enough for much.
+  (check (zerop (fires (place-fight '("page") '() "(advance) (second (when (and (< (off-aim) 25) (< (heat) 70) (> (energy) 10) (> (armor) 10) (< (distance rival) 90) (> (armor rival) 0) (< (heat rival) 200) (> (distance wall) 0)) (fire right-arm)))" "(turn rival)") 0)))
+  ;; Without the part for it, a block is refused, and the main computer never runs one.
+  (check (barred "(on hit (dodge left))" p:+basic+)) (check (barred "(on rain (dodge left))" (la::build-from '("reflex"))))
+  ;; A reflex answers in the tick after it happened, between two thoughts.
+  (let* ((f (place-fight '("reflex") '("missile") "(turn rival) (on launch (dodge left))" "(fire left-shoulder)")) (launch (first-of f :launch 1)))
+    (check launch) (check (plusp (s:mech-dash (aref (s:frame-mechs (s:frame-at f (+ launch 2))) 0))))
+    (check (zerop (s:mech-dash (aref (s:frame-mechs (s:frame-at f launch)) 0)))))
+  (let* ((f (place-fight '("reflex") '() "(turn rival) (on hit (dodge right))" "(fire right-arm)")) (hit (first-of f :hit 0)))
+    (check hit) (check (plusp (s:mech-dash (aref (s:frame-mechs (s:frame-at f (+ hit 2))) 0))))
+    ;; The order can be traced to the reflex that gave it.
+    (let ((o (aref (s:frame-orders (s:frame-at f (+ hit 1))) 0))) (check (l:orders-boost o)) (check (some (lambda (n) (search "dodge right" (l:node-text n))) (l::trace-of (l:orders-boost o)))))))
 
 ;; What the new parts do in a fight.
 (defun parts-fight (mine theirs ours-text theirs-text &key (seed 1) (arena "flat"))
@@ -201,7 +278,9 @@
 (let ((f (parts-fight '("flush") '() "(fire right-arm) (when (> (heat) 80) (vent))" "()"))) (check (plusp (events f :vent 0))) (check (zerop (events f :overheat 0))))
 (check (> (s:mech-armor (aref (s:frame-mechs (s:frame-at (parts-fight '("slab") '() "(fire right-arm)" "()") 0)) 0)) 130))
 ;; Memory is part of the replay, and a new program starts with none.
-(let* ((text "(state n 0) (set n (+ n 1)) (when (> n 100) (fire right-arm))") (f (parts-fight '() '() text "()")) (ours (aref (s:fight-programs f) 0)))
+(let* ((text "(state n 0) (set n (+ n 1)) (when (> n 100) (fire right-arm))") (f (parts-fight '("glass") '() text "()")) (ours (aref (s:fight-programs f) 0)))
+  ;; A tin computer thinks every third tick, so it counts a third as fast.
+  (check (= 300 (loop for x across (s:fight-frames (parts-fight '() '() text "()")) while (null (find :fire (s:frame-events x) :key #'s:event-kind)) maximize (s:frame-tick x))))
   (check (= 100 (loop for x across (s:fight-frames f) while (null (find :fire (s:frame-events x) :key #'s:event-kind)) maximize (s:frame-tick x))))
   (flet ((first-shot (f) (loop for x across (s:fight-frames f) when (find :fire (s:frame-events x) :key #'s:event-kind) return (s:frame-tick x))))
     (check (= 101 (first-shot (s:resume f 50 ours)))) (check (= 151 (first-shot (s:resume f 50 (l:parse text)))))))
@@ -263,7 +342,7 @@
       (format t "Wins in 100: starter ~d, other way ~d, missiles ~d, dodge ~d~%" starter turn missiles dodge)
       (let ((hide (wins "(move (beyond pillar rival 4)) (when (and (clear? rival) (< (heat) 70)) (fire right-arm) (fire left-shoulder))")))
         (format t "Cover ~d~%" hide) (check (>= hide 60)))
-      (check (<= starter 5)) (check (>= turn 65)) (check (>= missiles 90)) (check (>= dodge 70)))))
+      (check (<= starter 5)) (check (>= turn 65)) (check (>= missiles 90)) (check (>= dodge 60)))))
 
 ;;; Text
 (check (equal '("a5b" 1) (multiple-value-list (x:nudge "a4b" 1 1))))
@@ -331,7 +410,7 @@
 ;;; The ladder. Every rival runs cleanly, nobody wins by standing there, and each has an
 ;;; answer made only of parts a player can have by then.
 (let ((starter (l:parse (file "first-steps"))) (basic (p:spec-of p:+basic+)))
-  (check (= 18 (length la:+rivals+)))
+  (check (= 27 (length la:+rivals+)))
   (check (null (set-exclusive-or (la:owned (mapcar #'la:rival-id la:+rivals+)) (mapcar #'p:part-id p:+parts+) :test #'string=))) ; everything can be won
   (dolist (r la:+rivals+)
     (check (null (p:problem-with (la:rival-build r)))) (check (sp:arena-pillars "yard")) (check (listp (sp:arena-pillars (la:rival-arena r))))

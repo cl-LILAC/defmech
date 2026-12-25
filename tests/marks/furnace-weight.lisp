@@ -1,2 +1,2 @@
-;mech: skater foil hand carbine mines none flicker eye fan cell tin solo
-(jump) (retreat) (boost left) (boost left) (fire right-arm)
+;mech: treads foil hand carbine none none burst eye fan cell tin solo
+(when (< (heat) 65) (fire right-arm)) (fire right-arm) (circle left) (move (+ (bearing rival) 135))

@@ -1,6 +1,4 @@
-;; mech: skater scatter missile comet brass
-; It has to come out to shoot. Be there with the scatter cannon.
-(cond ((> (distance rival) 18) (move (+ (bearing rival) -35))) ((< (distance rival) 6) (move (+ (bearing rival) 135))) (else (circle right)))
-(when (< (distance rival) 8) (dodge left))
-(when (and (< (off-aim) 25) (< (distance rival) 18) (< (heat) 60)) (fire right-arm))
-(when (and (< (off-aim) 25) (< (heat) 60)) (fire left-shoulder))
+;; mech: walker shade scatter carbine missile decoy burst lens fan dynamo abacus solo
+; It only looks out when its missile is ready, and it cannot lock what it cannot see.
+(if (> (distance rival) 30) (move (+ (bearing rival) 35)) (circle right))
+(when (and (< (off-aim) 25) (< (distance rival) 30) (< (heat) 90)) (fire))

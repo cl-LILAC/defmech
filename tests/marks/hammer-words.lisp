@@ -1,2 +1,2 @@
-;mech: treads foil auto lance none none burst bat fan cell tin solo
+;mech: treads shade hand lance none none burst eye fan cell abacus solo scope
 (fire right-arm)

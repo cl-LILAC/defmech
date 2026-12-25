@@ -1,2 +1,2 @@
-;mech: treads steel lance carbine none none flicker bat fan cell tin solo
-(when (and (< (heat) 53) (< (off-aim) 30)) (fire right-arm)) (if (> (distance rival) 22) (advance) (move (+ (bearing rival) 158)))
+;mech: treads steel hand carbine none none burst eye fan cell tin solo
+(when (< (heat) 79) (fire right-arm)) (if (> (distance rival) 14) (advance) (move (+ (bearing rival) 158)))

@@ -175,7 +175,7 @@
               (s::part (aref mechs 0) (aref mechs 1))
               (setf old (s::make-frame :tick (1+ (s:frame-tick old)) :mechs mechs :events events :pillars (s:frame-pillars old)
                                        :shots (loop for s in (s:frame-shots old)
-                                                    when (or (eq :mine (s:shot-kind s))
+                                                    when (or (member (s:shot-kind s) '(:mine :decoy))
                                                              (and (plusp (s:shot-life s)) (plusp (+ (s:shot-z s) (s:shot-dz s)))))
                                                       collect (let ((s (s::copy-shot s)))
                                                                 (unless (eq :mine (s:shot-kind s))
@@ -202,7 +202,7 @@
 (defun film-between (film time) (multiple-value-bind (tick part) (floor time) (still film tick (f part))))
 (defun shot-place (film tick part shot)
   "Where SHOT of the frame at TICK is after PART of a tick. A missile may turn on the way."
-  (if (or (zerop part) (eq :mine (s:shot-kind shot)))
+  (if (or (zerop part) (member (s:shot-kind shot) '(:mine :decoy)))
       (values (f (s:shot-x shot)) (f (s:shot-y shot)) (f (s:shot-z shot)))
       (let ((next (and (eq :missile (s:shot-kind shot))
                        (find-if (lambda (o) (and (eq :missile (s:shot-kind o)) (= (s:shot-x shot) (- (s:shot-x o) (s:shot-dx o))) (= (s:shot-y shot) (- (s:shot-y o) (s:shot-dy o)))))
@@ -784,8 +784,14 @@
               (box s fr *hazard* '(222 170 84) -520 520 -520 520 0 190 :in-x 160 :in-y 160)
               (box s fr *plain* (if blink (list r g b) '(60 50 56)) -130 130 -130 130 190 330 :in-x 40 :in-y 40 :bright blink)
               (when blink (sprite s *glow* x y 420f0 1300f0 (f r) (f g) (f b)))))
+          (when (eq (s:shot-kind shot) :decoy)
+            ;; A beacon on a short pole that flickers in its owner's colour.
+            (let ((fr (frame x y 0 (* 0.21f0 tick))) (flick (logand 3 (+ tick (floor (s:shot-y shot) 700)))))
+              (box s fr *plain* '(70 66 80) -90 90 -90 90 0 900 :in-x 30 :in-y 30)
+              (box s fr *plain* (list r g b) -210 210 -210 210 900 1250 :in-x 90 :in-y 90 :bright t)
+              (sprite s *glow* x y 1080f0 (+ 1500f0 (* 500f0 flick)) (f r) (f g) (f b))))
           (case (s:shot-kind shot)
-              (:mine)
+              ((:mine :decoy))
               (:bomb                    ; a dark ball that turns as it falls, and a spark behind it
                (box s (joint (frame x y z (atan dy dx)) 0 0 0 :pitch (* 0.4f0 (+ tick part))) *plain* '(58 52 60) -230 230 -230 230 -230 230 :in-x 60 :in-y 60)
                (sprite s *glow* (- x dx) (- y dy) (- z dz) 700f0 (f r) (f g) (f b)))

@@ -56,6 +56,29 @@ each one. After changing a number, run `tools/bench answers` and
 | A shield covers the front on its side and a little past the middle | Geometry alone let too much past it | the `600`s in `place-hit` |
 | Three rivals in a group called the range: SCALPEL shoots weapons off, CALTROP wrecks legs, BULWARK hides behind a shield | Prizes: scope, cage, buckler | `src/ladder.lisp` |
 | No simple test-player program should beat more than 13 of 18 (was 8 of 12) | `backing-off` beats 13: slab, missiles and retreating got stronger. To look at again when power and sensing arrive | `AGENTS.md` |
+| One energy pool. The generator fills it; radars, computers and the flush cooler slow that down; bursts, vents, missiles, the rail, the lance and beams take some for each use | The user chose one live pool over budgets. Guns that throw metal take nothing, so the first mech plays as before | `+power+` and `spec-of` in `src/parts.lisp`, `act` and `cool` in `src/sim.lisp` |
+| Without enough energy an order does nothing, and `ready?` says so | A program should be able to ask before it relies on something | `mount-thing` in `src/sim.lisp` |
+| A laser is a very fast shell, not a new kind of shot | It lands on places, is stopped by pillars and is drawn like every other shot, for free | `"laser"` in `src/parts.lisp` |
+| The arc thrower takes energy from what it hits | A weapon with a side effect, as agreed in the design talk | `weapon-drain`, `land-hit` |
+| A shoulder can carry a spare tank and no weapon | Shoulders as places for kit make more builds than shoulders for missiles only | `"tank"` in `src/parts.lisp` |
+| Three rivals in a group called the grid: FLASH spends everything at once, LEECH drinks your energy, TURBINE never runs dry | Prizes: laser and bank, arc and tank, dynamo and reactor | `src/ladder.lisp` |
+| A radar has a range, a width each side of the nose, and beyond a clear distance an error that grows with distance. The error comes from the seed and holds for a fifth of a second | The user chose both: things can be missing, and numbers can be noisy | `look` in `src/sim.lisp`, radar facts in `src/parts.lisp` |
+| A rival the radar has lost stays where it was last seen, and the mech keeps turning to that place. `(seen? rival)` asks | A program should not need a special case to keep working | `sighted`, `:seen?` |
+| Every radar hears what is within 15 metres, all round | Without it one fast circle blinded the first mech for good | the `15000` in `look` |
+| Missiles need to see their target to lock, and follow a decoy that is nearer to them. Plain radars take a nearer decoy for the rival; the oracle and the lens do not | Decoys had to matter to both kinds of attacker | `home`, `look` |
+| A jammer adds to the rival's error and halves its clear distance. Shade plate cuts the range from which you are seen to 4 tenths | Two ways to hide, one that costs energy and one that costs armor | `spec-jams`, `spec-hidden` |
+| Three rivals in a group called the fog: GHOST cannot be seen until close, MIRAGE leaves decoys, STATIC jams | Prizes: shade, decoy and lens, jammer | `src/ladder.lisp` |
+| A computer thinks every 1 to 5 ticks. Its orders stand until it thinks again. The first mech's tin computer thinks 10 times a second | The user chose reaction time as a trade against weight and energy | `:every` in `src/parts.lisp`, `think` in `src/sim.lisp` |
+| A computer has room for 1 to 16 values made with `state` | The user chose memory size. Counted when the program is read, so the editor says so at once | `"state N"` in `p:missing` |
+| `(second ...)` at the top of a program is run by a second computer every tick, with its own few steps. It fills in orders the first left open | The user chose a second small program. One text, so definitions are shared and every order still traces to its line | `:block` nodes in `src/lang.lisp`, `merge-orders` |
+| `(on hit ...)`, `(on launch ...)` and `(on loss ...)` need the reflex chip. They run in the tick after it happened, with 30 steps, and their orders come first | The user chose reflexes that work even while the main computer is between thoughts | `happened` in `src/sim.lisp` |
+| Three rivals in a group called the mill: TWITCH lives on reflexes, DUET has two computers, PONDER thinks slowly and deeply | Prizes: quartz and reflex, page and squire, abacus | `src/ladder.lisp` |
+| Half of a hit on a limb goes on into the body | Under damage by place the first fight mostly ran out of time | `land-hit` |
+| Limbs have 40 armor and legs 60 under every plate but the cage (was 30% and 50% of the plate) | Heavy plate made every limb thick as well, and 30 was lost to stray fire in most fights | `:limbs` in `spec-of` |
+| A missile always goes for the body unless a shield is in the way | Missiles from the side took a gun arm off in four hits, which decided fights by accident | `place-hit` |
+| The bat radar reaches 60 metres (was 40 in my first draft) | Fights start 44 to 56 metres apart. A mech that never came closer could not be found | `"bat"` |
+| The guard against simple programs now counts only rivals whose time a player's parts could have reached (`tools/bench gate`), with new simple players made of early and mid-game parts. Interim limit 60 in 100 | The old players use parts that are now won only in the last group, so their wins over early rivals meant nothing. Known gap: backing away while firing missiles still beats too many rivals. To be closed when the ladder is regrouped | `gate-command` in `tools/bench.lisp`, `AGENTS.md` |
+| Power, sensing and computers land together | Each one changes every fight, and proofs for all rivals take an hour to find. One search instead of three | this log |
 
 ## Language
 
